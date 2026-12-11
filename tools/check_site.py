@@ -9,6 +9,7 @@
     b-squeezed  좁은 칸에 갇혀 한두 글자씩 줄바꿈되는 글
     b-overlap   버튼·링크가 일반 흐름의 옆 요소와 겹침
     b-rawkey    번역 키 원문이 화면에 그대로 보임
+    b-hidden    등장 연출을 단 요소가 맨 아래까지 내려도 숨은 채 남음
 
 사용법:
     python tools/check_site.py <사이트 주소> [--path . --path boards --path login ...] [--json]
@@ -30,6 +31,8 @@ WIDTHS = (375, 768, 1440)
 VIEW_HEIGHT = 900
 LOAD_TIMEOUT_MS = 30000
 SETTLE_MS = 2500
+# 등장 연출이 끝나기를 기다리는 시간 — 떠오르는 시간(700ms)에 묶음 안의 차례 간격(80ms × 6)을 더한 것보다 넉넉하게
+MOTION_SETTLE_MS = 2000
 MIN_TEXT_LENGTH = 40
 # 자동화 브라우저의 기본 표식(HeadlessChrome)으로 접속하면 그누보드7 이 검색 로봇용 정적 화면을 준다.
 # 그 화면은 폭 분기가 없어 좁은 폭에서 데스크톱 배치가 찌그러져 보이고, 방문자가 보는 화면이 아니다.
@@ -45,7 +48,8 @@ KEY_ROOTS = ("common", "user", "nav", "auth", "home", "board", "shop", "claim", 
 
 SURVEY_JS = """([keyRoots]) => {
   const style = document.createElement('style');
-  style.textContent = '* { transition: none !important; animation: none !important; }';
+  style.textContent = '* { transition: none !important; animation: none !important; }'
+    + ' .g7-reveal, .g7-reveal-group > * { opacity: 1 !important; transform: none !important; }';
   document.head.appendChild(style);
   const shown = (el, min) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
     return r.width >= min && r.height >= min && s.display !== 'none' && s.visibility !== 'hidden'; };
@@ -89,6 +93,21 @@ SURVEY_JS = """([keyRoots]) => {
 }"""
 
 
+# 등장 연출 확인 — 맨 아래까지 내린 뒤에도 숨은 채 남은 요소를 찾는다. 연출이 없는 화면에서는 빈 목록이다.
+MOTION_JS = """async (settleMs) => {
+  const targets = () => [...document.querySelectorAll('.g7-reveal, .g7-reveal-group > *')];
+  if (targets().length === 0) return [];
+  window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+  await new Promise((resolve) => setTimeout(resolve, settleMs));
+  const stuck = targets().filter((el) => { const s = getComputedStyle(el);
+    return s.display !== 'none' && parseFloat(s.opacity) < 0.99 && el.getBoundingClientRect().height > 0; })
+    .map((el) => ((el.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 20) || el.className.toString().split(' ')[0] || el.tagName.toLowerCase()));
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  return [...new Set(stuck)].slice(0, 5);
+}"""
+
+
 @dataclass(frozen=True)
 class Finding:
     key: str
@@ -109,6 +128,9 @@ def judge_page(path: str, width: int, survey: dict, console_errors: list) -> lis
     found.extend(Finding("b-squeezed", path, width, f"좁은 칸에 찌그러진 글: {text}") for text in survey.get("squeezed", []))
     found.extend(Finding("b-overlap", path, width, f"버튼·링크가 옆 요소와 겹침: {text}") for text in survey.get("overlaps", []))
     found.extend(Finding("b-rawkey", path, width, f"번역 키 원문이 보임: {text}") for text in survey.get("rawKeys", []))
+    found.extend(
+        Finding("b-hidden", path, width, f"맨 아래까지 내려도 등장하지 않고 숨어 있음: {text}") for text in survey.get("stuckHidden", [])
+    )
     return found
 
 
@@ -152,8 +174,9 @@ def survey_page(browser, base_url: str, path: str, width: int) -> list:
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(base_url.rstrip("/") + path, wait_until="networkidle", timeout=LOAD_TIMEOUT_MS)
         page.wait_for_timeout(SETTLE_MS)
+        stuck_hidden = page.evaluate(MOTION_JS, MOTION_SETTLE_MS)
         survey = page.evaluate(SURVEY_JS, [list(KEY_ROOTS)])
-        return judge_page(path, width, survey, errors)
+        return judge_page(path, width, {**survey, "stuckHidden": stuck_hidden}, errors)
     finally:
         context.close()
 

@@ -9,6 +9,7 @@
 2. 머리 메뉴의 기본값
 3. 상단 안내 띠
 4. 히어로 슬라이더의 모양(덮기 CSS)
+5. 움직임(스크롤 등장, 카드 떠오름)
 
 ## 1. 홈 조각의 뼈대와 표·그림 자리
 
@@ -135,3 +136,49 @@
 3. `vite.config.ts`에 덮기 파일을 `dist/css/overrides/`로 옮기는 플러그인이 없으면, 그누보드7의 학습용 사용자 템플릿(`templates/_bundled/gnuboard7-hello_user_template/vite.config.ts`)의 `extensionCssOverrides` 함수를 옮겨 `plugins`에 더한다. 함수가 쓰는 가져오기도 함께 더한다(`import fs from 'fs'`, `vite`에서 `type Plugin`).
 
 덮기 CSS는 5단계의 빌드와 반영 뒤에 화면에 나타난다.
+
+## 5. 움직임(스크롤 등장, 카드 떠오름)
+
+`tools/apply_motion.py`를 돌린 템플릿에서 쓴다. 레이아웃에는 클래스만 단다.
+
+```html
+<!-- 구역의 뿌리: 작은 머리글, 제목, 설명, 격자가 차례로 떠오른다 -->
+<div data-ref="clinic_services" class="py-10 g7-reveal-group">
+  <p class="…">$t:home.clinic.services.kicker</p>
+  <h2 class="…">$t:home.clinic.services.title</h2>
+  <!-- 카드 격자: 카드가 차례로 떠오른다. 폭 구간 class 에도 같은 클래스를 적는다 -->
+  <div class="grid grid-cols-3 gap-4 g7-reveal-group">
+    <responsive on="tablet" class="grid grid-cols-2 gap-4 g7-reveal-group"/>
+    <responsive on="mobile" class="grid grid-cols-1 gap-4 g7-reveal-group"/>
+    <div class="card p-6 g7-lift">…</div>
+    <div class="card p-6 g7-lift">…</div>
+  </div>
+</div>
+```
+
+- 구역의 뿌리와 그 안의 격자에 함께 달아도 된다. 뿌리가 화면에 들어오면 머리글이 먼저 나오고, 격자가 들어오면 카드가 이어서 나온다.
+- 상자가 없는 요소(`class="contents"`)에는 달지 않는다. 화면에 들어왔는지 잴 수 없어 자식이 숨은 채 남는다. 그 바깥이나 안쪽의 상자 있는 요소에 단다.
+- 제 애니메이션을 가진 자식(`animate-spin` 같은 `animate-*`)은 등장 연출 없이 그대로 나타난다.
+- 한 묶음에서 차례를 두는 것은 여섯째 자식까지다. 일곱째부터는 여섯째와 같은 때에 나온다.
+- 자료로 그리는 목록(`data-each`)의 부모에 달아도 된다. 숨김과 등장은 "묶음의 자식" 규칙이라 늦게 그려진 자식에도 그대로 적용된다(화면에서 따로 확인하지는 않았다).
+
+동작은 이렇게 나뉜다.
+
+| 맡는 곳 | 하는 일 |
+| --- | --- |
+| `src/support/scrollReveal.ts` | 준비되면 문서 뿌리에 `data-reveal-ready`를 달고, 화면에 들어온 요소에 `data-revealed`를 단다. 화면 위로 이미 지나간 요소도 들어온 것으로 친다 |
+| `main.css` | `data-reveal-ready`가 있을 때만 아직 등장하지 않은 요소를 숨긴다. `data-revealed`가 붙으면 `g7-reveal-in` 애니메이션을 한 번 돌린다 |
+
+스크립트가 돌지 않는 곳에서는 숨김이 적용되지 않아 내용이 처음부터 보인다. 검색 로봇용 정적 화면, 레이아웃 편집기(다른 템플릿의 화면이라 초기화가 건너뛴다), 움직임 줄이기를 켠 기기가 그렇다. 그래서 등장 연출 때문에 내용이 영영 안 보이는 일은 없다.
+
+값은 `main.css`의 변수로 바꾼다.
+
+| 변수 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `--g7-motion-reveal` | 700ms | 떠오르는 시간 |
+| `--g7-motion-shift` | 1.5rem | 아래에서 올라오는 거리 |
+| `--g7-motion-step` | 80ms | 묶음 안에서 다음 자식이 나오기까지의 간격 |
+| `--g7-motion-hover` | 240ms | 카드가 떠오르는 시간 |
+| `--g7-motion-ease` | cubic-bezier(0.16, 1, 0.3, 1) | 빠르게 나와 천천히 멈추는 곡선 |
+
+세 클래스로 안 되는 연출(숫자가 올라가는 통계, 가로로 흐르는 띠, 스크롤에 따라 움직이는 그림)은 옮기지 않고 보고에 적는다. 새 `@keyframes`를 조각마다 만들지 않는다.

@@ -174,7 +174,7 @@ export type { HeaderMenuItem } from './headerMenuModel';
         <Div
           ref={searchPanelRef}
           data-testid="header-search-panel"
-          className="absolute left-0 right-0 top-full bg-white dark:bg-gray-900 border-t border-b border-gray-200 dark:border-gray-800 shadow-lg"
+          className="g7-header-panel absolute left-0 right-0 top-full bg-white dark:bg-gray-900 border-t border-b border-gray-200 dark:border-gray-800 shadow-lg"
         >
           <Div className={`max-w-7xl mx-auto ${containerPadding} py-6`}>
             <RecentSearchCombobox
@@ -279,6 +279,63 @@ html.dark[data-header-overlay-active] .g7-site-header.g7-header-open {
   border-color: var(--color-gray-800) !important;
   --g7-header-ink: var(--color-white);
   --g7-header-hover: transparent;
+}
+
+/*
+ * 한 줄 머리의 움직임 — 메가 메뉴와 검색 판(`g7-header-panel`)은 머리 아래에서 펼쳐지듯 열리고, 안의 내용이 뒤따라 떠오른다.
+ * 메가 메뉴의 단(`g7-header-panel-item`)은 왼쪽부터 차례로 나온다. 현재 메뉴의 밑줄(`g7-menu-bar`)은 왼쪽에서 자란다.
+ * 펼칠 때 clip-path 를 쓰는 까닭: 판을 위로 밀어 올렸다 내리면 머리 줄을 잠깐 덮는다. 끝값의 아래쪽 음수는 그림자 자리다.
+ */
+@keyframes g7-panel-in {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 -3rem 0);
+  }
+}
+
+@keyframes g7-panel-content-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+}
+
+@keyframes g7-menu-bar-in {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.g7-header-panel {
+  animation: g7-panel-in 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.g7-header-panel > :not([class*='animate-']),
+.g7-header-panel-item {
+  animation: g7-panel-content-in 320ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.g7-header-panel-item:nth-child(2) { animation-delay: 40ms; }
+.g7-header-panel-item:nth-child(3) { animation-delay: 80ms; }
+.g7-header-panel-item:nth-child(4) { animation-delay: 120ms; }
+.g7-header-panel-item:nth-child(n + 5) { animation-delay: 160ms; }
+
+.g7-menu-bar {
+  transform-origin: left center;
+  animation: g7-menu-bar-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .g7-header-panel,
+  .g7-header-panel > *,
+  .g7-header-panel-item,
+  .g7-menu-bar {
+    animation: none;
+  }
 }
 @@@@ LAYOUT_ATTRS
  availableLocales="{{$locales}}" currentLocale="{{$locale}}" shopEnabled="{{_global.activeModules?.includes('sirsoft-ecommerce') ?? true}}" loggedIn="{{!!_global.currentUser?.uuid}}"

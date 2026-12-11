@@ -29,6 +29,15 @@ def test_reports_overflow_squeezed_overlap_and_raw_keys():
     assert "410 > innerWidth 375" in found[1].message
 
 
+def test_reports_elements_still_hidden_after_scrolling_to_the_bottom():
+    survey = {**CLEAN, "stuckHidden": ["진료 과목", "card"]}
+
+    found = cs.judge_page("/", 1440, survey, [])
+
+    assert keys(found) == ["b-hidden", "b-hidden"]
+    assert "진료 과목" in found[0].message
+
+
 def test_empty_page_is_reported_alone_because_other_measurements_mean_nothing():
     survey = {**CLEAN, "textLength": 3, "scrollWidth": 999}
 

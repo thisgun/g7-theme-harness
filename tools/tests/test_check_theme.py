@@ -189,6 +189,68 @@ def test_reports_same_identifier_and_missing_license(pair):
     assert keys(ck.check_identifier(root, base)) == ["identifier-same"]
 
 
+def test_light_cta_is_judged_with_the_text_color_the_button_declares(pair):
+    root, _ = pair
+    light_cta = CSS + "@theme {\n  --color-cta-600: #f0b429;\n}\n"
+    write(root / "src" / "styles" / "main.css", light_cta + ".btn-cta { background-color: var(--color-cta-600); @apply text-white; }\n")
+
+    assert keys(ck.check_contrast(root)) == ["contrast"]
+    write(root / "src" / "styles" / "main.css", light_cta + ".btn-cta { background-color: var(--color-cta-600); color: #171b19; }\n")
+    assert ck.check_contrast(root) == []
+
+
+def add_home_partial(root: Path, body: str) -> None:
+    write(root / "layouts" / "partials" / "home" / "_intro.g7.html", f"<partial>{body}</partial>\n")
+    write(root / "layouts" / "partials" / "home" / "_intro.json", "{}")
+
+
+def install_motion(root: Path) -> None:
+    write(root / "src" / "support" / "scrollReveal.ts", "export function startScrollReveal() {}\n")
+    write(root / "src" / "index.ts", "startScrollReveal();\n")
+    write(root / "src" / "styles" / "main.css", CSS + ".g7-reveal { opacity: 1; }\n")
+
+
+def test_warns_when_new_home_partials_have_no_reveal(pair):
+    root, base = pair
+    install_motion(root)
+    add_home_partial(root, '<div class="card g7-lift"><p class="text-sm">$t:home.title</p></div>')
+
+    assert keys(ck.check_motion(root, base)) == ["motion-none"]
+    add_home_partial(root, '<div class="py-10 g7-reveal-group"><p class="text-sm">$t:home.title</p></div>')
+    assert ck.check_motion(root, base) == []
+
+
+def test_reports_motion_class_used_without_rules_or_script(pair):
+    root, base = pair
+    add_home_partial(root, '<div class="g7-reveal"><p class="text-sm">$t:home.title</p></div>')
+
+    assert keys(ck.check_motion(root, base)) == ["motion-missing"]
+    install_motion(root)
+    assert ck.check_motion(root, base) == []
+
+
+def test_warns_when_a_width_variant_drops_the_motion_class(pair):
+    root, base = pair
+    install_motion(root)
+    add_home_partial(
+        root,
+        '<div class="grid grid-cols-3 g7-reveal-group" data-if="{{a > b}}">\n  <responsive on="mobile" class="grid grid-cols-1"/>\n  <p class="text-sm">$t:home.title</p></div>',
+    )
+
+    assert keys(ck.check_motion(root, base)) == ["motion-responsive"]
+    add_home_partial(
+        root,
+        '<div class="grid grid-cols-3 g7-reveal-group">\n  <responsive on="mobile" class="grid grid-cols-1 g7-reveal-group"/>\n  <p class="text-sm">$t:home.title</p></div>',
+    )
+    assert ck.check_motion(root, base) == []
+
+
+def test_untouched_clone_has_no_motion_findings(pair):
+    root, base = pair
+
+    assert ck.check_motion(root, base) == []
+
+
 def test_main_exit_codes(pair, capsys):
     root, base = pair
 

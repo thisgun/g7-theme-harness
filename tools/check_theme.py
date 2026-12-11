@@ -1,7 +1,7 @@
 """복제해 만든 그누보드7 사용자 템플릿이 원본의 약속을 지키는지 검사한다.
 
 원본(복제한 기본 템플릿)과 비교해, 다른 확장과 편집기가 기대는 것(레이아웃 이름, 자리 이름,
-노드 이름, 라우트)이 사라지지 않았는지와 하네스 규칙(굽기, 번역 키, 폭 분기, 히어로, 색 대비)을 본다.
+노드 이름, 라우트)이 사라지지 않았는지와 하네스 규칙(굽기, 번역 키, 폭 분기, 히어로, 색 대비, 움직임)을 본다.
 화면은 보지 않는다. 화면 확인은 브라우저로 따로 한다.
 
 사용법:
@@ -43,6 +43,8 @@ CONTRAST_PAIRS = (
     ("gray-400", "gray-900", "어두운 테마 바탕 위 보조 글자"),
     ("#ffffff", "cta-600", "행동 유도 버튼의 흰 글자"),
 )
+CTA_SURFACE = "cta-600"
+CTA_TEXT_RULE = re.compile(r"\.btn-cta\s*\{[^}]*?(?<![\w-])color:\s*(#[0-9a-fA-F]{6})\b")
 COMMENT = re.compile(r"<!--.*?-->", re.S)
 CSS_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 CLASS_ATTR = re.compile(r'class="([^"]*)"')
@@ -58,6 +60,17 @@ THEME_BLOCK = re.compile(r"@theme\s*\{([^}]*)\}")
 CSS_RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 MIN_SURFACE_CONTRAST = 1.08
 HERO_CLASS = re.compile(r"\bhs-slider")
+HOME_PARTIAL_DIR = "layouts/partials/home/"
+MOTION_SCRIPT = Path("src/support/scrollReveal.ts")
+MOTION_RULE = ".g7-reveal"
+MOTION_CLASS = re.compile(r"(?<![\w-])g7-(?:reveal-group|reveal|lift)(?![\w-])")
+REVEAL_CLASS = re.compile(r"(?<![\w-])g7-reveal(?:-group)?(?![\w-])")
+# 움직임 클래스를 단 여는 태그와, 바로 뒤따르는 <responsive …/> 줄들
+MOTION_WITH_VARIANTS = re.compile(
+    r'class="([^"]*(?<![\w-])g7-(?:reveal-group|reveal|lift)(?![\w-])[^"]*)"(?:"[^"]*"|[^>"])*>\s*((?:<responsive\b[^>]*/>\s*)+)'
+)
+MOTION_ENTRY = Path("src/index.ts")
+MOTION_CALL = "startScrollReveal"
 
 
 @dataclass(frozen=True)
@@ -236,10 +249,22 @@ def resolve_color(name: str, colors: dict):
     return name if name.startswith("#") else colors.get(name)
 
 
+def cta_text_color(root: Path):
+    """.btn-cta 가 글자색을 '#rrggbb' 로 직접 정했으면 그 값(밝은 행동 유도 색에 짙은 글자를 쓰는 시안). 없으면 None — 흰 글자로 본다."""
+    css = root / "src" / "styles" / "main.css"
+    if not css.is_file():
+        return None
+    match = CTA_TEXT_RULE.search(CSS_COMMENT.sub("", read(css)))
+    return match.group(1).lower() if match else None
+
+
 def check_contrast(root: Path) -> list:
     colors = theme_colors(root)
+    cta_ink = cta_text_color(root)
     found = []
     for text_name, back_name, usage in CONTRAST_PAIRS:
+        if back_name == CTA_SURFACE and cta_ink:
+            text_name, usage = cta_ink, "행동 유도 버튼의 글자(.btn-cta 의 color)"
         text_color, back_color = resolve_color(text_name, colors), resolve_color(back_name, colors)
         if text_color is None or back_color is None:
             continue  # 템플릿이 이 색을 바꾸지 않았으면 원본 값이라 보지 않는다
@@ -329,6 +354,51 @@ def check_identifier(root: Path, base: Path) -> list:
     return [Finding(WARNING, "identifier-leftover", f"원본 식별자가 남아 있습니다: {name}") for name in names]
 
 
+def new_home_partials(root: Path, base: Path) -> list:
+    return sorted(name for name in relative_names(root) - relative_names(base) if name.startswith(HOME_PARTIAL_DIR))
+
+
+def motion_installed(root: Path) -> bool:
+    css = root / "src" / "styles" / "main.css"
+    entry = root / MOTION_ENTRY
+    return (
+        (root / MOTION_SCRIPT).is_file()
+        and css.is_file()
+        and MOTION_RULE in CSS_COMMENT.sub("", read(css))
+        and entry.is_file()
+        and MOTION_CALL in read(entry)
+    )
+
+
+def dropped_in_responsive(text: str) -> bool:
+    """움직임 클래스를 단 요소의 폭 구간 class 가 그 클래스를 빠뜨렸는지 본다(구간 class 는 전체를 갈아 끼운다)."""
+    for own, variants in MOTION_WITH_VARIANTS.findall(text):
+        wanted = set(MOTION_CLASS.findall(own))
+        if any(wanted - set(MOTION_CLASS.findall(variant)) for variant in CLASS_ATTR.findall(variants)):
+            return True
+    return False
+
+
+def check_motion(root: Path, base: Path) -> list:
+    sources = {path.relative_to(root).as_posix(): strip_comments(read(path)) for path in layout_files(root)}
+    found = []
+    if any(MOTION_CLASS.search(text) for text in sources.values()) and not motion_installed(root):
+        found.append(
+            Finding(ERROR, "motion-missing", "레이아웃이 움직임 클래스(g7-reveal 등)를 쓰는데 규칙이나 스크립트가 없습니다(apply_motion.py 실행)")
+        )
+    added = new_home_partials(root, base)
+    if added and not any(REVEAL_CLASS.search(sources[name]) for name in added):
+        found.append(
+            Finding(WARNING, "motion-none", f"새 홈 조각 {len(added)}개에 등장 연출(g7-reveal, g7-reveal-group)이 하나도 없습니다")
+        )
+    found.extend(
+        Finding(WARNING, "motion-responsive", f"폭 구간 class 에 움직임 클래스가 빠졌습니다(그 폭에서 연출이 사라짐): {name}")
+        for name, text in sources.items()
+        if dropped_in_responsive(text)
+    )
+    return found
+
+
 def run_checks(root: Path, base: Path) -> list:
     return [
         *check_layouts_kept(root, base),
@@ -346,6 +416,7 @@ def run_checks(root: Path, base: Path) -> list:
         *check_css_overrides(root),
         *check_dark_surfaces(root),
         *check_override_button(root),
+        *check_motion(root, base),
         *check_license(root),
         *check_identifier(root, base),
     ]

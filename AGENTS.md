@@ -27,7 +27,7 @@
 
 사용자가 "동시 작업", "다른 에이전트도 같이 돌린다"고 하면 아래를 따른다. 그누보드7 설치본은 하나라서, 만드는 일은 함께 할 수 있어도 사이트에 올려 확인하는 일은 한 번에 하나만 할 수 있다.
 
-- 한다: 복제, 한 줄 머리 적용(`tools/apply_header.py`), 색, 머리 메뉴 기본값, 홈 구역, 안내 띠, 히어로 덮기 CSS, 굽기, `npm install`, 빌드, 검사 도구(`tools/check_theme.py`).
+- 한다: 복제, 한 줄 머리 적용(`tools/apply_header.py`), 움직임 넣기(`tools/apply_motion.py`), 색, 머리 메뉴 기본값, 홈 구역, 안내 띠, 히어로 덮기 CSS, 굽기, `npm install`, 빌드, 검사 도구(`tools/check_theme.py`).
 - 하지 않는다: `template:activate`(사용자 템플릿은 하나만 켜지므로 다른 에이전트의 테마를 끈다), 히어로 배너 등록(같은 자리에 등록돼 두 배너가 한 슬라이드에 섞인다), 브라우저 확인과 시안 대조, 사이트 검사 도구(`tools/check_site.py`)(사이트에는 켜진 템플릿 하나만 보여서 남의 테마를 보고 확인했다고 하게 된다).
 - `template:install`은 사용자가 허락했을 때만 하고, 다른 에이전트와 겹치지 않게 한 번만 실행한다.
 - 히어로는 등록하지 않고 명세 파일과 이미지만 만들어 둔다: `_workspace/hero/<식별자>.json`, `_workspace/hero/<식별자>-pc.jpg`, 모바일 이미지를 만들면 `_workspace/hero/<식별자>-mobile.jpg`.

@@ -1,0 +1,72 @@
+/*
+ * 움직임 — 스크롤 등장과 카드 떠오름. 레이아웃에는 클래스만 단다.
+ *   g7-reveal        이 요소가 화면에 들어오면 아래에서 떠오른다
+ *   g7-reveal-group  이 요소의 자식들이 차례로 떠오른다(카드 격자, 머리글 묶음)
+ *   g7-lift          마우스를 올리면 살짝 떠오른다(누를 수 있는 카드)
+ * 숨김은 스크립트(support/scrollReveal.ts)가 문서 뿌리에 `data-reveal-ready` 를 단 뒤에만 적용된다. 스크립트가 돌지 않는
+ * 곳(검색 로봇용 화면, 레이아웃 편집기, 움직임 줄이기 설정)에서는 내용이 처음부터 보인다.
+ * 등장은 전환이 아니라 애니메이션으로 한다 — 끝나면 요소에 아무것도 남지 않아 g7-lift 의 전환과 부딪히지 않는다.
+ */
+:root {
+  --g7-motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --g7-motion-reveal: 700ms;
+  --g7-motion-shift: 1.5rem;
+  --g7-motion-step: 80ms;
+  --g7-motion-hover: 240ms;
+}
+
+@keyframes g7-reveal-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--g7-motion-shift));
+  }
+}
+
+html[data-reveal-ready] .g7-reveal:not([data-revealed]),
+html[data-reveal-ready] .g7-reveal-group:not([data-revealed]) > * {
+  opacity: 0;
+  transform: translateY(var(--g7-motion-shift));
+}
+
+/* 제 애니메이션을 가진 자식(스피너, 스켈레톤의 animate-*)은 건드리지 않는다 — 덮으면 그 움직임이 멈춘다 */
+html[data-reveal-ready] .g7-reveal[data-revealed=''],
+html[data-reveal-ready] .g7-reveal-group[data-revealed=''] > :not([class*='animate-']) {
+  animation: g7-reveal-in var(--g7-motion-reveal) var(--g7-motion-ease) backwards;
+}
+
+html[data-reveal-ready] .g7-reveal-group[data-revealed=''] > :nth-child(2) { animation-delay: calc(var(--g7-motion-step) * 1); }
+html[data-reveal-ready] .g7-reveal-group[data-revealed=''] > :nth-child(3) { animation-delay: calc(var(--g7-motion-step) * 2); }
+html[data-reveal-ready] .g7-reveal-group[data-revealed=''] > :nth-child(4) { animation-delay: calc(var(--g7-motion-step) * 3); }
+html[data-reveal-ready] .g7-reveal-group[data-revealed=''] > :nth-child(5) { animation-delay: calc(var(--g7-motion-step) * 4); }
+html[data-reveal-ready] .g7-reveal-group[data-revealed=''] > :nth-child(6) { animation-delay: calc(var(--g7-motion-step) * 5); }
+html[data-reveal-ready] .g7-reveal-group[data-revealed=''] > :nth-child(n + 7) { animation-delay: calc(var(--g7-motion-step) * 6); }
+
+.g7-lift {
+  transition: transform var(--g7-motion-hover) var(--g7-motion-ease), box-shadow var(--g7-motion-hover) var(--g7-motion-ease);
+}
+
+@media (hover: hover) {
+  .g7-lift:hover {
+    transform: translateY(-0.25rem);
+    box-shadow: 0 1rem 2rem -1rem rgb(0 0 0 / 0.28);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .g7-lift {
+    transition: none;
+  }
+
+  .g7-lift:hover {
+    transform: none;
+  }
+}
+
+/* 인쇄할 때는 아직 등장하지 않은 구역도 보인다 */
+@media print {
+  html[data-reveal-ready] .g7-reveal:not([data-revealed]),
+  html[data-reveal-ready] .g7-reveal-group:not([data-revealed]) > * {
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -55,6 +55,7 @@ const HeaderMegaMenu: React.FC<HeaderMegaMenuProps> = ({ entries, currentPath, o
   // 단이 시작하는 왼쪽 자리 — 한 줄 메뉴의 첫 낱말 글자에 맞춘다(열 때 잰다)
   const [panelLeft, setPanelLeft] = useState(0);
   const pinnedRef = useRef(false);
+  const skipFocusOpenRef = useRef(false);
   const closeTimerRef = useRef<number | null>(null);
   const navRef = useRef<HTMLElement>(null);
   const panelId = `${useId()}-mega`;
@@ -99,6 +100,8 @@ const HeaderMegaMenu: React.FC<HeaderMegaMenuProps> = ({ entries, currentPath, o
       if (event.key !== 'Escape') return;
       const trigger = navRef.current?.querySelector<HTMLElement>(`[data-menu-key="${openKey}"]`);
       close();
+      // 초점을 낱말로 돌려놓을 때 그 초점 때문에 판이 다시 열리지 않게 한다
+      skipFocusOpenRef.current = !!trigger && document.activeElement !== trigger;
       trigger?.focus();
     };
     const handleOutside = (event: MouseEvent) => {
@@ -137,7 +140,7 @@ const HeaderMegaMenu: React.FC<HeaderMegaMenuProps> = ({ entries, currentPath, o
     );
   };
 
-  const activeBar = <Span aria-hidden="true" className="absolute left-3 right-3 bottom-0 h-0.5 bg-blue-600 dark:bg-blue-400" />;
+  const activeBar = <Span aria-hidden="true" className="g7-menu-bar absolute left-3 right-3 bottom-0 h-0.5 bg-blue-600 dark:bg-blue-400" />;
 
   const renderTop = (entry: MenuEntry) => {
     const active = isEntryActive(entry, currentPath);
@@ -167,7 +170,13 @@ const HeaderMegaMenu: React.FC<HeaderMegaMenuProps> = ({ entries, currentPath, o
         aria-expanded={openKey !== null}
         aria-controls={openKey !== null ? panelId : undefined}
         onMouseEnter={() => openBy(entry.key)}
-        onFocus={() => openBy(entry.key)}
+        onFocus={() => {
+          if (skipFocusOpenRef.current) {
+            skipFocusOpenRef.current = false;
+            return;
+          }
+          openBy(entry.key);
+        }}
         onClick={() => {
           // 마우스를 올려 이미 열린 판은 눌러도 닫지 않고 붙잡아 둔다. 눌러서 붙잡은 판을 다시 누르면 닫는다
           if (open && pinnedRef.current) {
@@ -194,7 +203,8 @@ const HeaderMegaMenu: React.FC<HeaderMegaMenuProps> = ({ entries, currentPath, o
       onMouseEnter={cancelClose}
       onMouseLeave={scheduleClose}
       onBlur={(event) => {
-        if (!navRef.current?.contains(event.relatedTarget as Node | null)) scheduleClose();
+        // 초점이 메뉴 밖으로 나가면 눌러서 붙잡아 둔 판도 닫는다 — 키보드로 검색 단추에 가서 열면 두 판이 겹친다
+        if (!navRef.current?.contains(event.relatedTarget as Node | null)) close();
       }}
     >
       <Div className="flex items-center h-16 overflow-x-auto scrollbar-hide" data-testid="header-menu-nav">
@@ -205,7 +215,7 @@ const HeaderMegaMenu: React.FC<HeaderMegaMenuProps> = ({ entries, currentPath, o
         <Div
           id={panelId}
           data-testid="header-mega"
-          className="absolute left-0 right-0 top-full bg-white dark:bg-gray-900 border-t border-b border-gray-200 dark:border-gray-800 shadow-lg"
+          className="g7-header-panel absolute left-0 right-0 top-full bg-white dark:bg-gray-900 border-t border-b border-gray-200 dark:border-gray-800 shadow-lg"
         >
           <Div className="pr-8 py-8" style={{ paddingLeft: `${panelLeft}px` }}>
             <Div className="grid gap-x-10 gap-y-8" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(9rem, ${COLUMN_MAX_WIDTH}))` }}>
@@ -213,7 +223,7 @@ const HeaderMegaMenu: React.FC<HeaderMegaMenuProps> = ({ entries, currentPath, o
                 const lit = group.key === openKey;
 
                 return (
-                  <Div key={group.key} data-testid="header-mega-column" onMouseEnter={() => setOpenKey(group.key)}>
+                  <Div key={group.key} className="g7-header-panel-item" data-testid="header-mega-column" onMouseEnter={() => setOpenKey(group.key)}>
                     {renderLink(
                       { ...group, testId: 'header-mega-heading' },
                       `justify-start block w-full text-left pb-3 mb-3 border-b-2 text-sm font-semibold text-gray-900 dark:text-white ${lit ? 'border-blue-600 dark:border-blue-400' : 'border-gray-200 dark:border-gray-700'}`,
