@@ -18,6 +18,14 @@ def test_rejects_spec_without_korean_title():
         hb.validate_spec({**SPEC, "title": {"en": "Title"}})
 
 
+def test_turning_a_banner_off_keeps_its_text_and_drops_fields_the_api_does_not_take():
+    current = {"id": 7, "position": "home_hero", "title": {"ko": "제목"}, "title_color": "#111111", "is_active": True, "status": "active", "images": [1], "revision": 3}
+
+    payload = hb.carry_over(current, is_active=False)
+
+    assert payload == {"position": "home_hero", "title": {"ko": "제목"}, "title_color": "#111111", "is_active": False}
+
+
 def test_rejects_unknown_width():
     with pytest.raises(hb.HeroError):
         hb.validate_spec({**SPEC, "settings": {"width": "wide"}})

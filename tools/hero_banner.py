@@ -125,6 +125,14 @@ def build_text_payload(spec: dict) -> dict:
     }
 
 
+# 켜고 끌 때 지금 값에서 그대로 실어 보내는 항목(글, 색, 정렬, 주소, 모양)
+CARRIED_KEYS = (
+    "position", "media_type", "display_period", "title", "title_visible", "title_color", "title_align",
+    "eyebrow", "eyebrow_visible", "eyebrow_color", "description", "description_visible", "description_color",
+    "description_align", "button_text", "image_alt", "link_url", "link_new_window", "presentation",
+)
+
+
 def build_settings_payload(current: dict, wanted: dict) -> dict:
     """위치 설정 요청 본문 — 지금 값에 명세의 값만 덮는다(필수 항목은 지금 값을 그대로 보낸다)."""
     kept = {key: current[key] for key in SETTING_KEYS if key in current}
@@ -234,6 +242,20 @@ def update(client: Client, banner_id: int, spec: dict, spec_dir: Path, with_imag
     return {"banner_id": banner_id, "image_replaced": with_image, **apply_settings(client, spec)}
 
 
+def carry_over(current: dict, is_active: bool) -> dict:
+    """배너의 지금 값에서 수정 요청에 실을 항목만 골라 켜짐 여부만 바꾼다(플러그인은 부분 수정을 받지 않는다)."""
+    return {**{key: current[key] for key in CARRIED_KEYS if key in current}, "is_active": is_active}
+
+
+def set_active(client: Client, banner_id: int, is_active: bool) -> dict:
+    """배너를 끄거나 켠다. 글과 이미지는 그대로 둔다."""
+    current = client.send_json("GET", f"{PLUGIN_API}/banners/{banner_id}").get("data") or {}
+    if "position" not in current:
+        raise HeroError(f"배너를 찾을 수 없습니다: {banner_id}")
+    client.send_json("PUT", f"{PLUGIN_API}/banners/{banner_id}", carry_over(current, is_active))
+    return {"banner_id": banner_id, "is_active": is_active}
+
+
 def delete(client: Client, banner_id: int) -> dict:
     client.send_json("DELETE", f"{PLUGIN_API}/banners/{banner_id}")
     return {"deleted_banner_id": banner_id}
@@ -273,6 +295,9 @@ def run(args: argparse.Namespace) -> str:
         return "\n".join(format_rows(list_banners(connect())))
     if args.delete is not None:
         return "배너 삭제 완료: " + json.dumps(delete(connect(), args.delete), ensure_ascii=False)
+    if args.off is not None or args.on is not None:
+        banner_id, is_active = (args.on, True) if args.on is not None else (args.off, False)
+        return ("배너를 켰습니다: " if is_active else "배너를 껐습니다: ") + json.dumps(set_active(connect(), banner_id, is_active), ensure_ascii=False)
     if args.spec is None:
         raise HeroError("명세 파일이 필요합니다(등록과 --update)")
     spec = load_spec(args.spec)
@@ -302,6 +327,8 @@ def main(argv: list | None = None) -> int:
     parser.add_argument("--update", type=int, metavar="번호", help="이 번호의 배너를 명세대로 고친다")
     parser.add_argument("--with-image", action="store_true", help="--update 때 이미지도 다시 올린다")
     parser.add_argument("--delete", type=int, metavar="번호", help="이 번호의 배너를 지운다")
+    parser.add_argument("--off", type=int, metavar="번호", help="이 번호의 배너를 끈다(지우지 않는다. --on 으로 다시 켠다)")
+    parser.add_argument("--on", type=int, metavar="번호", help="이 번호의 배너를 켠다")
     parser.add_argument("--list", action="store_true", help="등록된 배너를 나열한다")
     use_utf8_output()
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)

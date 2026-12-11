@@ -199,6 +199,63 @@ def test_light_cta_is_judged_with_the_text_color_the_button_declares(pair):
     assert ck.check_contrast(root) == []
 
 
+def add_partial(root: Path, name: str, body: str) -> None:
+    write(root / "layouts" / "partials" / "home" / f"{name}.g7.html", f"<partial>{body}</partial>\n")
+    write(root / "layouts" / "partials" / "home" / f"{name}.json", "{}")
+
+
+def test_warns_when_a_twelve_column_split_stays_on_tablet(pair):
+    root, base = pair
+    split = '<div class="grid grid-cols-12 gap-8">\n  <responsive on="tablet" class="grid grid-cols-{n} gap-6"/>\n  <responsive on="mobile" class="grid grid-cols-1"/>\n</div>'
+    add_partial(root, "_sale", split.format(n=12))
+
+    assert keys(ck.check_tablet_split(root, base)) == ["tablet-split"]
+    add_partial(root, "_sale", split.format(n=1))
+    assert ck.check_tablet_split(root, base) == []
+
+
+def test_reports_invented_sort_values_and_named_categories_in_shop_links(pair):
+    root, base = pair
+    add_partial(root, "_best", '<a href="{{_global.shopBase}}/products?sort=popular" class="btn">$t:home.title</a><a href="/shop/products?category=skin" class="btn">$t:home.title</a>')
+
+    assert keys(ck.check_shop_links(root, base)) == ["shop-sort", "shop-category"]
+    add_partial(root, "_best", '<a href="{{_global.shopBase}}/products?sort=sales" class="btn">$t:home.title</a><a href="/shop/products?category=12&amp;sort=latest" class="btn">$t:home.title</a>')
+    assert ck.check_shop_links(root, base) == []
+
+
+def test_reports_invented_sort_value_in_the_menu_defaults(pair):
+    root, base = pair
+    write(root / "config" / "settings" / "defaults.json", json.dumps({"defaults": {"header": {"menu": [{"kind": "link", "url": "/shop/products?sort=new"}]}}}))
+
+    found = ck.check_shop_links(root, base)
+
+    assert keys(found) == ["shop-sort"]
+    assert "defaults.json" in found[0].message
+
+
+def radius_block(values: str) -> str:
+    steps = "".join(f"  --radius-{step}: {value};\n" for step, value in zip(ck.RADIUS_STEPS, values.split()))
+    return CSS + "@theme {\n" + steps + "}\n"
+
+
+def test_shape_accepts_a_full_rising_radius_scale_and_an_untouched_theme(pair):
+    root, _ = pair
+
+    assert ck.check_shape(root) == []
+    write(root / "src" / "styles" / "main.css", radius_block("1px 2px 3px 4px 6px 0.5rem 0.75rem"))
+    assert ck.check_shape(root) == []
+
+
+def test_shape_reports_partial_unordered_and_malformed_radius_scales(pair):
+    root, _ = pair
+    write(root / "src" / "styles" / "main.css", radius_block("1px 2px 3px"))
+    assert keys(ck.check_shape(root)) == ["shape-partial"]
+    write(root / "src" / "styles" / "main.css", radius_block("1px 2px 8px 4px 6px 8px 10px"))
+    assert keys(ck.check_shape(root)) == ["shape-order"]
+    write(root / "src" / "styles" / "main.css", radius_block("1px 2px 3px 4px 6px 8px var(--big)"))
+    assert keys(ck.check_shape(root)) == ["shape-value"]
+
+
 def add_home_partial(root: Path, body: str) -> None:
     write(root / "layouts" / "partials" / "home" / "_intro.g7.html", f"<partial>{body}</partial>\n")
     write(root / "layouts" / "partials" / "home" / "_intro.json", "{}")

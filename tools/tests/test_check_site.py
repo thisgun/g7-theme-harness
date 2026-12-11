@@ -38,6 +38,46 @@ def test_reports_elements_still_hidden_after_scrolling_to_the_bottom():
     assert "진료 과목" in found[0].message
 
 
+BOARDS = ["/", "/boards", "/board/notice", "/board/free", "/login"]
+NOTICE = ["/board/notice", "/board/notice/12", "/board/free/3", "/board/notice/write"]
+SHOP = ["/shop/products", "/shop/products/ABC-1", "/shop/cart"]
+
+
+def test_tour_for_a_guest_covers_board_and_shop_pages_but_no_member_pages():
+    paths = cs.build_tour(BOARDS, NOTICE, SHOP, signed_in=False)
+
+    assert paths == [*cs.TOUR_PUBLIC, "/board/notice", "/board/notice/12", "/shop/products", "/shop/products/ABC-1", "/shop/cart"]
+
+
+def test_tour_for_a_member_adds_the_write_form_and_mypage():
+    paths = cs.build_tour(BOARDS, NOTICE, SHOP, signed_in=True)
+
+    assert "/board/notice/write" in paths
+    assert paths[-len(cs.TOUR_MEMBER):] == list(cs.TOUR_MEMBER)
+
+
+def test_tour_skips_what_the_site_does_not_have_and_follows_a_shop_at_the_root():
+    assert cs.build_tour([], [], [], signed_in=False) == list(cs.TOUR_PUBLIC)
+    rooted = cs.build_tour([], [], ["/products/ABC-1"], signed_in=False)
+    assert rooted[-3:] == ["/products", "/products/ABC-1", "/cart"]
+
+
+def test_only_links_with_conditions_are_added_from_the_home_and_only_a_few():
+    links = ["/", "/shop/products", "/shop/products?sort=sales", "/shop/products?sort=sales", *[f"/shop/products?category={n}" for n in range(20)]]
+
+    picked = cs.filtered_links(links)
+
+    assert picked[0] == "/shop/products?sort=sales"
+    assert len(picked) == cs.QUERY_LINK_LIMIT
+    assert all("?" in link for link in picked)
+
+
+def test_rate_limit_noise_from_the_tool_itself_is_not_a_page_error():
+    assert cs.is_page_error("error", "Failed to load resource: the server responded with a status of 404 (Not Found)")
+    assert not cs.is_page_error("error", "Failed to load resource: the server responded with a status of 429 (Too Many Requests)")
+    assert not cs.is_page_error("warning", "deprecated")
+
+
 def test_empty_page_is_reported_alone_because_other_measurements_mean_nothing():
     survey = {**CLEAN, "textLength": 3, "scrollWidth": 999}
 

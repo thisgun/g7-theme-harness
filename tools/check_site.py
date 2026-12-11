@@ -13,9 +13,15 @@
 
 사용법:
     python tools/check_site.py <사이트 주소> [--path . --path boards --path login ...] [--json]
+    G7_EMAIL=<관리자> G7_PASSWORD=<비밀번호> python tools/check_site.py <사이트 주소> --tour --login
+
+--tour 는 서브 화면을 스스로 찾아 둘러본다: 홈, 게시판 모음, 첫 게시판의 목록과 글 하나, 통합검색, 로그인, 가입,
+상품 목록과 상품 하나, 장바구니. --login 을 함께 주면 글쓰기와 마이페이지(내 정보, 주문, 찜, 내 글)도 본다.
+결제 화면은 장바구니에 상품이 담겨 있어야 열려서 둘러보지 않는다.
+로그인 정보는 환경 변수로만 받고 어디에도 저장하지 않는다.
 
 경로는 앞의 빗금 없이 쓴다(홈은 `.`). Git Bash 가 빗금으로 시작하는 인자를 Windows 경로로 바꾸기 때문이다.
-로그인이 필요한 화면은 보지 않는다. 주소는 인자로만 받고 어디에도 저장하지 않는다.
+주소는 인자로만 받고 어디에도 저장하지 않는다.
 종료 코드: 오류가 있으면 1, 없으면 0, 브라우저를 열 수 없으면 2.
 """
 
@@ -23,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from dataclasses import asdict, dataclass
@@ -108,6 +115,21 @@ MOTION_JS = """async (settleMs) => {
 }"""
 
 
+# 둘러보기(--tour) — 늘 보는 화면, 로그인했을 때만 보는 화면, 화면에서 찾는 링크의 모양
+TOUR_PUBLIC = ("/", "/boards", "/search?q=test", "/login", "/register")
+TOUR_MEMBER = ("/mypage/profile", "/mypage/orders", "/mypage/wishlist", "/mypage/board")
+SHOP_BASE = "/shop"
+BOARD_LIST_PATH = re.compile(r"^/board/[^/?#]+$")
+PRODUCT_PATH = re.compile(r"^(?:/[^/?#]+)*/products/[^/?#]+$")
+SIGN_IN_TIMEOUT_MS = 15000
+RATE_LIMIT_SIGN = "status of 429"
+QUERY_LINK_LIMIT = 8
+LINKS_JS = """(withQuery) => [...new Set([...document.querySelectorAll('a[href]')]
+  .map((a) => { try { const u = new URL(a.href, location.href);
+    return u.origin === location.origin ? u.pathname + (withQuery ? u.search : '') : ''; } catch (e) { return ''; } })
+  .filter(Boolean))]"""
+
+
 @dataclass(frozen=True)
 class Finding:
     key: str
@@ -165,12 +187,14 @@ def normalize_path(raw: str) -> str:
     return "/" + value.lstrip("/")
 
 
-def survey_page(browser, base_url: str, path: str, width: int) -> list:
-    context = browser.new_context(viewport={"width": width, "height": VIEW_HEIGHT}, user_agent=BROWSER_USER_AGENT)
+def survey_page(browser, base_url: str, path: str, width: int, state=None) -> list:
+    context = browser.new_context(
+        viewport={"width": width, "height": VIEW_HEIGHT}, user_agent=BROWSER_USER_AGENT, storage_state=state
+    )
     try:
         page = context.new_page()
         errors: list = []
-        page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
+        page.on("console", lambda message: errors.append(message.text) if is_page_error(message.type, message.text) else None)
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(base_url.rstrip("/") + path, wait_until="networkidle", timeout=LOAD_TIMEOUT_MS)
         page.wait_for_timeout(SETTLE_MS)
@@ -181,23 +205,109 @@ def survey_page(browser, base_url: str, path: str, width: int) -> list:
         context.close()
 
 
-def run(base_url: str, paths: list) -> list:
+def is_page_error(kind: str, text: str) -> bool:
+    """콘솔 메시지가 화면의 오류인가. 요청 횟수 제한(429)은 이 도구가 화면을 연달아 연 탓이라 화면의 결함으로 치지 않는다."""
+    return kind == "error" and RATE_LIMIT_SIGN not in text
+
+
+def first_match(links: list, pattern: re.Pattern):
+    return next((link for link in links if pattern.match(link)), None)
+
+
+def build_tour(board_index: list, board_list: list, shop_list: list, signed_in: bool) -> list:
+    """둘러볼 경로를 만든다(브라우저 없이 시험할 수 있게 순수 함수로 둔다).
+
+    인자는 각각 게시판 모음(/boards), 첫 게시판의 목록, 상품 목록 화면에서 모은 링크 경로다.
+    게시판이나 상품이 없으면 그 화면들은 빠진다. 로그인하지 않았으면 회원 화면은 넣지 않는다.
+    """
+    paths = list(TOUR_PUBLIC)
+    board = first_match(board_index, BOARD_LIST_PATH)
+    if board:
+        paths.append(board)
+        post = first_match(board_list, re.compile(rf"^{re.escape(board)}/\d+$"))
+        paths.extend([post] if post else [])
+        paths.extend([f"{board}/write"] if signed_in else [])
+    product = first_match(shop_list, PRODUCT_PATH)
+    if product:
+        shop_base = product[: product.index("/products/")]
+        paths.extend([f"{shop_base}/products", product, f"{shop_base}/cart"])
+    paths.extend(TOUR_MEMBER if signed_in else [])
+    return paths
+
+
+def filtered_links(links: list) -> list:
+    """조건(?…)이 붙은 주소만, 겹치지 않게, 정해 둔 개수까지 고른다."""
+    return list(dict.fromkeys(link for link in links if "?" in link))[:QUERY_LINK_LIMIT]
+
+
+def page_links(browser, base_url: str, path: str, state=None, with_query: bool = False) -> list:
+    """한 화면의 사이트 안 링크 경로를 모은다. 화면이 열리지 않으면 빈 목록. with_query 면 조건(?…)까지 붙여 돌려준다."""
+    context = browser.new_context(viewport={"width": 1440, "height": VIEW_HEIGHT}, user_agent=BROWSER_USER_AGENT, storage_state=state)
+    try:
+        page = context.new_page()
+        page.goto(base_url.rstrip("/") + path, wait_until="networkidle", timeout=LOAD_TIMEOUT_MS)
+        page.wait_for_timeout(SETTLE_MS)
+        return page.evaluate(LINKS_JS, with_query)
+    except Exception:
+        return []
+    finally:
+        context.close()
+
+
+def discover_tour(browser, base_url: str, state=None) -> list:
+    board_index = page_links(browser, base_url, "/boards", state)
+    board = first_match(board_index, BOARD_LIST_PATH)
+    board_list = page_links(browser, base_url, board, state) if board else []
+    shop_list = page_links(browser, base_url, f"{SHOP_BASE}/products", state)
+    tour = build_tour(board_index, board_list, shop_list, signed_in=state is not None)
+    # 홈과 머리 메뉴가 거는 조건 붙은 주소(?sort=…, ?category=…)도 연다 — 지어낸 값이면 그 화면에서 서버 오류가 난다
+    return [*tour, *filtered_links(page_links(browser, base_url, "/", state, with_query=True))]
+
+
+class SignInError(Exception):
+    """로그인하지 못했을 때 던진다."""
+
+
+def sign_in(browser, base_url: str, email: str, password: str) -> dict:
+    """로그인 화면에서 로그인하고, 다른 화면을 열 때 쓸 저장 상태(쿠키와 localStorage)를 돌려준다."""
+    context = browser.new_context(viewport={"width": 1440, "height": VIEW_HEIGHT}, user_agent=BROWSER_USER_AGENT)
+    try:
+        page = context.new_page()
+        page.goto(base_url.rstrip("/") + "/login", wait_until="networkidle", timeout=LOAD_TIMEOUT_MS)
+        page.fill('input[type="email"], input[name="email"]', email)
+        page.fill('input[type="password"]', password)
+        page.keyboard.press("Enter")
+        try:
+            page.wait_for_url(lambda url: "/login" not in url, timeout=SIGN_IN_TIMEOUT_MS)
+        except Exception as error:
+            raise SignInError("로그인 화면을 벗어나지 못했습니다(이메일·비밀번호 확인)") from error
+        page.wait_for_timeout(SETTLE_MS)
+        return context.storage_state()
+    finally:
+        context.close()
+
+
+def run(base_url: str, paths: list, tour: bool = False, credentials: tuple | None = None) -> tuple:
+    """검사하고 (지적 목록, 본 경로 목록)을 돌려준다."""
     from playwright.sync_api import sync_playwright
 
     found: list = []
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         try:
+            state = sign_in(browser, base_url, *credentials) if credentials else None
+            if tour:
+                paths = list(dict.fromkeys([*paths, *discover_tour(browser, base_url, state)]))
             for path in paths:
                 for width in WIDTHS:
                     try:
-                        found.extend(survey_page(browser, base_url, path, width))
+                        found.extend(survey_page(browser, base_url, path, width, state))
                     except Exception as error:  # 한 화면이 열리지 않아도 나머지는 계속 본다
                         reason = str(error).splitlines()[0][:160]
                         found.append(Finding("b-console", path, width, f"화면을 열지 못했습니다: {reason}"))
         finally:
             browser.close()
-    return found
+    return found, paths
 
 
 def use_utf8_output() -> None:
@@ -212,17 +322,30 @@ def main(argv: list | None = None) -> int:
     parser.add_argument("url", help="사이트 주소")
     parser.add_argument("--path", action="append", default=None, help="볼 경로. 여러 번 줄 수 있다(기본: /)")
     parser.add_argument("--json", action="store_true", help="결과를 JSON 으로 출력한다")
+    parser.add_argument("--tour", action="store_true", help="서브 화면을 스스로 찾아 둘러본다(게시판 목록·글, 상품 목록·상세, 장바구니 등)")
+    parser.add_argument(
+        "--login", action="store_true", help="환경 변수 G7_EMAIL, G7_PASSWORD 로 로그인해서 본다(--tour 와 쓰면 글쓰기·결제·마이페이지도 본다)"
+    )
     use_utf8_output()
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        paths = [normalize_path(value) for value in (args.path or ["/"])]
+        paths = [normalize_path(value) for value in (args.path or ([] if args.tour else ["/"]))]
     except PathError as error:
         print(str(error), file=sys.stderr)
         return 2
+    credentials = None
+    if args.login:
+        credentials = (os.environ.get("G7_EMAIL", ""), os.environ.get("G7_PASSWORD", ""))
+        if not all(credentials):
+            print("--login 에는 환경 변수 G7_EMAIL, G7_PASSWORD 가 필요합니다.", file=sys.stderr)
+            return 2
     try:
-        found = run(args.url, paths)
+        found, paths = run(args.url, paths, tour=args.tour, credentials=credentials)
     except ImportError:
         print(f"Playwright 가 없어 검사하지 못했습니다. {INSTALL_HINT}", file=sys.stderr)
+        return 2
+    except SignInError as error:
+        print(f"로그인하지 못했습니다. {error}", file=sys.stderr)
         return 2
     except Exception as error:
         print(f"브라우저를 열지 못했습니다: {str(error).splitlines()[0][:200]}", file=sys.stderr)
@@ -231,7 +354,9 @@ def main(argv: list | None = None) -> int:
         print(json.dumps([asdict(item) for item in found], ensure_ascii=False, indent=2))
         return 1 if found else 0
     lines = group_findings(found)
-    print(f"검사 대상: 경로 {len(paths)}개 × 폭 {len(WIDTHS)}개({'·'.join(str(w) for w in WIDTHS)}px)")
+    print(f"검사 대상: 경로 {len(paths)}개 × 폭 {len(WIDTHS)}개({'·'.join(str(w) for w in WIDTHS)}px)" + (", 로그인함" if credentials else ""))
+    if args.tour:
+        print("본 경로: " + "  ".join(paths))
     for line in lines:
         print(line)
     print(f"오류 {len(lines)}개")

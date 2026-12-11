@@ -11,6 +11,7 @@
 4. 히어로 슬라이더의 모양(덮기 CSS)
 5. 움직임(스크롤 등장, 카드 떠오름)
 6. 템플릿 자체 시험에서 통과하지 않는 것
+7. 상품 줄을 새 구역 안에 그리기
 
 ## 1. 홈 조각의 뼈대와 표·그림 자리
 
@@ -197,3 +198,30 @@
 
 - 한 파일의 실패 건수는 테마마다 조금 다르다(메뉴 기본값, 새 조각 수).
 - 시험을 돌리려면 그누보드7 뿌리에 `node_modules`가 있어야 한다(React와 시험 도구가 거기 있다). 템플릿 폴더에 `jsdom`을 따로 설치하지 않는다. 뿌리의 것과 버전이 어긋나 시험이 시작도 못 한다.
+
+## 7. 상품 줄을 새 구역 안에 그리기
+
+시안의 상품 구역 머리글을 살리면서 실제 상품을 그리는 모양이다. 머리글은 새 조각이 가지고, 상품 줄(`product-rail`)에는 제목을 주지 않는다. 홈의 `popularProducts`(많이 팔린 상품)와 `newProducts`(새 상품) 자료를 그대로 쓴다.
+
+```html
+<partial description="베스트 - 구역 머리글과 상품 줄">
+  <div data-ref="shop_best" data-if="{{popularProducts.data &amp;&amp; popularProducts.data.length > 0}}" class="py-10 g7-reveal-group">
+    <div class="flex flex-wrap items-end justify-between gap-3 mb-8">
+      <div>
+        <p class="text-sm font-bold text-blue-600 dark:text-blue-400 mb-1 break-keep">$t:home.shop_section.best.kicker</p>
+        <h2 class="text-3xl font-extrabold text-gray-900 dark:text-white break-keep">$t:home.shop_section.best.title</h2>
+      </div>
+      <a href="{{_global.shopBase}}/products?sort=sales" class="btn btn-outline">$t:home.shop_section.best.button</a>
+    </div>
+    <product-rail data-type="composite" class="mb-4" prevLabel="$t:common.prev" nextLabel="$t:common.next" roleDescription="$t:shop.product_rail.roledescription">
+      <div data-each="product in {{popularProducts.data ?? []}}">
+        <product-card data-type="composite" product="{{product}}" shopBase="{{_global.shopBase ?? '/shop'}}"/>
+      </div>
+    </product-rail>
+  </div>
+</partial>
+```
+
+- 홈(`layouts/home.g7.html`)에서 원본의 `partials/shop/list/_popular_products.g7.html`과 `_new_products.g7.html` include를 빼고 이 조각을 넣는다. 원본 조각 파일은 상품 목록 화면도 쓰므로 지우거나 고치지 않는다.
+- 넣는 자리는 `home_shop_sections` 덩어리 안이다. 그 덩어리가 쇼핑몰 모듈과 `show_shop_sections` 설정을 본다.
+- 상품 카드(`product-card`)의 모양은 컴포넌트가 정한다. 색과 모서리는 2단계의 값으로 따라온다.

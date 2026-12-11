@@ -60,6 +60,17 @@ THEME_BLOCK = re.compile(r"@theme\s*\{([^}]*)\}")
 CSS_RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 MIN_SURFACE_CONTRAST = 1.08
 HERO_CLASS = re.compile(r"\bhs-slider")
+# 12칸 분할을 단 여는 태그와 바로 뒤따르는 <responsive …/> 줄들, 그 가운데 태블릿 구간이 12칸 그대로인 것
+SPLIT_WITH_VARIANTS = re.compile(r'class="[^"]*(?<![\w:-])grid-cols-12(?![\w-])[^"]*"(?:"[^"]*"|[^>"])*>\s*((?:<responsive\b[^>]*/>\s*)+)')
+TABLET_VARIANT = re.compile(r'<responsive\b[^>]*on="tablet"[^>]*class="[^"]*(?<![\w:-])grid-cols-12(?![\w-])')
+# 상품 목록이 받는 정렬 값(그 밖의 값은 서버가 422 로 거부한다)과 주소 속의 정렬·분류 값
+SHOP_SORTS = frozenset({"latest", "sales", "price_asc", "price_desc", "reviews"})
+SORT_PARAM = re.compile(r"/products\?(?:[^\"'\s]*&(?:amp;)?)?sort=([A-Za-z0-9_-]+)")
+CATEGORY_PARAM = re.compile(r"/products\?(?:[^\"'\s]*&(?:amp;)?)?category=([A-Za-z0-9_-]+)")
+RADIUS_STEPS = ("xs", "sm", "md", "lg", "xl", "2xl", "3xl")
+RADIUS_TOKEN = re.compile(r"--radius-([a-z0-9]+):\s*([^;]+);")
+LENGTH = re.compile(r"(\d*\.?\d+)(px|rem)?")
+ROOT_FONT_PX = 16
 HOME_PARTIAL_DIR = "layouts/partials/home/"
 MOTION_SCRIPT = Path("src/support/scrollReveal.ts")
 MOTION_RULE = ".g7-reveal"
@@ -354,6 +365,71 @@ def check_identifier(root: Path, base: Path) -> list:
     return [Finding(WARNING, "identifier-leftover", f"원본 식별자가 남아 있습니다: {name}") for name in names]
 
 
+def to_pixels(value: str):
+    """'4px', '0.5rem', '0' 을 픽셀 수로 바꾼다. 다른 꼴이면 None."""
+    match = LENGTH.fullmatch(value.strip())
+    if not match:
+        return None
+    return float(match.group(1)) * (ROOT_FONT_PX if match.group(2) == "rem" else 1)
+
+
+def check_shape(root: Path) -> list:
+    """모서리 값(--radius-*)을 덮었으면 일곱 단계를 모두, 작은 것부터 커지게 적었는지 본다."""
+    css = root / "src" / "styles" / "main.css"
+    if not css.is_file():
+        return []
+    given = dict(RADIUS_TOKEN.findall(" ".join(THEME_BLOCK.findall(CSS_COMMENT.sub("", read(css))))))
+    if not given:
+        return []
+    missing = [step for step in RADIUS_STEPS if step not in given]
+    if missing:
+        return [Finding(WARNING, "shape-partial", f"모서리 값을 일부만 덮었습니다(빠진 단계: {', '.join(missing)}). 화면마다 모서리가 섞입니다")]
+    sizes = [to_pixels(given[step]) for step in RADIUS_STEPS]
+    if None in sizes:
+        return [Finding(ERROR, "shape-value", "모서리 값은 px 나 rem 길이로 적습니다(예: 4px, 0.5rem)")]
+    if sizes != sorted(sizes):
+        return [Finding(ERROR, "shape-order", "모서리 값이 단계 순서대로 커지지 않습니다(xs ≤ sm ≤ md ≤ lg ≤ xl ≤ 2xl ≤ 3xl)")]
+    return []
+
+
+def check_tablet_split(root: Path, base: Path) -> list:
+    """새 조각의 12칸 분할이 태블릿 구간에서도 그대로인지 본다(안쪽 칸이 좁아져 글이 한두 글자씩 꺾인다)."""
+    found = []
+    for name in sorted(relative_names(root) - relative_names(base)):
+        text = strip_comments(read(root / name))
+        if any(TABLET_VARIANT.search(variants) for variants in SPLIT_WITH_VARIANTS.findall(text)):
+            found.append(
+                Finding(WARNING, "tablet-split", f"태블릿 구간에서도 12칸 분할을 그대로 씁니다(위아래로 쌓거나 칸 수를 줄이기): {name}")
+            )
+    return found
+
+
+def link_sources(root: Path, base: Path) -> dict:
+    """새로 쓴 주소가 들어 있는 글 — 새 레이아웃과 메뉴 기본값."""
+    sources = {name: strip_comments(read(root / name)) for name in sorted(relative_names(root) - relative_names(base))}
+    defaults = root / "config" / "settings" / "defaults.json"
+    if defaults.is_file():
+        sources["config/settings/defaults.json"] = read(defaults)
+    return sources
+
+
+def check_shop_links(root: Path, base: Path) -> list:
+    """상품 목록 주소에 서버가 모르는 정렬 값이나 이름으로 된 분류를 썼는지 본다(지어낸 주소)."""
+    found = []
+    for name, text in link_sources(root, base).items():
+        sorts = sorted(set(SORT_PARAM.findall(text)) - SHOP_SORTS)
+        if sorts:
+            found.append(
+                Finding(ERROR, "shop-sort", f"상품 목록에 없는 정렬 값입니다({', '.join(sorts)}). 쓸 수 있는 값: {', '.join(sorted(SHOP_SORTS))}: {name}")
+            )
+        categories = sorted(value for value in set(CATEGORY_PARAM.findall(text)) if not value.isdigit())
+        if categories:
+            found.append(
+                Finding(WARNING, "shop-category", f"분류 주소는 그 사이트의 숫자 번호라 이름으로는 걸러지지 않습니다({', '.join(categories)}): {name}")
+            )
+    return found
+
+
 def new_home_partials(root: Path, base: Path) -> list:
     return sorted(name for name in relative_names(root) - relative_names(base) if name.startswith(HOME_PARTIAL_DIR))
 
@@ -416,6 +492,9 @@ def run_checks(root: Path, base: Path) -> list:
         *check_css_overrides(root),
         *check_dark_surfaces(root),
         *check_override_button(root),
+        *check_shape(root),
+        *check_tablet_split(root, base),
+        *check_shop_links(root, base),
         *check_motion(root, base),
         *check_license(root),
         *check_identifier(root, base),
