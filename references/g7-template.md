@@ -25,13 +25,13 @@
 ```bash
 php artisan layout:decompile <레이아웃 경로> --sync     # .g7.html → 짝 .json 굽기(검증 포함)
 php artisan template:build <식별자> --production        # src/ 를 dist/ 로 빌드
-php artisan template:update <식별자> --dry-run          # 운영자 수정본과 겹치는 화면 미리 보기
-php artisan template:update <식별자>                    # 설치본에 반영(운영자 수정본 유지가 기본)
+php artisan template:update <식별자> --force --layout-strategy=keep   # 설치본에 반영(운영자 수정본 유지)
 ```
 
-- 버전이 그대로면 반영 명령은 "적용할 업데이트가 없습니다"로 끝난다. 개발 중에는 `--force`를 붙인다.
-  `--force`는 레이아웃을 **덮어쓰기 전략**으로 반영하므로 운영자가 편집기로 고친 화면이 사라진다.
-  편집기 수정본이 있는 사이트에서는 쓰지 않는다(`--force`와 유지 전략을 함께 쓰는 방법은 검증 전).
+- 버전이 그대로면 반영 명령은 "적용할 업데이트가 없습니다"로 끝난다(`--dry-run`도 같다). 그래서 개발 중에는
+  `--force`를 붙인다. `--force`만 쓰면 레이아웃 전략이 **덮어쓰기**가 되어 운영자가 편집기로 고친 화면이
+  사라진다. `--layout-strategy=keep`을 함께 주면 운영자 수정본에 새 변경을 합친다(아래 5절).
+- `template:refresh-layout`은 활성 폴더의 파일을 기준으로 삼는다. `_bundled`에서 고친 내용은 반영하지 못한다.
 - 작업은 `templates/_bundled/<식별자>/`에서만 한다. `templates/<식별자>/`(활성 폴더)는 반영 명령이 만든다.
 - 빌드하려면 템플릿 폴더에서 `npm install`을 한 번 해야 한다(복제본에는 `node_modules`가 없다).
 - 레이아웃 클래스를 새로 쓰면 CSS에 그 클래스가 들어가도록 빌드해야 한다.
@@ -96,8 +96,18 @@ php artisan template:activate <새 식별자>     # 같은 종류의 기존 활�
 - 주석(`<!-- -->`)은 바로 다음 태그의 설명이 된다. 설명 자리가 없는 태그 앞에 쓰면 굽기가 실패한다.
 - 팔레트에 선언된 컴포넌트(`components.json`)만 쓴다. 새 컴포넌트를 만들면 소스, `src/index.ts`의
   export, `template.json`, `components.json`, `editor-spec`을 함께 고친다.
-- `--force` 반영은 운영자 수정본을 지운다. 편집기에서 저장한 적이 없는 템플릿에서만 쓰고, 그 밖에는
-  사용자에게 먼저 묻는다. `--dry-run`은 버전이 그대로면 "적용할 업데이트가 없습니다"만 내서 이 판단에 쓸 수 없다.
+- 반영은 유지 전략으로 한다. 직접 확인한 동작은 다음과 같다.
+
+| 상황 | 유지 전략의 결과 |
+| --- | --- |
+| 운영자 수정본이 없음 | 새 변경이 모두 반영된다. 결과 표는 나오지 않는다 |
+| 운영자와 소스가 서로 다른 곳을 고침 | 둘 다 남는다. 표에 "새 버전 변경 일부 반영, 자동 반영 1, 겹침 0" |
+| 운영자와 소스가 같은 곳을 다르게 고침 | 운영자 값이 남는다. 표에 "겹쳐서 운영자 것 유지, 겹침 1" |
+
+- 운영자 수정본이 있는지는 관리 API `GET /api/admin/templates/<식별자>/check-modified-layouts`가 알려 준다
+  (`has_modified_layouts`, `modified_count`, 화면 이름 목록).
+- 운영자가 저장할 때마다 화면의 버전 기록이 남는다. 관리 화면의 편집기에서 「버전 기록」으로 이전 판을 볼 수 있다.
+- 겹친 화면을 새 판으로 덮는 방법(`--decisions` 파일의 `take-theirs`)은 문서에만 있고 해 보지 않았다.
 
 ## 6. 스타일 규칙
 
@@ -124,7 +134,8 @@ php artisan template:activate <새 식별자>     # 같은 종류의 기존 활�
 3. **굽기**: 고친 `.g7.html`마다 `layout:decompile <경로> --sync`를 실행한다. 이 명령이 문법과 규칙을 검사한다.
    실제로 잡힌 것: 등록되지 않은 컴포넌트(`<section>`은 쓸 수 없어 `<div>`로 바꿈),
    한 파일에서 `portable`과 `mobile`/`tablet`을 함께 쓴 폭 분기.
-4. **빌드와 반영**: `template:build <식별자> --production` → `template:update <식별자> --force`.
+4. **빌드와 반영**: `template:build <식별자> --production` → `template:update <식별자> --force --layout-strategy=keep`
+   (처음 치과 시안 때는 전략 없이 `--force`만 썼다. 그때는 운영자 수정본이 없어 문제가 없었다).
    새 조각이 쓴 클래스 70개는 safelist에 따로 넣지 않아도 빌드된 CSS에 모두 들어갔다(Tailwind가 템플릿
    폴더를 자동으로 훑기 때문으로 보인다. 원본 CSS의 주석은 safelist가 감당한다고 적고 있어 서로 다르다).
    그래서 빌드 뒤 화면에서 새 클래스가 실제로 먹었는지 확인한다. 대괄호 임의값(`text-[2rem]` 등)은 쓰지 않는다.
@@ -145,8 +156,8 @@ php artisan template:activate <새 식별자>     # 같은 종류의 기존 활�
 - **레이아웃 편집기**: 복제본의 홈이 열리고 새 구역이 캔버스에 그려지며, 제목을 누르면 선택됐다.
   편집기에서 값을 바꿔 저장하는 것은 해 보지 않았다.
 
-아직 하지 않은 것: 머리·꼬리 컴포넌트의 구조 변경, 편집기 저장 뒤 유지 전략으로 반영하기,
-게시판·쇼핑·회원 화면의 화면 확인, 다른 시안으로 절차 재현.
+아직 하지 않은 것: 머리·꼬리 컴포넌트의 구조 변경, 겹친 화면을 새 판으로 덮는 결정 파일,
+쇼핑·회원 화면의 화면 확인.
 
 ## 8. 로컬 환경 정보
 
