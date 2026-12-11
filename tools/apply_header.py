@@ -16,6 +16,11 @@
 
 사용법:
     python tools/apply_header.py <템플릿 폴더> [--dry-run]
+    python tools/apply_header.py <템플릿 폴더> --update --base <기본 템플릿 폴더> [--dry-run]
+
+--update 는 이미 적용한 템플릿을 지금의 자산으로 맞춘다. 머리와 꼬리(Header.tsx, Footer.tsx)를 기본 템플릿의
+원본에서 다시 만들어 덮어쓰므로, 그 두 파일을 손으로 고친 내용은 사라진다. 컴포넌트와 시험은 다시 복사하고,
+main.css 는 표식으로 감싼 구간만 갈아 끼운다. 달라진 파일만 쓴다.
 
 적용한 뒤에는 베이스 레이아웃을 다시 굽고(layout:decompile --sync) 빌드한다.
 종료 코드: 적용했거나 이미 적용돼 있으면 0, 적용할 수 없으면 1.
@@ -24,7 +29,6 @@
 from __future__ import annotations
 
 import argparse
-import shutil
 import sys
 from pathlib import Path
 
@@ -33,7 +37,24 @@ FRAGMENT_FILE = "fragments.txt"
 FRAGMENT_MARK = "@@@@ "
 COMPONENT_DIR = Path("src/components/composite")
 NEW_COMPONENTS = ("HeaderMegaMenu.tsx", "LanguageMenu.tsx", "headerMenuModel.ts")
-NEW_TESTS = ("headerMenuModel.test.ts",)
+TEST_DIR = COMPONENT_DIR / "__tests__"
+# 한 줄 머리에 맞춘 시험 — 같은 이름의 원본 시험(HeaderMenu, HeaderPropRender, HeaderRecentSearch)은 이것으로 바뀐다
+# {자산 파일 이름: 템플릿 안에서 놓일 폴더}
+NEW_TESTS = {
+    "headerMenuModel.test.ts": TEST_DIR,
+    "HeaderMenu.test.tsx": TEST_DIR,
+    "HeaderPropRender.test.tsx": TEST_DIR,
+    "HeaderIconNames.test.tsx": TEST_DIR,
+    "FooterLanguageListbox.test.tsx": TEST_DIR,
+    "FooterLanguageFocusAfterSwitch.test.tsx": TEST_DIR,
+    "HeaderRecentSearch.test.tsx": Path("__tests__/components"),
+}
+# 머리의 언어 메뉴를 보던 원본 시험 — 언어 선택을 꼬리로 옮겨 위의 Footer… 시험이 대신한다
+REMOVED_TESTS = ("HeaderLanguageListbox.test.tsx", "HeaderLanguageFocusAfterSwitch.test.tsx")
+# 도구가 통째로 갈아 끼우는 구간의 표식(CSS 주석)
+MARK_BEGIN = "/* g7-harness:{name}:begin — 이 구간은 하네스 도구가 통째로 갈아 끼운다. 손으로 고치지 않는다 */"
+MARK_END = "/* g7-harness:{name}:end */"
+STYLE_MARK = "one-row-header"
 HEADER_FILE = COMPONENT_DIR / "Header.tsx"
 FOOTER_FILE = COMPONENT_DIR / "Footer.tsx"
 LAYOUT_FILE = Path("layouts/_user_base.g7.html")
@@ -150,8 +171,28 @@ def rewrite_layout(source: str, fragments: dict) -> str:
     return source[:position] + fragments["LAYOUT_ATTRS"].rstrip("\n") + source[position:]
 
 
+def marked(name: str, body: str) -> str:
+    """도구가 통째로 갈아 끼우는 구간 — 시작과 끝 표식으로 감싼다."""
+    return f"{MARK_BEGIN.format(name=name)}\n{body.rstrip(chr(10))}\n{MARK_END.format(name=name)}\n"
+
+
+def append_marked(source: str, name: str, body: str) -> str:
+    return source.rstrip("\n") + "\n\n" + marked(name, body)
+
+
+def replace_marked(source: str, name: str, body: str, label: str) -> str:
+    """표식으로 감싼 구간을 새 내용으로 바꾼다. 표식이 없으면(표식을 쓰기 전의 적용본) 멈춘다."""
+    begin, end = MARK_BEGIN.format(name=name), MARK_END.format(name=name)
+    if begin not in source:
+        raise ApplyError(f"{label}: 갈아 끼울 구간의 표식이 없습니다({name}). 표식을 쓰기 전에 적용한 템플릿입니다")
+    start = find_once(source, begin, label)
+    stop = find_once(source, end, label) + len(end)
+    rest = source[stop:].lstrip("\n")
+    return source[:start] + marked(name, body) + ("\n" + rest if rest else "")
+
+
 def rewrite_style(source: str, fragments: dict) -> str:
-    return source.rstrip("\n") + "\n\n" + fragments["CSS"]
+    return append_marked(source, STYLE_MARK, fragments["CSS"])
 
 
 REWRITES = (
@@ -167,34 +208,66 @@ def is_applied(template: Path) -> bool:
     return header.is_file() and APPLIED_SIGN in header.read_text(encoding="utf-8")
 
 
+def read_required(folder: Path, relative: Path) -> str:
+    target = folder / relative
+    if not target.is_file():
+        raise ApplyError(f"파일이 없습니다: {target.as_posix()}")
+    return target.read_text(encoding="utf-8")
+
+
 def plan(template: Path, fragments: dict) -> dict:
-    """고칠 파일의 새 내용을 모두 만든다. 하나라도 만들 수 없으면 아무것도 쓰기 전에 멈춘다."""
-    planned: dict = {}
-    for relative, rewrite in REWRITES:
-        target = template / relative
-        if not target.is_file():
-            raise ApplyError(f"파일이 없습니다: {relative.as_posix()}")
-        planned[relative] = rewrite(target.read_text(encoding="utf-8"), fragments)
+    """처음 적용할 때 고칠 파일의 새 내용을 모두 만든다. 하나라도 만들 수 없으면 아무것도 쓰기 전에 멈춘다."""
+    return {relative: rewrite(read_required(template, relative), fragments) for relative, rewrite in REWRITES}
+
+
+def plan_update(template: Path, base: Path, fragments: dict) -> dict:
+    """이미 적용한 템플릿을 지금의 자산으로 다시 만든다. 머리와 꼬리는 기본 템플릿의 원본에서 새로 만든다."""
+    planned = {
+        HEADER_FILE: rewrite_header(read_required(base, HEADER_FILE), fragments),
+        FOOTER_FILE: rewrite_footer(read_required(base, FOOTER_FILE), fragments),
+        STYLE_FILE: replace_marked(read_required(template, STYLE_FILE), STYLE_MARK, fragments["CSS"], "main.css"),
+    }
+    layout = read_required(template, LAYOUT_FILE)
+    if fragments["LAYOUT_ATTRS"].strip() not in layout:
+        planned[LAYOUT_FILE] = rewrite_layout(layout, fragments)
     return planned
 
 
-def apply_one_row_header(template: Path, asset_dir: Path = ASSET_DIR, dry_run: bool = False) -> list:
-    """템플릿에 한 줄 머리를 적용하고 바뀐 파일 목록(템플릿 기준 경로)을 돌려준다. 이미 적용돼 있으면 빈 목록."""
+def differs(target: Path, content: bytes) -> bool:
+    return not target.is_file() or target.read_bytes() != content
+
+
+def apply_one_row_header(
+    template: Path, asset_dir: Path = ASSET_DIR, dry_run: bool = False, update: bool = False, base: Path | None = None
+) -> list:
+    """템플릿에 한 줄 머리를 적용하고 바뀐 파일 목록(템플릿 기준 경로)을 돌려준다.
+
+    처음 적용: 이미 적용돼 있으면 빈 목록. 갱신(update): 적용돼 있는 템플릿을 지금의 자산으로 맞추고, 달라진 파일만 쓴다.
+    """
     if not (template / "template.json").is_file():
         raise ApplyError(f"템플릿 폴더가 아닙니다(template.json 없음): {template}")
-    if is_applied(template):
+    applied = is_applied(template)
+    if update and not applied:
+        raise ApplyError("한 줄 머리가 적용되지 않은 템플릿입니다. --update 없이 먼저 적용하세요")
+    if update and base is None:
+        raise ApplyError("--update 에는 --base <기본 템플릿 폴더> 가 필요합니다(머리와 꼬리를 원본에서 다시 만든다)")
+    if applied and not update:
         return []
-    planned = plan(template, load_fragments(asset_dir))
-    copies = [(asset_dir / name, COMPONENT_DIR / name) for name in NEW_COMPONENTS]
-    copies += [(asset_dir / name, COMPONENT_DIR / "__tests__" / name) for name in NEW_TESTS]
-    changed = [relative.as_posix() for relative in planned] + [relative.as_posix() for _, relative in copies]
+    fragments = load_fragments(asset_dir)
+    planned = plan_update(template, base, fragments) if update else plan(template, fragments)
+    writes = {relative: content.encode("utf-8") for relative, content in planned.items()}
+    writes.update({COMPONENT_DIR / name: (asset_dir / name).read_bytes() for name in NEW_COMPONENTS})
+    writes.update({directory / name: (asset_dir / name).read_bytes() for name, directory in NEW_TESTS.items()})
+    writes = {relative: content for relative, content in writes.items() if differs(template / relative, content)}
+    removals = [TEST_DIR / name for name in REMOVED_TESTS if (template / TEST_DIR / name).is_file()]
+    changed = [relative.as_posix() for relative in writes] + [f"{relative.as_posix()} (삭제)" for relative in removals]
     if dry_run:
         return changed
-    for relative, content in planned.items():
-        (template / relative).write_text(content, encoding="utf-8", newline="\n")
-    for source, relative in copies:
+    for relative, content in writes.items():
         (template / relative).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, template / relative)
+        (template / relative).write_bytes(content)
+    for relative in removals:
+        (template / relative).unlink()
     return changed
 
 
@@ -209,21 +282,25 @@ def main(argv: list | None = None) -> int:
     parser = argparse.ArgumentParser(description="복제한 그누보드7 사용자 템플릿의 머리를 한 줄로 바꾼다.")
     parser.add_argument("template", help="템플릿 폴더")
     parser.add_argument("--dry-run", action="store_true", help="바뀔 파일만 알리고 쓰지 않는다")
+    parser.add_argument("--update", action="store_true", help="이미 적용한 템플릿을 지금의 자산으로 맞춘다(--base 필요)")
+    parser.add_argument("--base", help="기본 템플릿 폴더 — --update 때 머리와 꼬리를 이 원본에서 다시 만든다")
     use_utf8_output()
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        changed = apply_one_row_header(Path(args.template), dry_run=args.dry_run)
+        changed = apply_one_row_header(
+            Path(args.template), dry_run=args.dry_run, update=args.update, base=Path(args.base) if args.base else None
+        )
     except ApplyError as error:
         print(f"적용하지 못했습니다. {error}", file=sys.stderr)
         return 1
     if not changed:
-        print("이미 한 줄 머리가 적용돼 있습니다. 바꾼 것이 없습니다.")
+        print("지금의 자산과 같습니다. 바꾼 것이 없습니다." if args.update else "이미 한 줄 머리가 적용돼 있습니다. 바꾼 것이 없습니다.")
         return 0
     print("바뀔 파일:" if args.dry_run else "바꾼 파일:")
     for name in changed:
         print(f"  {name}")
     if not args.dry_run:
-        print("다음: 베이스 레이아웃을 다시 굽고(layout:decompile <레이아웃> --sync) 빌드한다.")
+        print("다음: 빌드한다. layouts/_user_base.g7.html 이 위 목록에 있으면 먼저 다시 굽는다(layout:decompile <레이아웃> --sync).")
     return 0
 
 

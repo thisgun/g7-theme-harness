@@ -15,7 +15,10 @@ index.ts 의 표식 문장이 없거나 둘 이상이면 아무 파일도 고치
 일부만 들어가 있으면 빠진 것만 채운다.
 
 사용법:
-    python tools/apply_motion.py <템플릿 폴더> [--dry-run]
+    python tools/apply_motion.py <템플릿 폴더> [--dry-run] [--update]
+
+--update 는 이미 넣은 스크립트와 main.css 의 표식 구간을 지금의 자산으로 맞춘다. `--g7-motion-*` 값을 그 구간 안에서
+고쳤다면 기본값으로 돌아가므로, 값을 바꿀 때는 구간 밖(뒤)에 `:root { … }` 로 덮어 적는다.
 
 적용한 뒤에는 빌드한다. 종료 코드: 적용했거나 이미 적용돼 있으면 0, 적용할 수 없으면 1.
 """
@@ -27,7 +30,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from apply_header import ApplyError, find_once, insert_before, use_utf8_output
+from apply_header import ApplyError, append_marked, find_once, insert_before, replace_marked, use_utf8_output
 
 ASSET_DIR = Path(__file__).resolve().parents[1] / "assets" / "motion"
 SCRIPT_NAME = "scrollReveal.ts"
@@ -37,6 +40,7 @@ ENTRY_FILE = Path("src/index.ts")
 STYLE_FILE = Path("src/styles/main.css")
 APPLIED_SIGN = "startScrollReveal"
 STYLE_SIGN = "@keyframes g7-reveal-in"
+STYLE_MARK = "motion"
 
 # 기본 템플릿 index.ts 의 표식 문장
 ENTRY_IMPORT_AFTER = "import './styles/main.css';\n"
@@ -53,14 +57,11 @@ def rewrite_entry(source: str) -> str:
     return insert_before(text, ENTRY_CALL_BEFORE, ENTRY_CALL, label)
 
 
-def rewrite_style(source: str, addition: str) -> str:
-    return source.rstrip("\n") + "\n\n" + addition
-
-
-def apply_motion(template: Path, asset_dir: Path = ASSET_DIR, dry_run: bool = False) -> list:
+def apply_motion(template: Path, asset_dir: Path = ASSET_DIR, dry_run: bool = False, update: bool = False) -> list:
     """템플릿에 움직임을 넣고 바뀐 파일 목록(템플릿 기준 경로)을 돌려준다. 이미 적용돼 있으면 빈 목록.
 
     세 가지(스크립트, 초기화 호출, 규칙)를 따로 본다. 앞선 실행이 중간에 멈춰 일부만 들어가 있으면 빠진 것만 채운다.
+    갱신(update)이면 이미 들어 있는 스크립트와 규칙도 지금의 자산으로 맞춘다.
     """
     if not (template / "template.json").is_file():
         raise ApplyError(f"템플릿 폴더가 아닙니다(template.json 없음): {template}")
@@ -76,9 +77,13 @@ def apply_motion(template: Path, asset_dir: Path = ASSET_DIR, dry_run: bool = Fa
     planned: dict = {}
     if APPLIED_SIGN not in entry:
         planned[ENTRY_FILE] = rewrite_entry(entry)
+    rules = (asset_dir / STYLE_NAME).read_text(encoding="utf-8")
     if STYLE_SIGN not in style:
-        planned[STYLE_FILE] = rewrite_style(style, (asset_dir / STYLE_NAME).read_text(encoding="utf-8"))
-    copy_script = not (template / SCRIPT_FILE).is_file()
+        planned[STYLE_FILE] = append_marked(style, STYLE_MARK, rules)
+    elif update and replace_marked(style, STYLE_MARK, rules, "main.css") != style:
+        planned[STYLE_FILE] = replace_marked(style, STYLE_MARK, rules, "main.css")
+    script = template / SCRIPT_FILE
+    copy_script = not script.is_file() or (update and script.read_bytes() != (asset_dir / SCRIPT_NAME).read_bytes())
     changed = [relative.as_posix() for relative in planned] + ([SCRIPT_FILE.as_posix()] if copy_script else [])
     if dry_run or not changed:
         return changed
@@ -95,15 +100,16 @@ def main(argv: list | None = None) -> int:
     parser = argparse.ArgumentParser(description="복제한 그누보드7 사용자 템플릿에 움직임을 넣는다.")
     parser.add_argument("template", help="템플릿 폴더")
     parser.add_argument("--dry-run", action="store_true", help="바뀔 파일만 알리고 쓰지 않는다")
+    parser.add_argument("--update", action="store_true", help="이미 넣은 스크립트와 규칙도 지금의 자산으로 맞춘다")
     use_utf8_output()
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        changed = apply_motion(Path(args.template), dry_run=args.dry_run)
+        changed = apply_motion(Path(args.template), dry_run=args.dry_run, update=args.update)
     except ApplyError as error:
         print(f"적용하지 못했습니다. {error}", file=sys.stderr)
         return 1
     if not changed:
-        print("이미 움직임이 들어 있습니다. 바꾼 것이 없습니다.")
+        print("지금의 자산과 같습니다. 바꾼 것이 없습니다." if args.update else "이미 움직임이 들어 있습니다. 바꾼 것이 없습니다.")
         return 0
     print("바뀔 파일:" if args.dry_run else "바꾼 파일:")
     for name in changed:

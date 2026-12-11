@@ -97,6 +97,25 @@ def test_missing_asset_stops_before_any_file_is_written(template, tmp_path):
     assert read(template, am.ENTRY_FILE) == ENTRY
 
 
+def test_update_refreshes_the_script_and_only_the_marked_rules(template):
+    am.apply_motion(template)
+    style = read(template, am.STYLE_FILE)
+    (template / am.STYLE_FILE).write_text(
+        style.replace("--g7-motion-reveal: 700ms", "--g7-motion-reveal: 1ms") + "\n:root { --g7-motion-shift: 3rem; }\n", encoding="utf-8"
+    )
+    (template / am.SCRIPT_FILE).write_text("// 옛 판", encoding="utf-8")
+
+    assert am.apply_motion(template) == []
+    changed = am.apply_motion(template, update=True)
+
+    updated = read(template, am.STYLE_FILE)
+    assert changed == ["src/styles/main.css", "src/support/scrollReveal.ts"]
+    assert "--g7-motion-reveal: 700ms" in updated and "--g7-motion-reveal: 1ms" not in updated
+    assert updated.rstrip().endswith(":root { --g7-motion-shift: 3rem; }")
+    assert "data-reveal-ready" in read(template, am.SCRIPT_FILE)
+    assert am.apply_motion(template, update=True) == []
+
+
 def test_dry_run_writes_nothing(template):
     changed = am.apply_motion(template, dry_run=True)
 

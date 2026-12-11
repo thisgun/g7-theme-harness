@@ -1,0 +1,135 @@
+// e2e:allow Vitest 컴포넌트 렌더 테스트(메뉴 props → 실제 Header 렌더). 사용자 화면 반영은 브라우저 실측으로 별도 검증.
+/**
+ * Header — 템플릿 설정 `header.menu` 렌더 (한 줄 머리)
+ *
+ * - 상위 항목을 한 줄에 낱말로 그린다. 「쇼핑」과 「게시판」은 낱말 하나가 되고 하위를 스스로 가진다. 모듈이 꺼져 있으면 그리지 않는다.
+ * - 하위가 있는 항목은 단추 — 누르면 머리 아래에 메가 메뉴 판이 열리고(aria-expanded) Esc 로 닫힌다. 상위 주소가 있으면 단의 제목이 링크다.
+ * - 판에는 하위가 있는 모든 상위 항목이 단으로 나온다.
+ */
+
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Header, { DEFAULT_HEADER_MENU, HeaderMenuItem } from '../Header';
+
+const navigate = vi.fn();
+
+beforeEach(() => {
+  (window as any).G7Core = {
+    t: (key: string) => key,
+    useResponsive: () => ({ width: 1280, breakpoint: 'desktop' }),
+    dispatch: vi.fn((action: any) => {
+      if (action?.handler === 'navigate') navigate(action?.params?.path);
+    }),
+    state: { getLocal: () => ({}), getGlobal: () => ({}) },
+    getSlotContext: () => ({ getSlotComponents: () => [], subscribeToSlot: () => () => {}, isEnabled: true }),
+  };
+  (window as any).__slotContextValue = (window as any).G7Core.getSlotContext();
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+const boards = Array.from({ length: 7 }, (_, i) => ({ id: i + 1, name: `게시판${i + 1}`, slug: `b${i + 1}` }));
+const link = (id: string, extra: Partial<HeaderMenuItem> = {}): HeaderMenuItem => ({ id, kind: 'link', label: { ko: id }, url: `/${id}`, ...extra });
+const topTexts = () => Array.from(screen.getByTestId('header-menu-nav').querySelectorAll('a, button')).map((el) => el.textContent?.trim());
+
+describe('Header 메뉴 (한 줄)', () => {
+  it('메뉴가 없으면 기본 메뉴 순서(홈 → 인기글 → 쇼핑 → 게시판) — 쇼핑과 게시판은 낱말 하나씩이다', () => {
+    render(<Header siteName="사이트" boards={boards} />);
+
+    expect(topTexts()).toEqual(['nav.home', 'nav.popular', 'nav.shop', 'nav.boards']);
+    expect(screen.queryByText('게시판1')).toBeNull();
+    expect(DEFAULT_HEADER_MENU.map((item) => item.kind)).toEqual(['home', 'popular', 'shop', 'boards']);
+  });
+
+  it('운영자가 정한 순서와 자동 항목 이름 바꾸기를 따른다', () => {
+    render(
+      <Header
+        siteName="사이트"
+        currentLocale="ko"
+        boards={boards.slice(0, 2)}
+        menu={[link('notice'), { id: 'boards', kind: 'boards', label: { ko: '소식' } }, { id: 'home', kind: 'home', label: { ko: '처음' } }]}
+      />,
+    );
+
+    expect(topTexts()).toEqual(['notice', '소식', '처음']);
+  });
+
+  it('모듈이 꺼지면 그 자동 항목을 그리지 않는다', () => {
+    render(<Header siteName="사이트" boards={boards} boardEnabled={false} shopEnabled={false} menu={DEFAULT_HEADER_MENU} />);
+
+    expect(screen.queryByTestId('nav-popular')).toBeNull();
+    expect(screen.queryByTestId('nav-menu-parent')).toBeNull();
+    expect(screen.getByTestId('nav-home')).toBeTruthy();
+  });
+
+  it('하위가 있는 링크는 단추 — 누르면 메가 메뉴가 열리고 Esc 로 닫힌다. 상위 주소가 있으면 단의 제목이 링크다', () => {
+    render(
+      <Header
+        siteName="사이트"
+        currentLocale="ko"
+        menu={[link('community', { url: '/community', children: [link('free'), link('qna', { url: 'https://qna.example.com', new_tab: true })] })]}
+      />,
+    );
+
+    const parent = screen.getByTestId('nav-menu-parent');
+    expect(parent.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByTestId('header-mega')).toBeNull();
+
+    fireEvent.click(parent);
+    expect(parent.getAttribute('aria-expanded')).toBe('true');
+
+    const mega = screen.getByTestId('header-mega');
+    expect(parent.getAttribute('aria-controls')).toBe(mega.id);
+    const links = Array.from(mega.querySelectorAll('a'));
+    expect(links.map((a) => a.textContent?.trim())).toEqual(['community', 'free', 'qna']);
+    expect(links[2].getAttribute('target')).toBe('_blank');
+    expect(links[2].getAttribute('rel')).toBe('noopener noreferrer');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('header-mega')).toBeNull();
+  });
+
+  it('메가 메뉴 안의 사이트 안 링크를 누르면 SPA 로 이동하고 판이 닫힌다', () => {
+    render(<Header siteName="사이트" currentLocale="ko" menu={[link('community', { url: '', children: [link('free')] })]} />);
+
+    fireEvent.click(screen.getByTestId('nav-menu-parent'));
+    fireEvent.click(screen.getByText('free'));
+
+    expect(navigate).toHaveBeenCalledWith('/free');
+    expect(screen.queryByTestId('header-mega')).toBeNull();
+  });
+
+  it('게시판 전체를 하위 메뉴에 두면 판 안에 전부 나온다', () => {
+    render(<Header siteName="사이트" currentLocale="ko" boards={boards} menu={[link('community', { url: '', children: [{ id: 'boards', kind: 'boards' }] })]} />);
+
+    expect(screen.queryByText('게시판1')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('nav-menu-parent'));
+
+    expect(screen.getByTestId('header-mega').querySelectorAll('a')).toHaveLength(7);
+  });
+
+  it('판에는 하위가 있는 모든 상위 항목이 단으로 나온다', () => {
+    render(<Header siteName="사이트" currentLocale="ko" boards={boards} menu={[link('about'), { id: 'shop', kind: 'shop' }, { id: 'boards', kind: 'boards' }]} />);
+
+    const parents = screen.getAllByTestId('nav-menu-parent');
+    expect(parents).toHaveLength(2);
+
+    fireEvent.click(parents[1]);
+
+    expect(screen.getAllByTestId('header-mega-column')).toHaveLength(2);
+  });
+
+  it('눌러서 붙잡은 판을 같은 낱말로 다시 누르면 닫힌다', () => {
+    render(<Header siteName="사이트" currentLocale="ko" menu={[link('community', { url: '', children: [link('free')] })]} />);
+    const parent = screen.getByTestId('nav-menu-parent');
+
+    fireEvent.click(parent);
+    expect(screen.getByTestId('header-mega')).toBeTruthy();
+    fireEvent.click(parent);
+
+    expect(screen.queryByTestId('header-mega')).toBeNull();
+  });
+});

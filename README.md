@@ -32,7 +32,7 @@ HTML 디자인 시안을 그누보드7 사용자 템플릿(테마)으로 옮기�
 | `references/authoring.md` | 홈 조각, 머리 메뉴 기본값, 상단 안내 띠, 히어로 덮기 CSS를 쓰는 구체적인 모양 |
 | `tools/clone_template.py` | 템플릿을 새 식별자로 복제 |
 | `tools/apply_header.py` | 복제본의 머리를 한 줄로 바꾸고(로고, 주메뉴, 검색, 화면 밝기, 알림, 장바구니, 회원) 2차 메뉴를 메가 메뉴로 편다. 언어·통화·주문조회는 꼬리로 옮긴다 |
-| `assets/one-row-header/` | 위 도구가 템플릿에 넣는 컴포넌트와 코드 조각 |
+| `assets/one-row-header/` | 위 도구가 템플릿에 넣는 컴포넌트, 코드 조각, 한 줄 머리에 맞춘 템플릿 시험. 두 도구 모두 `--update`로 이미 만든 테마를 새 자산에 맞춘다 |
 | `tools/apply_motion.py` | 복제본에 움직임을 넣는다. 레이아웃에서 `g7-reveal`, `g7-reveal-group`(스크롤 등장), `g7-lift`(카드 떠오름)를 쓸 수 있게 된다 |
 | `assets/motion/` | 위 도구가 템플릿에 넣는 등장 연출 스크립트와 CSS |
 | `tools/hero_banner.py` | 히어로 배너 등록, 수정, 삭제, 목록과 위치 설정 |

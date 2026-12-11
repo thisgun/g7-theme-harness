@@ -10,6 +10,7 @@
 3. 상단 안내 띠
 4. 히어로 슬라이더의 모양(덮기 CSS)
 5. 움직임(스크롤 등장, 카드 떠오름)
+6. 템플릿 자체 시험에서 통과하지 않는 것
 
 ## 1. 홈 조각의 뼈대와 표·그림 자리
 
@@ -182,3 +183,17 @@
 | `--g7-motion-ease` | cubic-bezier(0.16, 1, 0.3, 1) | 빠르게 나와 천천히 멈추는 곡선 |
 
 세 클래스로 안 되는 연출(숫자가 올라가는 통계, 가로로 흐르는 띠, 스크롤에 따라 움직이는 그림)은 옮기지 않고 보고에 적는다. 새 `@keyframes`를 조각마다 만들지 않는다.
+
+## 6. 템플릿 자체 시험에서 통과하지 않는 것
+
+복제한 테마에서 전체 시험(`npx vitest run`)을 돌리면 통과하지 않는 것이 남는다. 치과 테마에서 원인별로 센 것이다(2026-12-12, 전체 약 4,800건 가운데). 여기 없는 실패는 새 결함으로 보고 고친다.
+
+| 원인 | 건수 | 어느 시험 | 할 일 |
+| --- | --- | --- | --- |
+| 기본 템플릿에서도 실패 | 12 | `popular-searches-widget`, `multilingualFieldRender`, `assetOrigin.directAsset`, `ImageGalleryDownloadHeaders` | 없음(원본의 것) |
+| 일본어 언어팩이 없음 | 36 | `control-accessible-names`, `user-base-mobile-header-a11y`, `AccessibleNameI18n`, `IconOnlyControlNames`, `layout-translation-keys`, `layout-meta-title-i18n` 등 ko·en·ja 세 언어를 함께 보는 시험 | 없음. 언어팩은 복제 범위 밖이다 |
+| 한 줄 머리로 구조가 달라짐 | 10 | `HeaderFooterModuleFlags`(탭의 쇼핑·게시판), `currencySelector`(머리의 통화·언어), `header-menu-coupons-auto-item`과 `hero-extension-points`(`Header.tsx` 안의 문장을 찾음), `shop-reviews-feed`(탭 줄의 리뷰 링크), `NavigationLinks`(탭 메뉴), `LongTextOverflowGuards`(로고·탭의 폭 클래스) | 없음. 같은 동작은 `apply_header.py`가 넣는 시험(`HeaderMenu`, `HeaderPropRender`, `HeaderRecentSearch`, `FooterLanguage…`, `headerMenuModel`)이 본다 |
+| 홈 구역과 메뉴 기본값을 바꿈 | 2 | `home-page-placements`(맨 위 자리 뒤에 새 조각이 들어감), `template-settings-bindings`(메뉴 기본값 개수) | 없음(의도한 변경) |
+
+- 한 파일의 실패 건수는 테마마다 조금 다르다(메뉴 기본값, 새 조각 수).
+- 시험을 돌리려면 그누보드7 뿌리에 `node_modules`가 있어야 한다(React와 시험 도구가 거기 있다). 템플릿 폴더에 `jsdom`을 따로 설치하지 않는다. 뿌리의 것과 버전이 어긋나 시험이 시작도 못 한다.

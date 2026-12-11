@@ -177,8 +177,9 @@ def test_style_and_new_components_are_added(template):
     assert ".g7-header-open" in read(template, ah.STYLE_FILE)
     for name in ah.NEW_COMPONENTS:
         assert (template / ah.COMPONENT_DIR / name).is_file()
-    assert (template / ah.COMPONENT_DIR / "__tests__" / "headerMenuModel.test.ts").is_file()
-    assert len(changed) == 8
+    for name, directory in ah.NEW_TESTS.items():
+        assert (template / directory / name).is_file()
+    assert len(changed) == 4 + len(ah.NEW_COMPONENTS) + len(ah.NEW_TESTS)
 
 
 def test_second_run_changes_nothing(template):
@@ -192,9 +193,66 @@ def test_second_run_changes_nothing(template):
 def test_dry_run_writes_nothing(template):
     changed = ah.apply_one_row_header(template, dry_run=True)
 
-    assert len(changed) == 8
+    assert len(changed) == 4 + len(ah.NEW_COMPONENTS) + len(ah.NEW_TESTS)
     assert read(template, ah.HEADER_FILE) == HEADER
     assert not (template / ah.COMPONENT_DIR / "HeaderMegaMenu.tsx").exists()
+
+
+def test_old_language_tests_are_removed_and_the_style_block_is_marked(template):
+    stale = template / ah.TEST_DIR / ah.REMOVED_TESTS[0]
+    stale.parent.mkdir(parents=True, exist_ok=True)
+    stale.write_text("// 머리의 언어 메뉴를 보던 옛 시험", encoding="utf-8")
+
+    changed = ah.apply_one_row_header(template)
+
+    style = read(template, ah.STYLE_FILE)
+    assert not stale.exists()
+    assert f"{ah.TEST_DIR.as_posix()}/{ah.REMOVED_TESTS[0]} (삭제)" in changed
+    assert style.startswith(STYLE.rstrip("\n"))
+    assert style.index("g7-harness:one-row-header:begin") < style.index(".g7-header-open") < style.index("g7-harness:one-row-header:end")
+
+
+@pytest.fixture
+def base(tmp_path: Path) -> Path:
+    root = tmp_path / "oldco-basic"
+    for relative, content in ((ah.HEADER_FILE, HEADER), (ah.FOOTER_FILE, FOOTER)):
+        (root / relative).parent.mkdir(parents=True, exist_ok=True)
+        (root / relative).write_text(content, encoding="utf-8")
+    return root
+
+
+def test_update_restores_hand_broken_files_from_the_base_and_current_assets(template, base):
+    ah.apply_one_row_header(template)
+    fresh_header, fresh_style = read(template, ah.HEADER_FILE), read(template, ah.STYLE_FILE)
+    (template / ah.HEADER_FILE).write_text(fresh_header.replace("<HeaderMegaMenu", "<HeaderMegaMenu data-old"), encoding="utf-8")
+    (template / ah.STYLE_FILE).write_text(fresh_style.replace(".g7-header-open", ".g7-header-open-old") + "\n.mine { color: red; }\n", encoding="utf-8")
+    (template / ah.COMPONENT_DIR / "HeaderMegaMenu.tsx").write_text("// 옛 판", encoding="utf-8")
+
+    changed = ah.apply_one_row_header(template, update=True, base=base)
+
+    assert sorted(changed) == ["src/components/composite/Header.tsx", "src/components/composite/HeaderMegaMenu.tsx", "src/styles/main.css"]
+    assert read(template, ah.HEADER_FILE) == fresh_header
+    style = read(template, ah.STYLE_FILE)
+    assert ".g7-header-open-old" not in style
+    assert style.rstrip().endswith(".mine { color: red; }")
+    assert ah.apply_one_row_header(template, update=True, base=base) == []
+
+
+def test_update_needs_an_applied_template_a_base_and_the_style_markers(template, base):
+    with pytest.raises(ah.ApplyError):
+        ah.apply_one_row_header(template, update=True, base=base)
+    ah.apply_one_row_header(template)
+    with pytest.raises(ah.ApplyError):
+        ah.apply_one_row_header(template, update=True)
+    style = read(template, ah.STYLE_FILE)
+    (template / ah.STYLE_FILE).write_text(style.replace("g7-harness:one-row-header:begin", "legacy"), encoding="utf-8")
+    header = read(template, ah.HEADER_FILE)
+
+    with pytest.raises(ah.ApplyError) as error:
+        ah.apply_one_row_header(template, update=True, base=base)
+
+    assert "표식" in str(error.value)
+    assert read(template, ah.HEADER_FILE) == header
 
 
 def test_missing_marker_stops_before_any_file_is_written(template):
