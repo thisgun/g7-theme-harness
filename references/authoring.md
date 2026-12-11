@@ -1,0 +1,125 @@
+# 테마 조각을 쓰는 법
+
+스킬 `g7-theme-from-mockup`의 3·4단계에서 실제로 파일을 쓸 때 읽는다. 절차와 판단 기준은 스킬 문서에 있고, 여기에는 마크업과 설정의 구체적인 모양만 있다.
+모두 치과·쇼핑몰·세무 사무소 테마에서 직접 써 보고 화면으로 확인한 모양이다.
+
+## 목차
+
+1. 홈 조각의 뼈대와 표·그림 자리
+2. 머리 메뉴의 기본값
+3. 상단 안내 띠
+4. 히어로 슬라이더의 모양(덮기 CSS)
+
+## 1. 홈 조각의 뼈대와 표·그림 자리
+
+홈 조각은 본문 상자(`<container>`) 안에 들어간다. 폭과 좌우 여백은 그 상자가 정하므로 조각의 뿌리에 `max-w-*`, `mx-auto`, 좌우 `px-*`를 다시 주지 않는다. 위아래 여백(`py-10`)만 준다.
+
+조각의 뼈대는 다음과 같다. 더 복잡한 모양은 원본의 `layouts/partials/home/` 조각을 본보기로 삼는다.
+
+```html
+<!-- 이 구역이 무엇을 보여 주는지 한두 문장 — 이 주석은 바로 아래 partial 의 설명이 된다 -->
+<partial description="구역 이름 - 한 줄 설명">
+  <div data-ref="intro_services" class="py-10">
+    <h2 class="text-3xl font-bold text-gray-900 dark:text-white mb-8 break-keep">$t:home.intro.services.title</h2>
+    <div class="grid grid-cols-3 gap-4">
+      <responsive on="tablet" class="grid grid-cols-2 gap-4"/>
+      <responsive on="mobile" class="grid grid-cols-1 gap-4"/>
+      <div class="card p-6">
+        <h3 class="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2 mb-2">
+          <icon name="fa-heart-pulse" class="text-lg text-blue-600 dark:text-blue-400"/>
+          <span>$t:home.intro.services.item_1_title</span>
+        </h3>
+        <p class="text-sm text-gray-600 dark:text-gray-400 break-keep">$t:home.intro.services.item_1_body</p>
+      </div>
+    </div>
+  </div>
+</partial>
+```
+
+시안의 표와 그림 자리는 다음처럼 옮긴다(치과 테마에서 확인한 모양이다).
+
+- **표**(진료시간, 요금, 일정): `<table>`, `<thead>`, `<tbody>`, `<tr>`, `<th>`, `<td>`를 그대로 쓴다. 줄마다 `border-b border-gray-100 dark:border-gray-700`, 칸마다 `py-3 pr-4`를 주고 `card p-6` 안에 넣는다. 칸의 문구도 하나씩 번역 키로 쓴다. 휴대폰 폭에서는 카드 여백만 줄인다(`<responsive on="mobile" class="card p-4"/>`).
+- **그림 자리**(사진, 약도, 인물): 사진이 없다고 빼지 않는다. 색 면과 아이콘으로 자리를 잡아 둔다. 주석에 "사진이 준비되면 이 색 면을 이미지로 바꾼다"고 적는다.
+
+```html
+<!-- 그림 자리 — 사진이 준비되면 이 색 면을 이미지로 바꾼다 -->
+<div class="h-40 bg-blue-100 dark:bg-gray-700 flex items-center justify-center">
+  <icon name="fa-couch" class="text-[2.5rem] text-blue-500 dark:text-blue-300"/>
+</div>
+```
+
+  인물은 `w-24 h-24 shrink-0 rounded-xl`, 약도는 `h-64 rounded-xl bg-gray-100 dark:bg-gray-800`처럼 크기만 바꾼다. 아이콘 크기의 대괄호 값은 `text-[2rem]`, `text-[2.5rem]`, `text-[4rem]`만 쓸 수 있다(원본 CSS가 이 셋만 등록해 둔다).
+- **인용문과 약력**: 인용문은 왼쪽 선(`border-l-2 border-blue-600 dark:border-blue-400 pl-3`), 약력은 `<ul class="space-y-1 text-sm …">`로 둔다.
+- **휴대폰 폭**: 사진 자리와 글을 가로로 놓은 카드(`flex items-start gap-5`)는 휴대폰에서 위아래로 쌓는다(`<responsive on="mobile" class="card p-5 flex flex-col items-start gap-4"/>`). 그대로 두면 글이 좁은 칸에 갇힌다. 표는 휴대폰에서 글자를 한 단계 줄인다(`<responsive on="mobile" class="w-full text-left text-sm"/>`를 `<table>`의 첫 자식으로). 구역을 만든 뒤 375px에서 한 번 본다.
+- **높이가 다른 두 칸**: 표와 짧은 카드처럼 높이가 크게 다른 것을 나란히 두면 짧은 쪽 아래가 비어 보인다. 짧은 쪽에 관련 내용을 더 두어 높이를 맞추거나(진료시간표 옆에 예약 상자와 야간·토요일 안내를 함께), 폭 비율을 바꿔 긴 쪽을 넓힌다. 빈 카드를 세로로 늘려 채우지 않는다.
+- **조각 나누기**: 구역 하나에 조각 하나를 권한다(`_<업종>_hours`, `_<업종>_tour`처럼). 한 조각이 150줄을 넘으면 나눈다. 편집기에서 구역 단위로 찾기 쉽다.
+
+## 2. 머리 메뉴의 기본값
+
+원본의 기본 메뉴는 커뮤니티·쇼핑몰용이다(홈, 새글, 인기, 쇼핑, 쿠폰존, 게시판). 업종이 다르면 `config/settings/defaults.json`의 `defaults.header.menu`를 시안의 메뉴에 맞게 바꾼다. 머리 컴포넌트는 고치지 않는다.
+
+```json
+"menu": [
+    { "id": "home", "kind": "home", "label": {}, "is_active": true, "visibility": "all", "roles": [], "children": [] },
+    { "id": "about", "kind": "link", "label": { "ko": "병원 소개", "en": "About" }, "url": "/page/about", "new_tab": false, "is_active": true, "visibility": "all", "roles": [], "children": [] },
+    { "id": "boards", "kind": "boards", "label": {}, "is_active": true, "visibility": "all", "roles": [], "children": [] }
+]
+```
+
+- `kind`는 자동 항목(`home`, `new`, `popular`, `shop`, `coupons`, `boards`)이거나 직접 주소 항목(`link`)이다. `link`의 `url`은 사이트 안 경로(`/…`)나 http(s) 주소만 된다. 페이지 안 위치(`#…`)는 쓰지 않는다.
+- 주소는 그 사이트에 실제로 있는 것만 쓴다. 문서 주소는 `defaults.documents`의 값(`/page/about`, `/page/faq`, `/page/contact` 등)을 쓰면 안전하다. 문서가 실제로 만들어져 있는지 확인하고, 없으면 보고에 적는다.
+- `boards`는 게시판을 자동으로 늘어놓는다. 수가 많으면 `defaults.header.max_boards`(1~10)를 줄인다. 업종에 필요한 게시판이 하나뿐이면(병원의 공지사항 등) `boards`를 빼고 그 게시판에 `link` 항목을 거는 편이 깔끔하다. 그 게시판 주소가 이 사이트에 실제로 있는지 먼저 확인한다.
+- 업종에 필요 없는 자동 항목(병원의 `shop`, `coupons`)은 목록에서 뺀다.
+- 이것은 기본값이라 운영자가 템플릿 설정에서 메뉴를 저장한 뒤에는 운영자의 값이 쓰인다.
+- 사이트 이름과 로고는 템플릿이 아니라 환경설정의 값이다. 바꾸지 않고 보고에 "환경설정에서 사이트 이름을 정해야 한다"고 적는다.
+
+## 3. 상단 안내 띠
+
+시안의 머리 위에 한 줄 안내 띠(영업 시간, 배송 안내 등)가 있으면 머리 컴포넌트를 고치지 않고 베이스 레이아웃의 조각으로 넣는다.
+
+1. `layouts/partials/_top_notice.g7.html`을 만든다.
+
+```html
+<!-- 상단 안내 띠 — 모든 화면의 머리 위에 한 줄 안내를 보인다. 스크롤하면 지나가고 머리만 화면 맨 위에 붙는다 -->
+<partial description="상단 안내 띠 - 머리 위 한 줄 안내">
+  <div data-ref="top_notice" class="bg-blue-800 text-blue-50 text-sm">
+    <div data-ref="top_notice_inner" class="max-w-7xl mx-auto px-4 py-2 flex items-center justify-center gap-2 text-center">
+      <span class="break-keep">$t:user.top_notice.text</span>
+      <!-- 덧붙이는 안내 — 휴대폰 폭에서는 숨긴다 -->
+      <span data-ref="top_notice_more" class="break-keep text-blue-200">
+        <responsive on="mobile" class="hidden"/>
+        $t:user.top_notice.more
+      </span>
+    </div>
+  </div>
+</partial>
+```
+
+2. `layouts/_user_base.g7.html`에서 뿌리 노드(`data-ref="user_layout_root"`) 안, "모바일 헤더" 주석 바로 앞에 `<include src="partials/_top_notice.g7.html"/>`를 넣는다. 머리보다 앞이어야 한다.
+3. 문구를 `lang/partial/ko/user.json`과 `en/user.json`의 `top_notice` 아래에 넣는다(`text`, `more`).
+4. 두 파일을 굽는다.
+
+띠는 일반 흐름에 있고 머리는 화면 맨 위에 붙는 요소라, 띠를 `sticky`나 `fixed`로 만들지 않는다(머리와 겹친다). 히어로의 머리 겹침과도 그대로 맞물린다. 맨 위에서는 띠 아래에 투명한 머리가 히어로 위로 겹치고, 스크롤하면 띠가 지나간 뒤 머리가 불투명해진다. 스크롤을 20px쯤 내린 동안에는 띠 일부와 불투명한 머리가 함께 보이는데, 이것은 코어의 머리 전환 기준(맨 위에서만 투명)에 따른 것이라 고치지 않는다.
+
+## 4. 히어로 슬라이더의 모양(덮기 CSS)
+
+슬라이더의 모양(버튼 색, 줄바꿈)은 덮기 CSS로 바꾼다. 세 곳을 고친다.
+
+1. `src/styles/overrides/sirsoft-hero_section.css`를 만든다. 플러그인의 클래스만 쓴다: `.hs-slider__title`, `.hs-slider__description`, `.hs-slider__eyebrow`, `.hs-slider__button`. 한글 문구에는 `word-break: keep-all; overflow-wrap: break-word;`를 준다. 제목, 설명, 작은 머리글의 글자색은 CSS로 덮지 말고 명세의 `title_color`, `description_color`, `eyebrow_color`로 정한다. 단추는 반대다. 명세에 단추 색 항목이 없으므로 덮기 CSS에서 **바탕색과 글자색을 함께** 정한다. 바탕만 바꾸면 밝은 배너(`tone: light`)에서 플러그인의 짙은 글자색이 남아 대비가 모자란다.
+
+```css
+.hs-slider__title, .hs-slider__description, .hs-slider__eyebrow { word-break: keep-all; overflow-wrap: break-word; }
+.hs-slider__button { background: var(--color-cta-600); color: #ffffff; }
+.hs-slider__button:hover { background: var(--color-cta-700); }
+```
+2. `template.json`의 `"externals"` 앞에 선언을 더한다.
+
+```json
+"extension_css_overrides": [
+    { "target": "sirsoft-hero_section", "targetVersion": "^1.0", "path": "dist/css/overrides/sirsoft-hero_section.css" }
+],
+```
+
+3. `vite.config.ts`에 덮기 파일을 `dist/css/overrides/`로 옮기는 플러그인이 없으면, 그누보드7의 학습용 사용자 템플릿(`templates/_bundled/gnuboard7-hello_user_template/vite.config.ts`)의 `extensionCssOverrides` 함수를 옮겨 `plugins`에 더한다. 함수가 쓰는 가져오기도 함께 더한다(`import fs from 'fs'`, `vite`에서 `type Plugin`).
+
+덮기 CSS는 5단계의 빌드와 반영 뒤에 화면에 나타난다.

@@ -7,7 +7,7 @@ description: "HTML 디자인 시안을 그누보드7 사용자 템플릿(테마)
 
 **실행 모드:** 한 에이전트가 순서대로 한다. 단계마다 앞 단계의 결과(빌드, 반영)가 있어야 다음을 확인할 수 있어서 나눠 맡기지 않는다.
 
-먼저 하네스 저장소 뿌리의 `references/g7-template.md`를 읽는다(이 스킬 폴더 안이 아니다). 템플릿 구성, 바꾸면 안 되는 것, 히어로와 편집기 규칙이 거기 있다. 아래 명령의 `tools/…`도 저장소 뿌리 기준이다.
+먼저 하네스 저장소 뿌리의 `references/g7-template.md`를 읽는다(이 스킬 폴더 안이 아니다). 3·4단계에서 파일을 쓸 때는 `references/authoring.md`의 해당 절을 읽는다. 템플릿 구성, 바꾸면 안 되는 것, 히어로와 편집기 규칙이 거기 있다. 아래 명령의 `tools/…`도 저장소 뿌리 기준이다.
 
 ## 0. 시작 전 확인
 
@@ -27,6 +27,8 @@ cd templates/_bundled/<새 식별자> && npm install
 ```
 
 - 식별자는 `vendor-name` 형식으로 사용자에게 받는다. 나중에 바꾸면 비용이 크다.
+- `npm install`이 의존성 취약점 경고를 내도 자동 수정(`npm audit fix`)을 실행하지 않는다. 기본 템플릿의 의존성에서 오는 것이고, 자동 수정은 빌드를 깨뜨릴 수 있다. 건수만 보고에 적는다.
+- 버전(`template.json`의 `version`)은 올리지 않아도 된다. 만드는 동안에는 `--force` 반영이 같은 판을 다시 적용한다. 올렸다면 `package.json`, `package-lock.json`, `CHANGELOG.md`를 함께 맞추고 보고에 적는다.
 - 그누보드7 설치 저장소에서는 커밋하지 않는다. 복제본 폴더를 그 저장소의 `.git/info/exclude`에 넣는다.
 
 ## 2. 색
@@ -71,6 +73,7 @@ cd templates/_bundled/<새 식별자> && npm install
 
 - 색 값은 `#rrggbb` 여섯 자리로 적는다. `oklch()`나 `var()`로 적으면 검사 도구가 대비를 계산하지 못한다.
 - 400 단계는 어두운 테마에서 글자색으로 쓰인다. 회색 700·800·900 바탕 위에서 대비 4.5 이상이 되게 잡는다.
+- 회색 500과 600은 밝은 테마의 보조 글자색이다. 흰 바탕과 회색 100 바탕 위에서 대비 4.5 이상이 되게 잡는다(500을 밝게 잡으면 검사 도구가 대비 오류를 낸다).
 - 대비 값은 추정해서 주석에 쓰지 않는다. `tools/check_theme.py`가 통과시킨 값만 쓴다.
 - 강조색·무채색 묶음 밖의 색(보라, 청록 등)을 쓰는 기존 구역은 그대로 남는다. 눈에 띄는 것만 해당 조각에서 묶음 안의 색으로 바꾼다.
 
@@ -89,6 +92,7 @@ cd templates/_bundled/<새 식별자> && npm install
 | --- | --- | --- |
 | 문의·예약 문서 | `{{_global.templateSettings?.documents?.contact ?? '/page/contact'}}` | `{{(_global.activeModules?.includes('sirsoft-page') ?? true) &amp;&amp; !!(_global.templateSettings?.documents?.contact ?? '/page/contact')}}` |
 | 쇼핑몰 상품 목록 | `{{_global.shopBase}}/products` | `{{_global.activeModules?.includes('sirsoft-ecommerce') ?? true}}` |
+| 쇼핑몰 쿠폰존 | `{{_global.shopBase}}/coupons` | 위와 같음 |
 | 게시판 | 원본 조각 `partials/home/_recent_posts.g7.html`의 주소 식을 따른다 | `{{_global.activeModules?.includes('sirsoft-board') ?? true}}` |
 
 - 시안의 예약 폼, 쿠폰 받기, 장바구니 담기처럼 서버 기능이 필요한 구역은 그대로 옮기지 않는다. 위 주소로 가는 단추로 바꾸고 보고에 적는다.
@@ -96,44 +100,7 @@ cd templates/_bundled/<새 식별자> && npm install
 - 기존 홈 구역과 자리(`home_hero`, `home_content_top`, `home_content_bottom`)는 지우지 않는다. 숨길 구역은 `config/settings/defaults.json`의 `defaults.home`(`show_welcome`, `show_stats`, `show_feature_row`, `show_board_summaries`, `show_shop_sections`)을 `false`로 바꾼다. `show_feature_row`는 최근 글, 인기 게시판과 함께 쇼핑몰 홍보 카드와 커뮤니티 안내 카드까지 한 줄로 켜고 끈다. 업종과 맞지 않으면 이 줄도 끈다. 이 값은 기본값이라, 운영자가 템플릿 설정을 이미 저장한 사이트에서도 적용되는지는 확인되지 않았다.
 - 문의 단추의 가드는 페이지 모듈이 켜져 있는지만 본다. 문의 문서가 실제로 만들어져 있는지는 보지 않으므로, 보고에 "문의 문서(`/page/contact`)가 있어야 단추가 동작한다"고 적는다.
 
-조각의 뼈대는 다음과 같다. 더 복잡한 모양은 원본의 `layouts/partials/home/` 조각을 본보기로 삼는다.
-
-```html
-<!-- 이 구역이 무엇을 보여 주는지 한두 문장 — 이 주석은 바로 아래 partial 의 설명이 된다 -->
-<partial description="구역 이름 - 한 줄 설명">
-  <div data-ref="intro_services" class="py-10">
-    <h2 class="text-3xl font-bold text-gray-900 dark:text-white mb-8 break-keep">$t:home.intro.services.title</h2>
-    <div class="grid grid-cols-3 gap-4">
-      <responsive on="tablet" class="grid grid-cols-2 gap-4"/>
-      <responsive on="mobile" class="grid grid-cols-1 gap-4"/>
-      <div class="card p-6">
-        <h3 class="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2 mb-2">
-          <icon name="fa-heart-pulse" class="text-lg text-blue-600 dark:text-blue-400"/>
-          <span>$t:home.intro.services.item_1_title</span>
-        </h3>
-        <p class="text-sm text-gray-600 dark:text-gray-400 break-keep">$t:home.intro.services.item_1_body</p>
-      </div>
-    </div>
-  </div>
-</partial>
-```
-
-시안의 표와 그림 자리는 다음처럼 옮긴다(치과 테마에서 확인한 모양이다).
-
-- **표**(진료시간, 요금, 일정): `<table>`, `<thead>`, `<tbody>`, `<tr>`, `<th>`, `<td>`를 그대로 쓴다. 줄마다 `border-b border-gray-100 dark:border-gray-700`, 칸마다 `py-3 pr-4`를 주고 `card p-6` 안에 넣는다. 칸의 문구도 하나씩 번역 키로 쓴다. 휴대폰 폭에서는 카드 여백만 줄인다(`<responsive on="mobile" class="card p-4"/>`).
-- **그림 자리**(사진, 약도, 인물): 사진이 없다고 빼지 않는다. 색 면과 아이콘으로 자리를 잡아 둔다. 주석에 "사진이 준비되면 이 색 면을 이미지로 바꾼다"고 적는다.
-
-```html
-<!-- 그림 자리 — 사진이 준비되면 이 색 면을 이미지로 바꾼다 -->
-<div class="h-40 bg-blue-100 dark:bg-gray-700 flex items-center justify-center">
-  <icon name="fa-couch" class="text-[2.5rem] text-blue-500 dark:text-blue-300"/>
-</div>
-```
-
-  인물은 `w-24 h-24 shrink-0 rounded-xl`, 약도는 `h-64 rounded-xl bg-gray-100 dark:bg-gray-800`처럼 크기만 바꾼다. 아이콘 크기의 대괄호 값은 `text-[2rem]`, `text-[2.5rem]`, `text-[4rem]`만 쓸 수 있다(원본 CSS가 이 셋만 등록해 둔다).
-- **인용문과 약력**: 인용문은 왼쪽 선(`border-l-2 border-blue-600 dark:border-blue-400 pl-3`), 약력은 `<ul class="space-y-1 text-sm …">`로 둔다.
-- **휴대폰 폭**: 사진 자리와 글을 가로로 놓은 카드(`flex items-start gap-5`)는 휴대폰에서 위아래로 쌓는다(`<responsive on="mobile" class="card p-5 flex flex-col items-start gap-4"/>`). 그대로 두면 글이 좁은 칸에 갇힌다. 표는 휴대폰에서 글자를 한 단계 줄인다(`<responsive on="mobile" class="w-full text-left text-sm"/>`를 `<table>`의 첫 자식으로). 구역을 만든 뒤 375px에서 한 번 본다.
-- **조각 나누기**: 구역 하나에 조각 하나를 권한다(`_<업종>_hours`, `_<업종>_tour`처럼). 한 조각이 150줄을 넘으면 나눈다. 편집기에서 구역 단위로 찾기 쉽다.
+조각의 뼈대, 표, 그림 자리(사진·약도·인물), 인용문과 약력, 휴대폰 폭에서 쌓는 법, 높이가 다른 두 칸, 조각을 나누는 기준은 `references/authoring.md` 1절에 있다. 조각을 쓰기 전에 읽는다. 시안의 그림 자리는 사진이 없다고 빼지 않고 색 면과 아이콘으로 자리를 잡아 둔다.
 
 고친 `.g7.html`마다 굽는다. 실패는 모두 고치고, 경고는 내가 쓴 줄에서 난 것만 고친다. 원본 `home.g7.html`은 손대지 않아도 `responsive_breakpoint_mix` 경고가 1건 나는데, 이것은 원본에서 온 것이라 그대로 둔다.
 
@@ -143,50 +110,15 @@ php artisan layout:decompile templates/_bundled/<식별자>/layouts/<경로>.g7.
 
 ### 머리 메뉴의 기본값
 
-원본의 기본 메뉴는 커뮤니티·쇼핑몰용이다(홈, 새글, 인기, 쇼핑, 쿠폰존, 게시판). 업종이 다르면 `config/settings/defaults.json`의 `defaults.header.menu`를 시안의 메뉴에 맞게 바꾼다. 머리 컴포넌트는 고치지 않는다.
+원본의 기본 메뉴는 커뮤니티·쇼핑몰용이다(홈, 새글, 인기, 쇼핑, 쿠폰존, 게시판). 업종이 다르면 `config/settings/defaults.json`의 `defaults.header.menu`를 시안의 메뉴에 맞게 바꾼다. 머리 컴포넌트는 고치지 않는다. 항목의 모양과 규칙은 `references/authoring.md` 2절에 있다.
 
-```json
-"menu": [
-    { "id": "home", "kind": "home", "label": {}, "is_active": true, "visibility": "all", "roles": [], "children": [] },
-    { "id": "about", "kind": "link", "label": { "ko": "병원 소개", "en": "About" }, "url": "/page/about", "new_tab": false, "is_active": true, "visibility": "all", "roles": [], "children": [] },
-    { "id": "boards", "kind": "boards", "label": {}, "is_active": true, "visibility": "all", "roles": [], "children": [] }
-]
-```
-
-- `kind`는 자동 항목(`home`, `new`, `popular`, `shop`, `coupons`, `boards`)이거나 직접 주소 항목(`link`)이다. `link`의 `url`은 사이트 안 경로(`/…`)나 http(s) 주소만 된다. 페이지 안 위치(`#…`)는 쓰지 않는다.
-- 주소는 그 사이트에 실제로 있는 것만 쓴다. 문서 주소는 `defaults.documents`의 값(`/page/about`, `/page/faq`, `/page/contact` 등)을 쓰면 안전하다. 문서가 실제로 만들어져 있는지 확인하고, 없으면 보고에 적는다.
-- `boards`는 게시판을 자동으로 늘어놓는다. 수가 많으면 `defaults.header.max_boards`(1~10)를 줄인다.
-- 업종에 필요 없는 자동 항목(병원의 `shop`, `coupons`)은 목록에서 뺀다.
-- 이것은 기본값이라 운영자가 템플릿 설정에서 메뉴를 저장한 뒤에는 운영자의 값이 쓰인다.
-- 사이트 이름과 로고는 템플릿이 아니라 환경설정의 값이다. 바꾸지 않고 보고에 "환경설정에서 사이트 이름을 정해야 한다"고 적는다.
+- 주소는 그 사이트에 실제로 있는 것만 쓴다. 확인하지 못한 주소는 보고에 적는다. 이 사이트는 없는 주소에도 화면 껍데기를 200으로 돌려주므로 주소를 열어 보는 것으로는 확인되지 않는다. 문서는 `GET <site_url>/api/modules/sirsoft-page/pages/<이름>`의 응답으로 확인한다.
+- 업종에 필요 없는 자동 항목(병원의 쇼핑·쿠폰존)은 뺀다.
+- 사이트 이름과 로고는 템플릿이 아니라 환경설정의 값이다. 바꾸지 않고 보고에 적는다.
 
 ### 상단 안내 띠(시안에 있을 때만)
 
-시안의 머리 위에 한 줄 안내 띠(영업 시간, 배송 안내 등)가 있으면 머리 컴포넌트를 고치지 않고 베이스 레이아웃의 조각으로 넣는다.
-
-1. `layouts/partials/_top_notice.g7.html`을 만든다.
-
-```html
-<!-- 상단 안내 띠 — 모든 화면의 머리 위에 한 줄 안내를 보인다. 스크롤하면 지나가고 머리만 화면 맨 위에 붙는다 -->
-<partial description="상단 안내 띠 - 머리 위 한 줄 안내">
-  <div data-ref="top_notice" class="bg-blue-800 text-blue-50 text-sm">
-    <div data-ref="top_notice_inner" class="max-w-7xl mx-auto px-4 py-2 flex items-center justify-center gap-2 text-center">
-      <span class="break-keep">$t:user.top_notice.text</span>
-      <!-- 덧붙이는 안내 — 휴대폰 폭에서는 숨긴다 -->
-      <span data-ref="top_notice_more" class="break-keep text-blue-200">
-        <responsive on="mobile" class="hidden"/>
-        $t:user.top_notice.more
-      </span>
-    </div>
-  </div>
-</partial>
-```
-
-2. `layouts/_user_base.g7.html`에서 뿌리 노드(`data-ref="user_layout_root"`) 안, "모바일 헤더" 주석 바로 앞에 `<include src="partials/_top_notice.g7.html"/>`를 넣는다. 머리보다 앞이어야 한다.
-3. 문구를 `lang/partial/ko/user.json`과 `en/user.json`의 `top_notice` 아래에 넣는다(`text`, `more`).
-4. 두 파일을 굽는다.
-
-띠는 일반 흐름에 있고 머리는 화면 맨 위에 붙는 요소라, 띠를 `sticky`나 `fixed`로 만들지 않는다(머리와 겹친다). 히어로의 머리 겹침과도 그대로 맞물린다. 맨 위에서는 띠 아래에 투명한 머리가 히어로 위로 겹치고, 스크롤하면 띠가 지나간 뒤 머리가 불투명해진다. 스크롤을 20px쯤 내린 동안에는 띠 일부와 불투명한 머리가 함께 보이는데, 이것은 코어의 머리 전환 기준(맨 위에서만 투명)에 따른 것이라 고치지 않는다.
+시안의 머리 위에 한 줄 안내 띠가 있으면 머리 컴포넌트를 고치지 않고 베이스 레이아웃의 조각으로 넣는다. 조각의 모양, 넣는 자리, 문구 위치는 `references/authoring.md` 3절에 있다. 띠는 일반 흐름에 두고 `sticky`나 `fixed`로 만들지 않는다.
 
 ## 4. 히어로
 
@@ -205,26 +137,7 @@ G7_URL=<site_url> G7_EMAIL=<관리자> G7_PASSWORD=<비밀번호> python tools/h
 
 등록한 뒤 화면에서 글자 위치나 폭이 어긋나면 명세를 고쳐 `--update <번호>`로 고친다(다시 등록하면 배너가 한 장 더 생긴다). 이미지를 바꿀 때만 `--with-image`를 붙인다. 내가 이번 작업에서 잘못 등록한 배너는 `--delete <번호>`로 지운다. 삭제는 되돌릴 수 없다.
 
-슬라이더의 모양(버튼 색, 줄바꿈)은 덮기 CSS로 바꾼다. 세 곳을 고친다.
-
-1. `src/styles/overrides/sirsoft-hero_section.css`를 만든다. 플러그인의 클래스만 쓴다: `.hs-slider__title`, `.hs-slider__description`, `.hs-slider__eyebrow`, `.hs-slider__button`. 한글 문구에는 `word-break: keep-all; overflow-wrap: break-word;`를 준다. 제목, 설명, 작은 머리글의 글자색은 CSS로 덮지 말고 명세의 `title_color`, `description_color`, `eyebrow_color`로 정한다. 단추는 반대다. 명세에 단추 색 항목이 없으므로 덮기 CSS에서 **바탕색과 글자색을 함께** 정한다. 바탕만 바꾸면 밝은 배너(`tone: light`)에서 플러그인의 짙은 글자색이 남아 대비가 모자란다.
-
-```css
-.hs-slider__title, .hs-slider__description, .hs-slider__eyebrow { word-break: keep-all; overflow-wrap: break-word; }
-.hs-slider__button { background: var(--color-cta-600); color: #ffffff; }
-.hs-slider__button:hover { background: var(--color-cta-700); }
-```
-2. `template.json`의 `"externals"` 앞에 선언을 더한다.
-
-```json
-"extension_css_overrides": [
-    { "target": "sirsoft-hero_section", "targetVersion": "^1.0", "path": "dist/css/overrides/sirsoft-hero_section.css" }
-],
-```
-
-3. `vite.config.ts`에 덮기 파일을 `dist/css/overrides/`로 옮기는 플러그인이 없으면, 그누보드7의 학습용 사용자 템플릿(`templates/_bundled/gnuboard7-hello_user_template/vite.config.ts`)의 `extensionCssOverrides` 함수를 옮겨 `plugins`에 더한다.
-
-덮기 CSS는 5단계의 빌드와 반영 뒤에 화면에 나타난다.
+슬라이더의 모양(버튼 색, 줄바꿈)은 덮기 CSS로 바꾼다. 고칠 세 곳(덮기 파일, `template.json` 선언, `vite.config.ts` 플러그인)과 예시는 `references/authoring.md` 4절에 있다. 단추는 바탕색과 글자색을 함께 정한다(바탕만 바꾸면 밝은 배너에서 글자 대비가 모자란다). 덮기 CSS는 5단계의 빌드와 반영 뒤에 화면에 나타난다.
 
 ## 5. 빌드, 반영, 검사
 
@@ -248,6 +161,14 @@ python <하네스>/tools/check_theme.py templates/_bundled/<식별자> --base te
 검사 도구의 오류가 0이 될 때까지 고치고, 주의도 읽고 판단한다. 도구는 원본의 레이아웃·자리·노드 이름·라우트가 남아 있는지, 굽지 않은 파일, 반응형 접두, 레이아웃에 직접 쓴 히어로와 한글 문구, 번역 키 누락, 색 대비, 어두운 테마의 바탕과 카드 색 구분, 덮기 CSS의 단추 글자색을 본다.
 
 ## 6. 브라우저 확인(도구가 못 보는 것)
+
+먼저 사이트 검사 도구를 돌린다. 반영한 뒤의 실제 화면을 세 폭(375, 768, 1440)으로 열어 콘솔 오류, 빈 화면, 가로 넘침, 찌그러진 글, 버튼 겹침, 번역 키 원문 노출을 본다. 홈만 보지 말고 색이 함께 바뀐 화면도 넣는다.
+
+```bash
+python tools/check_site.py <site_url> --path . --path boards --path login --path register
+```
+
+경로는 앞의 빗금 없이 쓴다(홈은 `.`). 게시판 하나의 목록(`board/<게시판>`)과, 쇼핑몰이 켜져 있으면 상품 목록도 넣는다. 오류가 0이 될 때까지 고친다. 이 도구는 로그인이 필요한 화면, 어두운 테마, 스크롤 뒤의 머리 상태, 시안과 닮았는지는 보지 않는다. 그것들은 아래 표대로 브라우저로 직접 본다.
 
 | 화면 | 확인할 것 |
 | --- | --- |
@@ -310,6 +231,7 @@ python <하네스>/tools/check_theme.py templates/_bundled/<식별자> --base te
 
 - **재현 확인(2026-12-11)**: 이 대화의 맥락이 없는 새 에이전트가 이 문서만 보고 뷰티 쇼핑몰 시안을 15분에 옮겼다. 검사 도구 오류 0, 홈 1440에서 가로 넘침과 콘솔 오류 0, 머리 투명 전환 동작. 그때 보고된 빈틈 18건을 이 문서에 반영했다.
 - **재확인(2026-12-11, 반영 뒤)**: 또 다른 새 에이전트가 세무 사무소 시안을 15분에 옮겼다. 문서 밖의 파일을 읽어야 해서 막힌 순간이 없었고, 굽기 4개가 첫 시도에 통과했으며, 375px 폭에서 가로 넘침이 없었다. 이때 나온 문제(밝은 배너의 단추 글자 대비, 회색 900의 두 쓰임 등 12건)도 반영했고, 그 뒤로는 다시 돌려 보지 않았다.
+- **다른 에이전트 도구로 확인(2026-12-11)**: Claude가 아닌 모델이 `AGENTS.md`와 이 문서만 읽고 치과 시안을 옮겼다. 43분 걸렸고 검사 도구는 오류 0이었다. 그 도구는 브라우저를 쓸 수 없어 6·7단계를 "확인하지 못함"으로 보고했고, 그 두 단계는 다른 세션이 이어서 했다(1440과 375에서 가로 넘침·콘솔 오류·찌그러진 글 0건). 조각 8개, 메뉴 기본값, 기본 구역 끄기, 덮기 CSS를 모두 문서대로 했고 문서에서 틀린 문장은 보고되지 않았다.
 - **운영자 수정본 유지(2026-12-11 확인)**: 편집기 저장 API로 홈의 한 줄 여백을 바꿔 둔 뒤 소스의 다른 곳을 고쳐 유지 전략으로 반영 → 운영자 값과 새 변경이 모두 남고 표에 "새 버전 변경 일부 반영, 겹침 0". 소스에서 같은 줄을 다르게 고쳐 반영 → 운영자 값이 남고 "겹쳐서 운영자 것 유지, 겹침 1". 수정본이 없을 때는 표 없이 새 변경이 모두 반영됨.
 - **정상**: 치과 시안 → 복제·설치 → 색 변수 교체 → 홈 조각 추가와 굽기 → 배너 등록 → 빌드·반영 → 검사 도구 오류 0 → 브라우저에서 히어로와 투명 머리, 새 구역, 휴대폰 폭, 어두운 테마, 편집기 선택 확인.
 - **오류**: 조각에 `<section>`을 쓰거나 폭 분기를 섞음 → 굽기가 실패 또는 경고 → 고친 뒤 다시 굽기. 어두운 테마에서 강조 글자 대비 미달 → 400 단계 값을 올리고 검사 도구로 재확인.

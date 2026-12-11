@@ -1,0 +1,65 @@
+"""check_site 의 판정과 인자 처리 시험(브라우저를 열지 않는다)."""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import check_site as cs  # noqa: E402
+
+CLEAN = {"scrollWidth": 375, "innerWidth": 375, "textLength": 800, "squeezed": [], "overlaps": [], "rawKeys": []}
+
+
+def keys(found: list) -> list:
+    return [item.key for item in found]
+
+
+def test_clean_page_has_no_findings():
+    assert cs.judge_page("/", 375, CLEAN, []) == []
+
+
+def test_reports_overflow_squeezed_overlap_and_raw_keys():
+    survey = {**CLEAN, "scrollWidth": 410, "squeezed": ["좁은 글"], "overlaps": ["담기 ↔ bar"], "rawKeys": ["home.clinic.title"]}
+
+    found = cs.judge_page("/board/notice", 375, survey, ["TypeError: x is not a function"])
+
+    assert keys(found) == ["b-console", "b-overflow", "b-squeezed", "b-overlap", "b-rawkey"]
+    assert "410 > innerWidth 375" in found[1].message
+
+
+def test_empty_page_is_reported_alone_because_other_measurements_mean_nothing():
+    survey = {**CLEAN, "textLength": 3, "scrollWidth": 999}
+
+    assert keys(cs.judge_page("/", 1440, survey, [])) == ["b-empty"]
+
+
+def test_same_finding_at_several_widths_becomes_one_line():
+    found = [cs.Finding("b-overflow", "/", width, "가로 넘침") for width in (1440, 375)]
+
+    assert cs.group_findings(found) == ["[b-overflow] /: 가로 넘침 (375·1440px)"]
+
+
+@pytest.mark.parametrize("raw, expected", [(".", "/"), ("", "/"), ("/", "/"), ("boards", "/boards"), ("/board/notice", "/board/notice")])
+def test_paths_work_with_or_without_leading_slash(raw, expected):
+    assert cs.normalize_path(raw) == expected
+
+
+def test_path_rewritten_by_the_shell_is_rejected_with_a_hint():
+    with pytest.raises(cs.PathError) as error:
+        cs.normalize_path("C:/Program Files/Git/boards")
+
+    assert "--path boards" in str(error.value)
+
+
+def test_main_stops_before_opening_a_browser_when_a_path_is_mangled(capsys):
+    code = cs.main(["http://example.test", "--path", "C:/Program Files/Git/boards"])
+
+    assert code == 2
+    assert "Windows 경로" in capsys.readouterr().err
+
+
+def test_uses_an_ordinary_browser_user_agent():
+    assert "Headless" not in cs.BROWSER_USER_AGENT
+    assert "Chrome/" in cs.BROWSER_USER_AGENT

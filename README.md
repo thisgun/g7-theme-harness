@@ -29,9 +29,11 @@ HTML 디자인 시안을 그누보드7 사용자 템플릿(테마)으로 옮기�
 | --- | --- |
 | `.claude/skills/g7-theme-from-mockup/` | 시안을 테마로 옮기는 절차 |
 | `references/g7-template.md` | 템플릿 구성, 바꾸면 안 되는 것, 히어로·편집기·반영 규칙 |
+| `references/authoring.md` | 홈 조각, 머리 메뉴 기본값, 상단 안내 띠, 히어로 덮기 CSS를 쓰는 구체적인 모양 |
 | `tools/clone_template.py` | 템플릿을 새 식별자로 복제 |
 | `tools/hero_banner.py` | 히어로 배너 등록, 수정, 삭제, 목록과 위치 설정 |
 | `tools/check_theme.py` | 복제본이 원본의 레이아웃·자리·라우트를 지키는지, 굽기·번역 키·색 대비 검사 |
+| `tools/check_site.py` | 반영한 뒤의 실제 화면을 세 폭으로 열어 콘솔 오류, 가로 넘침, 찌그러진 글, 버튼 겹침, 번역 키 원문 노출 검사 |
 | `tools/tests/` | 도구 시험(`python -m pytest tools/tests`) |
 
 도구는 스킬 없이 따로 쓸 수도 있습니다. 사용법은 각 파일 맨 위 설명에 있습니다.
