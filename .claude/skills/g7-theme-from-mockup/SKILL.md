@@ -20,6 +20,7 @@ description: "HTML 디자인 시안을 그누보드7 사용자 템플릿(테마)
 
 ```bash
 python tools/clone_template.py <g7_path>/templates/_bundled/<기본 템플릿> <새 식별자> --name "<이름>"
+python tools/apply_header.py <g7_path>/templates/_bundled/<새 식별자>
 cd <g7_path>
 php artisan template:install <새 식별자>
 php artisan template:activate <새 식별자>
@@ -27,6 +28,7 @@ cd templates/_bundled/<새 식별자> && npm install
 ```
 
 - 식별자는 `vendor-name` 형식으로 사용자에게 받는다. 나중에 바꾸면 비용이 크다.
+- `apply_header.py`는 머리를 한 줄로 바꾼다(로고, 주메뉴, 검색, 화면 밝기, 알림, 장바구니, 회원. 2차 메뉴는 메가 메뉴). 언어 선택, 통화 선택, 주문조회는 꼬리로 옮긴다. 기본 템플릿의 머리는 두 줄(윗줄에 검색칸, 아랫줄에 메뉴 탭)이라 시안의 머리와 가장 크게 달라 보이는 곳이었다. 사용자가 두 줄 머리를 원한다고 말했을 때만 건너뛴다. 베이스 레이아웃의 원본을 고치므로 5단계에서 `layouts/_user_base.g7.html`을 다시 굽는다. "표식 문장이 N번 나옵니다"로 멈추면 기본 템플릿의 머리 코드가 달라진 것이다. 아무 파일도 바뀌지 않았으니 그대로 보고하고 두 줄 머리로 진행한다.
 - `npm install`이 의존성 취약점 경고를 내도 자동 수정(`npm audit fix`)을 실행하지 않는다. 기본 템플릿의 의존성에서 오는 것이고, 자동 수정은 빌드를 깨뜨릴 수 있다. 건수만 보고에 적는다.
 - 버전(`template.json`의 `version`)은 올리지 않아도 된다. 만드는 동안에는 `--force` 반영이 같은 판을 다시 적용한다. 올렸다면 `package.json`, `package-lock.json`, `CHANGELOG.md`를 함께 맞추고 보고에 적는다.
 - 그누보드7 설치 저장소에서는 커밋하지 않는다. 복제본 폴더를 그 저장소의 `.git/info/exclude`에 넣는다.
@@ -110,7 +112,10 @@ php artisan layout:decompile templates/_bundled/<식별자>/layouts/<경로>.g7.
 
 ### 머리 메뉴의 기본값
 
-원본의 기본 메뉴는 커뮤니티·쇼핑몰용이다(홈, 새글, 인기, 쇼핑, 쿠폰존, 게시판). 업종이 다르면 `config/settings/defaults.json`의 `defaults.header.menu`를 시안의 메뉴에 맞게 바꾼다. 머리 컴포넌트는 고치지 않는다. 항목의 모양과 규칙은 `references/authoring.md` 2절에 있다.
+원본의 기본 메뉴는 커뮤니티·쇼핑몰용이다(홈, 새글, 인기, 쇼핑, 쿠폰존, 게시판). 업종이 다르면 `config/settings/defaults.json`의 `defaults.header.menu`를 시안의 메뉴에 맞게 바꾼다. 항목의 모양과 규칙은 `references/authoring.md` 2절에 있다.
+
+- 한 줄 머리에서는 상위 항목이 낱말 하나씩이다. 넷에서 여섯 개로 잡는다. 1024px 폭에서 로고와 오른쪽 단추들을 빼면 메뉴에 남는 폭이 400px 안팎이라, 그보다 많으면 메뉴 칸 안에서 가로로 밀린다.
+- 시안에 2차 메뉴가 있으면 `children`으로 옮긴다. 하위가 있는 항목들이 메가 메뉴의 단이 된다. 시안에 2차 메뉴가 없어도 낱말이 일곱 개를 넘으면 성격이 같은 것끼리 묶어 하위로 내린다.
 
 - 주소는 그 사이트에 실제로 있는 것만 쓴다. 확인하지 못한 주소는 보고에 적는다. 이 사이트는 없는 주소에도 화면 껍데기를 200으로 돌려주므로 주소를 열어 보는 것으로는 확인되지 않는다. 문서는 `GET <site_url>/api/modules/sirsoft-page/pages/<이름>`의 응답으로 확인한다.
 - 업종에 필요 없는 자동 항목(병원의 쇼핑·쿠폰존)은 뺀다.
@@ -216,7 +221,7 @@ python tools/check_site.py <site_url> --path . --path boards --path login --path
 
 ## 범위 밖
 
-머리(`Header.tsx`)와 꼬리(`Footer.tsx`)는 React 컴포넌트다. 색은 2단계의 변수로 따라오고 머리 위 안내 띠는 3단계의 조각으로 넣지만, 컴포넌트 안의 구조(머리 안의 전화 단추, 메뉴 배치, 꼬리의 단 구성)는 이 스킬이 바꾸지 않는다. 사용자가 요청하면 컴포넌트 수정으로 따로 진행한다.
+머리(`Header.tsx`)와 꼬리(`Footer.tsx`)는 React 컴포넌트다. 색은 2단계의 변수로 따라오고, 머리의 한 줄 배치와 메가 메뉴는 1단계의 `apply_header.py`가, 머리 위 안내 띠는 3단계의 조각이 맡는다. 그 밖의 구조(머리 안의 전화 단추, 꼬리의 단 구성)는 이 스킬이 바꾸지 않는다. 사용자가 요청하면 컴포넌트 수정으로 따로 진행한다. 모바일과 태블릿(1024px 미만)의 머리는 베이스 레이아웃에 따로 있고 원래 한 줄이라 바꾸지 않는다.
 
 머리의 메뉴 항목은 3단계의 「머리 메뉴의 기본값」으로 맞춘다. 사이트 이름·로고, 꼬리의 저작권 문구와 사회 관계망 주소는 관리 화면의 설정이라 이 스킬이 바꾸지 않는다.
 

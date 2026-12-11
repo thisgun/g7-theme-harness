@@ -56,7 +56,7 @@
 
 ## 2. 머리 메뉴의 기본값
 
-원본의 기본 메뉴는 커뮤니티·쇼핑몰용이다(홈, 새글, 인기, 쇼핑, 쿠폰존, 게시판). 업종이 다르면 `config/settings/defaults.json`의 `defaults.header.menu`를 시안의 메뉴에 맞게 바꾼다. 머리 컴포넌트는 고치지 않는다.
+원본의 기본 메뉴는 커뮤니티·쇼핑몰용이다(홈, 새글, 인기, 쇼핑, 쿠폰존, 게시판). 업종이 다르면 `config/settings/defaults.json`의 `defaults.header.menu`를 시안의 메뉴에 맞게 바꾼다.
 
 ```json
 "menu": [
@@ -68,7 +68,19 @@
 
 - `kind`는 자동 항목(`home`, `new`, `popular`, `shop`, `coupons`, `boards`)이거나 직접 주소 항목(`link`)이다. `link`의 `url`은 사이트 안 경로(`/…`)나 http(s) 주소만 된다. 페이지 안 위치(`#…`)는 쓰지 않는다.
 - 주소는 그 사이트에 실제로 있는 것만 쓴다. 문서 주소는 `defaults.documents`의 값(`/page/about`, `/page/faq`, `/page/contact` 등)을 쓰면 안전하다. 문서가 실제로 만들어져 있는지 확인하고, 없으면 보고에 적는다.
-- `boards`는 게시판을 자동으로 늘어놓는다. 수가 많으면 `defaults.header.max_boards`(1~10)를 줄인다. 업종에 필요한 게시판이 하나뿐이면(병원의 공지사항 등) `boards`를 빼고 그 게시판에 `link` 항목을 거는 편이 깔끔하다. 그 게시판 주소가 이 사이트에 실제로 있는지 먼저 확인한다.
+- 한 줄 머리(`tools/apply_header.py`를 적용한 템플릿)에서는 상위 항목 하나가 낱말 하나이고, 하위(`children`)가 있는 항목들이 메가 메뉴의 단이 된다. 하위는 한 단계만 된다.
+
+```json
+{ "id": "support", "kind": "link", "label": { "ko": "고객 지원", "en": "Support" }, "url": "", "new_tab": false, "is_active": true, "visibility": "all", "roles": [],
+  "children": [
+    { "id": "faq", "kind": "link", "label": { "ko": "자주 묻는 질문", "en": "FAQ" }, "url": "/page/faq", "new_tab": false, "is_active": true, "visibility": "all", "roles": [], "children": [] }
+  ] }
+```
+
+- 묶음 이름만 필요한 상위 항목은 `url`을 비운다. 낱말을 눌러도 이동하지 않고 메가 메뉴만 열린다. `url`이 있으면 메가 메뉴의 단 제목이 그 주소로 가는 링크가 된다.
+- 한 줄 머리에서 `boards`는 낱말 하나(이름은 `label`, 비우면 "게시판")가 되고 게시판 전체가 그 하위로 들어간다. `shop`은 "쇼핑" 낱말 하나에 상품·리뷰가 하위로 들어간다. `defaults.header.max_boards`는 한 줄 머리에서 쓰이지 않는다.
+- 두 줄 머리(도구를 적용하지 않은 템플릿)에서는 `boards`가 게시판을 탭으로 늘어놓는다. 수가 많으면 `defaults.header.max_boards`(1~10)를 줄인다.
+- 업종에 필요한 게시판이 하나뿐이면(병원의 공지사항 등) `boards`를 빼고 그 게시판에 `link` 항목을 거는 편이 깔끔하다. 그 게시판 주소가 이 사이트에 실제로 있는지 먼저 확인한다.
 - 업종에 필요 없는 자동 항목(병원의 `shop`, `coupons`)은 목록에서 뺀다.
 - 이것은 기본값이라 운영자가 템플릿 설정에서 메뉴를 저장한 뒤에는 운영자의 값이 쓰인다.
 - 사이트 이름과 로고는 템플릿이 아니라 환경설정의 값이다. 바꾸지 않고 보고에 "환경설정에서 사이트 이름을 정해야 한다"고 적는다.

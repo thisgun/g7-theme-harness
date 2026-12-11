@@ -1,0 +1,228 @@
+"""apply_header 의 구간 갈아 끼우기 시험(기본 템플릿의 표식 문장만 가진 작은 본보기로 본다)."""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import apply_header as ah  # noqa: E402
+
+HEADER = """/**
+ * Header
+ * @see 화면 구성:
+ * (옛 그림)
+ */
+import old from 'old';
+
+// G7Core.t() 번역 함수 참조
+const t = (key) => key;
+
+/**
+ * 헤더 메뉴 항목 — 옛 설명
+ */
+export interface HeaderMenuItem { kind: string }
+
+interface HeaderProps {
+  menu?: unknown;
+}
+
+const Header = ({
+  maxVisibleBoards = 5,
+  availableLocales = [],
+  currentLocale = 'ko',
+}) => {
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showMoreBoards, setShowMoreBoards] = useState(false);
+  const OLD_STATE = 1;
+
+  // 메뉴 겹침 — 남는 줄
+  useHeaderOverlayController();
+
+  // 경로 매칭 헬퍼 함수
+  const OLD_MENU_RENDER = 1;
+
+  const handleLogout = async () => {};
+
+  // 언어 메뉴가 열린 뒤 맡겨 둔 항목으로 초점을 옮긴다
+  const OLD_LANGUAGE = 1;
+
+  return (
+    <HeaderBasic>
+            <OldSearchBar />
+            {/* 다크모드 전환 — 템플릿 설정에서 끌 수 있다 */}
+            <ThemeToggle />
+            <Cart />
+
+            {/* 언어 선택 — 옛 자리 */}
+            <OldLanguage />
+            {/* 사용자 메뉴 — 받는 중 */}
+            {userLoading ? (
+              <Skeleton />
+            ) : user?.uuid ? (
+              <Member />
+            ) : (
+              <Div className="flex items-center gap-1.5 whitespace-nowrap">
+                <OldGuest />
+              </Div>
+            )}
+      <OldTabs />
+    </HeaderBasic>
+  );
+};
+
+export default Header;
+"""
+
+FOOTER = """import { Span } from '../basic/Span';
+
+interface FooterProps {
+  businessInfo?: unknown;
+  /** 추가 CSS 클래스 */
+  className?: string;
+  /** 레이아웃 편집기 식별 속성(data-editor-*) — 시각적 루트에 spread */
+  editorAttrs?: Record<string, unknown>;
+}
+
+/** 푸터에 싣는 사업자 정보 */
+const Footer = ({
+  className = '',
+  editorAttrs,
+}) => {
+  return (
+        <Div>
+          {showPoweredBy && (
+            <P className="text-sm text-muted" data-testid="footer-powered-by">
+              {t('footer.powered_by')}
+            </P>
+          )}
+        </Div>
+  );
+};
+"""
+
+LAYOUT = '<footer data-ref="footer" documentAvailability="{{pageAvailability?.data?.items ?? null}}">\n</footer>\n'
+STYLE = ".g7-site-header {\n  transition: none;\n}\n"
+
+
+@pytest.fixture
+def template(tmp_path: Path) -> Path:
+    root = tmp_path / "acme-clinic"
+    for relative, content in (
+        (ah.HEADER_FILE, HEADER),
+        (ah.FOOTER_FILE, FOOTER),
+        (ah.LAYOUT_FILE, LAYOUT),
+        (ah.STYLE_FILE, STYLE),
+        (Path("template.json"), "{}"),
+    ):
+        (root / relative).parent.mkdir(parents=True, exist_ok=True)
+        (root / relative).write_text(content, encoding="utf-8")
+    return root
+
+
+def read(template: Path, relative: Path) -> str:
+    return (template / relative).read_text(encoding="utf-8")
+
+
+def test_header_drops_old_parts_and_keeps_the_members_block(template):
+    ah.apply_one_row_header(template)
+
+    header = read(template, ah.HEADER_FILE)
+
+    for gone in ("OLD_STATE", "OLD_MENU_RENDER", "OLD_LANGUAGE", "OldSearchBar", "OldLanguage", "OldGuest", "OldTabs", "maxVisibleBoards", "(옛 그림)"):
+        assert gone not in header
+    for kept in ("<ThemeToggle />", "<Cart />", "<Member />", "<Skeleton />", "useHeaderOverlayController();", "const handleLogout = async"):
+        assert header.count(kept) == 1
+    assert header.count("<HeaderMegaMenu") == 1
+    assert header.count("export default Header;") == 1
+    assert header.count("return (\n    <HeaderBasic") == 1
+
+
+def test_header_puts_search_before_theme_and_members_before_guests(template):
+    ah.apply_one_row_header(template)
+
+    header = read(template, ah.HEADER_FILE)
+    order = [header.index(mark) for mark in ("header-search-toggle", "<ThemeToggle />", "<Member />", "auth.login", "header-search-panel")]
+
+    assert order == sorted(order)
+
+
+def test_footer_gets_order_lookup_currency_and_language(template):
+    ah.apply_one_row_header(template)
+
+    footer = read(template, ah.FOOTER_FILE)
+
+    assert "import LanguageMenu from './LanguageMenu';" in footer
+    assert footer.index("loggedIn?: boolean;") < footer.index("/** 추가 CSS 클래스 */")
+    assert footer.index("loggedIn = false,") < footer.index("const orderLookupPath")
+    assert footer.count('data-testid="footer-powered-by"') == 1
+    for added in ("footer-order-lookup", "header_currency_slot_footer", "<LanguageMenu "):
+        assert added in footer
+
+
+def test_layout_passes_locale_shop_and_login_to_the_footer(template):
+    ah.apply_one_row_header(template)
+
+    layout = read(template, ah.LAYOUT_FILE)
+
+    assert 'documentAvailability="{{pageAvailability?.data?.items ?? null}}" availableLocales="{{$locales}}"' in layout
+    assert layout.rstrip().endswith("</footer>")
+    assert "loggedIn=" in layout
+
+
+def test_style_and_new_components_are_added(template):
+    changed = ah.apply_one_row_header(template)
+
+    assert ".g7-header-open" in read(template, ah.STYLE_FILE)
+    for name in ah.NEW_COMPONENTS:
+        assert (template / ah.COMPONENT_DIR / name).is_file()
+    assert (template / ah.COMPONENT_DIR / "__tests__" / "headerMenuModel.test.ts").is_file()
+    assert len(changed) == 8
+
+
+def test_second_run_changes_nothing(template):
+    ah.apply_one_row_header(template)
+    before = read(template, ah.HEADER_FILE)
+
+    assert ah.apply_one_row_header(template) == []
+    assert read(template, ah.HEADER_FILE) == before
+
+
+def test_dry_run_writes_nothing(template):
+    changed = ah.apply_one_row_header(template, dry_run=True)
+
+    assert len(changed) == 8
+    assert read(template, ah.HEADER_FILE) == HEADER
+    assert not (template / ah.COMPONENT_DIR / "HeaderMegaMenu.tsx").exists()
+
+
+def test_missing_marker_stops_before_any_file_is_written(template):
+    (template / ah.FOOTER_FILE).write_text(FOOTER.replace("footer.powered_by", "footer.renamed"), encoding="utf-8")
+
+    with pytest.raises(ah.ApplyError) as error:
+        ah.apply_one_row_header(template)
+
+    assert "Footer.tsx" in str(error.value)
+    assert read(template, ah.HEADER_FILE) == HEADER
+    assert read(template, ah.STYLE_FILE) == STYLE
+
+
+def test_folder_without_manifest_is_rejected(tmp_path):
+    with pytest.raises(ah.ApplyError):
+        ah.apply_one_row_header(tmp_path)
+
+
+def test_main_reports_failure_with_exit_code_one(template, capsys):
+    (template / ah.LAYOUT_FILE).write_text("<footer></footer>", encoding="utf-8")
+
+    assert ah.main([str(template)]) == 1
+    assert "_user_base.g7.html" in capsys.readouterr().err
+
+
+def test_every_fragment_the_tool_reads_exists():
+    fragments = ah.load_fragments()
+
+    for name in ("DIAGRAM", "STATE", "EFFECTS", "SEARCH_HANDLER", "RENDER_HEAD", "RENDER_TAIL", "GUEST",
+                 "FOOTER_IMPORTS", "FOOTER_PROPS", "FOOTER_ARGS", "FOOTER_SETUP", "FOOTER_UTILITIES", "CSS", "LAYOUT_ATTRS"):
+        assert fragments[name].strip()

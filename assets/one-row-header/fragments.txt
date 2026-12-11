@@ -1,0 +1,284 @@
+한 줄 머리를 만들 때 기본 템플릿의 파일에 끼워 넣는 조각들. tools/apply_header.py 가 읽는다.
+구분 줄(`@@@@ 이름`) 다음 줄부터 다음 구분 줄 앞까지가 조각 하나다.
+@@@@ DIAGRAM
+ * @see 화면 구성 (한 줄):
+ * ┌─────────────────────────────────────────────────────────────────┐
+ * │ [Logo]  홈  진료 ▾  커뮤니티 ▾        [🔍] [◐] [🔔] [🛒] [👤 ▼] │
+ * ├─────────────────────────────────────────────────────────────────┤
+ * │  (메가 메뉴 — 하위가 있는 항목의 2차 메뉴를 단으로. HeaderMegaMenu) │
+ * └─────────────────────────────────────────────────────────────────┘
+ * 언어 선택·통화 선택·주문조회는 꼬리(Footer)에 있다.
+ */
+
+import { routePath } from '../../support/apiUrl';
+import React, { useState, useRef, useEffect } from 'react';
+
+// 기본 컴포넌트 import
+import { Div } from '../basic/Div';
+import { Button } from '../basic/Button';
+import { Span } from '../basic/Span';
+import { Img } from '../basic/Img';
+import { Icon } from '../basic/Icon';
+import { Header as HeaderBasic } from '../basic/Header';
+import { Hr } from '../basic/Hr';
+import { A } from '../basic/A';
+import { LinkButton } from '../../support/LinkButton';
+
+import { ThemeToggle } from './ThemeToggle';
+import { Avatar } from './Avatar';
+
+// RecentSearchCombobox — 최근 검색어 펼침 목록을 가진 검색창
+import { RecentSearchCombobox } from './RecentSearchCombobox';
+import type { PopularSearchTerm } from './PopularSearches';
+
+import { NotificationCenter, type NotificationItem } from './NotificationCenter';
+import HeaderMegaMenu from './HeaderMegaMenu';
+import { buildHeaderMenu, type HeaderMenuItem } from './headerMenuModel';
+import { useHeaderOverlayController } from '../../support/headerOverlay';
+import { BREAKPOINTS, containerPaddingClass, useViewportWidth } from '../layout/viewportWidth';
+
+export { DEFAULT_HEADER_MENU, pickLocalizedLabel } from './headerMenuModel';
+export type { HeaderMenuItem } from './headerMenuModel';
+@@@@ STATE
+  // 검색은 단추 하나로 두고, 누르면 머리 아래에 검색 판을 편다 — 한 줄에 메뉴와 검색칸을 함께 둘 폭이 없다
+  const [showSearch, setShowSearch] = useState(false);
+  const [megaOpen, setMegaOpen] = useState(false);
+  const [currentPath, setCurrentPath] = useState(routePath(window.location.pathname));
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
+  const searchPanelRef = useRef<HTMLDivElement>(null);
+@@@@ EFFECTS
+  // 펼친 것(회원 메뉴·검색 판)은 바깥을 누르면 닫는다
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (userMenuRef.current && !userMenuRef.current.contains(target)) {
+        setShowUserMenu(false);
+      }
+      if (!searchPanelRef.current?.contains(target) && !searchButtonRef.current?.contains(target)) {
+        setShowSearch(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // 검색 판이 열리면 입력칸에 초점을 두고, Esc 로 닫으면 검색 단추로 돌아간다
+  useEffect(() => {
+    if (!showSearch) {
+      return undefined;
+    }
+
+    searchPanelRef.current?.querySelector<HTMLInputElement>('input')?.focus();
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowSearch(false);
+        searchButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [showSearch]);
+
+  // 메뉴 — 템플릿 설정의 메뉴를 한 줄 낱말과 메가 메뉴의 단으로 바꾼다(headerMenuModel)
+  const menuEntries = buildHeaderMenu(menu, {
+    locale: currentLocale,
+    boards,
+    boardEnabled,
+    shopEnabled,
+    shopBase,
+    t,
+  });
+
+  const handleMegaOpenChange = (open: boolean) => {
+    setMegaOpen(open);
+    if (open) {
+      setShowSearch(false);
+    }
+  };
+
+  const iconButtonClass = 'relative p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white cursor-pointer';
+@@@@ SEARCH_HANDLER
+  // 검색 — 최근 검색어 기록은 검색창이 기다리지 않고 맡고, 여기서는 통합검색 화면으로만 옮긴다
+  const handleSearch = (keyword: string) => {
+    setShowSearch(false);
+    navigate(`/search?q=${encodeURIComponent(keyword)}`);
+  };
+@@@@ RENDER_HEAD
+  return (
+    <HeaderBasic
+      {...((editorAttrs ?? {}) as Record<string, never>)}
+      className={`g7-site-header ${megaOpen || showSearch ? 'g7-header-open' : ''} sticky top-0 z-50 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 ${className}`}
+    >
+      <Div className={`max-w-7xl mx-auto ${containerPadding}`}>
+        <Div className="flex items-center gap-6 h-16">
+          {/* 로고 — 제 폭을 지키되 이름이 길면 14rem 에서 한 줄 … 로 자른다. 남는 폭은 메뉴가 받는다 */}
+          <LinkButton href="/" onNavigate={() => navigate('/')} className="justify-start flex items-center gap-2 max-w-56 shrink-0 cursor-pointer">
+            {/* 다크 로고가 있으면 어두운 화면에서는 그것만 보인다 — 밝은 화면은 사이트 로고(없으면 이름) */}
+            {logo ? (
+              // 로고는 첫 화면이라 지연 로딩하지 않는다(Img 기본 lazy). 높이 32px — md(가로 640)면 충분하다
+              <Img src={logo} alt={siteName} className={`h-8 max-w-full object-contain object-left ${logoDark ? 'dark:hidden' : ''}`} thumbPreset="md" loading="eager" />
+            ) : (
+              <Span className={`text-xl font-bold text-gray-900 dark:text-white truncate ${logoDark ? 'dark:hidden' : ''}`}>{siteName}</Span>
+            )}
+            {logoDark && <Img src={logoDark} alt={siteName} className="hidden dark:block h-8 max-w-full object-contain object-left" thumbPreset="md" loading="eager" data-testid="header-logo-dark" />}
+          </LinkButton>
+
+          {/* 주메뉴와 메가 메뉴 — 남는 폭을 모두 받고, 넘치면 이 칸 안에서 가로로 민다 */}
+          {isMobile ? (
+            <Div className="flex-1" />
+          ) : (
+            <HeaderMegaMenu
+              entries={menuEntries}
+              currentPath={currentPath}
+              onNavigate={navigate}
+              onOpenChange={handleMegaOpenChange}
+            />
+          )}
+
+          {/* 오른쪽 단추들 — 검색, 화면 밝기, 알림, 장바구니, 회원. 제 폭을 지킨다 */}
+          <Div className="flex items-center gap-1 shrink-0">
+            {/* 검색 — 검색 공급자가 하나도 없으면(searchEnabled=false) 숨긴다 */}
+            {!isMobile && searchEnabled && (
+              <Button
+                ref={searchButtonRef}
+                type="button"
+                onClick={() => setShowSearch(!showSearch)}
+                aria-label={t('common.search')}
+                aria-expanded={showSearch}
+                data-testid="header-search-toggle"
+                className={iconButtonClass}
+              >
+                <Icon name={showSearch ? 'xmark' : 'magnifying-glass'} className="w-5 h-5" />
+              </Button>
+            )}
+
+@@@@ RENDER_TAIL
+
+            {/* 모바일 햄버거 메뉴 (모바일 전용) */}
+            {isMobile && (
+              <Button
+                onClick={onMobileMenuOpen}
+                aria-label={t('user.menu')}
+                className="p-2 text-gray-600 dark:text-gray-400"
+              >
+                <Icon name="menu" className="w-6 h-6 text-2xl leading-none" />
+              </Button>
+            )}
+          </Div>
+        </Div>
+      </Div>
+
+      {/* 검색 판 — 머리 바로 아래 화면 폭으로 편다 */}
+      {showSearch && (
+        <Div
+          ref={searchPanelRef}
+          data-testid="header-search-panel"
+          className="absolute left-0 right-0 top-full bg-white dark:bg-gray-900 border-t border-b border-gray-200 dark:border-gray-800 shadow-lg"
+        >
+          <Div className={`max-w-7xl mx-auto ${containerPadding} py-6`}>
+            <RecentSearchCombobox
+              data-testid="header-search"
+              scope={searchHistoryScope || 'core.site'}
+              name="q"
+              resultPath="/search"
+              placeholder={t('common.search_placeholder')}
+              popularTerms={popularSearches}
+              onSearch={handleSearch}
+              className="flex w-full max-w-2xl mx-auto"
+              inputClassName="w-full px-4 py-3 pl-10 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            />
+          </Div>
+        </Div>
+      )}
+    </HeaderBasic>
+  );
+};
+
+export default Header;
+@@@@ GUEST
+            ) : (
+              <Div className="flex items-center gap-1 whitespace-nowrap">
+                <LinkButton
+                  href="/login"
+                  onNavigate={() => navigate('/login')}
+                  className="px-2.5 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white cursor-pointer"
+                >
+                  {t('auth.login')}
+                </LinkButton>
+                {registrationEnabled && (
+                  <LinkButton
+                    href="/register"
+                    onNavigate={() => navigate('/register')}
+                    className="ml-1 px-3 py-2 text-sm font-medium text-white bg-blue-600 dark:bg-blue-600 rounded-lg hover:bg-blue-700 dark:hover:bg-blue-700 cursor-pointer"
+                  >
+                    {t('auth.register_link')}
+                  </LinkButton>
+                )}
+              </Div>
+            )}
+@@@@ FOOTER_IMPORTS
+import LanguageMenu from './LanguageMenu';
+import { SlotContainer } from './SlotContainer';
+@@@@ FOOTER_PROPS
+  /** 사용 가능한 언어 목록 — 둘 이상이면 저작권 줄에 언어 선택을 그린다(머리에서 옮겨 왔다) */
+  availableLocales?: string[];
+  /** 현재 언어 */
+  currentLocale?: string;
+  /** 쇼핑몰 모듈이 켜져 있는가 — true 일 때만 「주문조회」 링크와 통화 선택 자리를 그린다. 기본값 false(값이 오지 않는 옛 레이아웃은 지금처럼 보인다) */
+  shopEnabled?: boolean;
+  /** 로그인한 회원인가 — 주문조회가 회원은 주문 내역으로, 비회원은 로그인 화면(비회원 주문 조회 링크가 있다)으로 간다 */
+  loggedIn?: boolean;
+@@@@ FOOTER_ARGS
+  availableLocales = [],
+  currentLocale = 'ko',
+  shopEnabled = false,
+  loggedIn = false,
+@@@@ FOOTER_SETUP
+  const orderLookupPath = loggedIn ? '/mypage/orders' : '/login?redirect=/mypage/orders';
+@@@@ FOOTER_UTILITIES
+          {/* 머리에서 옮겨 온 것 — 주문조회, 통화 선택(쇼핑몰 모듈이 'header_currency' 자리에 넣는다), 언어 선택.
+              통화 자리는 모바일 머리에도 그려지므로 id 를 따로 준다(SlotContainer 가 id 로 자식 root id 를 가른다). */}
+          <Div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1" data-testid="footer-utilities">
+            {shopEnabled && (
+              <LinkButton
+                href={orderLookupPath}
+                onNavigate={() => navigate(orderLookupPath)}
+                data-testid="footer-order-lookup"
+                className="px-2.5 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white cursor-pointer"
+              >
+                {t('shop.guest_order_form.nav_link')}
+              </LinkButton>
+            )}
+            {shopEnabled && <SlotContainer slotId="header_currency" id="header_currency_slot_footer" className="flex items-center" />}
+            <LanguageMenu availableLocales={availableLocales} currentLocale={currentLocale} placement="up" focusKey="site-footer:language" />
+            {showPoweredBy && (
+              <P className="text-sm text-muted" data-testid="footer-powered-by">
+                {t('footer.powered_by')}
+              </P>
+            )}
+          </Div>
+@@@@ CSS
+/*
+ * 한 줄 머리 — 메가 메뉴나 검색 판이 열려 있으면(`g7-header-open`) 머리가 배너 위에서 투명한 동안에도 바탕을 채우고
+ * 글자를 평소 색으로 되돌린다. 판은 제 바탕색을 가지는데 머리 줄만 투명하면 위아래가 따로 보인다.
+ */
+html[data-header-overlay-active] .g7-site-header.g7-header-open {
+  background-color: var(--color-white) !important;
+  border-color: var(--color-gray-200) !important;
+  --g7-header-ink: var(--color-gray-900);
+  --g7-header-hover: transparent;
+}
+
+html[data-header-overlay-active] .g7-site-header.g7-header-open :is(a, button) {
+  text-shadow: none !important;
+}
+
+html.dark[data-header-overlay-active] .g7-site-header.g7-header-open {
+  background-color: var(--color-gray-900) !important;
+  border-color: var(--color-gray-800) !important;
+  --g7-header-ink: var(--color-white);
+  --g7-header-hover: transparent;
+}
+@@@@ LAYOUT_ATTRS
+ availableLocales="{{$locales}}" currentLocale="{{$locale}}" shopEnabled="{{_global.activeModules?.includes('sirsoft-ecommerce') ?? true}}" loggedIn="{{!!_global.currentUser?.uuid}}"
