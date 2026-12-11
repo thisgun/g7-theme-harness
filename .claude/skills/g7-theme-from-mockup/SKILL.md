@@ -124,6 +124,34 @@ cd templates/_bundled/<새 식별자> && npm install
 php artisan layout:decompile templates/_bundled/<식별자>/layouts/<경로>.g7.html --sync
 ```
 
+### 상단 안내 띠(시안에 있을 때만)
+
+시안의 머리 위에 한 줄 안내 띠(영업 시간, 배송 안내 등)가 있으면 머리 컴포넌트를 고치지 않고 베이스 레이아웃의 조각으로 넣는다.
+
+1. `layouts/partials/_top_notice.g7.html`을 만든다.
+
+```html
+<!-- 상단 안내 띠 — 모든 화면의 머리 위에 한 줄 안내를 보인다. 스크롤하면 지나가고 머리만 화면 맨 위에 붙는다 -->
+<partial description="상단 안내 띠 - 머리 위 한 줄 안내">
+  <div data-ref="top_notice" class="bg-blue-800 text-blue-50 text-sm">
+    <div data-ref="top_notice_inner" class="max-w-7xl mx-auto px-4 py-2 flex items-center justify-center gap-2 text-center">
+      <span class="break-keep">$t:user.top_notice.text</span>
+      <!-- 덧붙이는 안내 — 휴대폰 폭에서는 숨긴다 -->
+      <span data-ref="top_notice_more" class="break-keep text-blue-200">
+        <responsive on="mobile" class="hidden"/>
+        $t:user.top_notice.more
+      </span>
+    </div>
+  </div>
+</partial>
+```
+
+2. `layouts/_user_base.g7.html`에서 뿌리 노드(`data-ref="user_layout_root"`) 안, "모바일 헤더" 주석 바로 앞에 `<include src="partials/_top_notice.g7.html"/>`를 넣는다. 머리보다 앞이어야 한다.
+3. 문구를 `lang/partial/ko/user.json`과 `en/user.json`의 `top_notice` 아래에 넣는다(`text`, `more`).
+4. 두 파일을 굽는다.
+
+띠는 일반 흐름에 있고 머리는 화면 맨 위에 붙는 요소라, 띠를 `sticky`나 `fixed`로 만들지 않는다(머리와 겹친다). 히어로의 머리 겹침과도 그대로 맞물린다. 맨 위에서는 띠 아래에 투명한 머리가 히어로 위로 겹치고, 스크롤하면 띠가 지나간 뒤 머리가 불투명해진다. 스크롤을 20px쯤 내린 동안에는 띠 일부와 불투명한 머리가 함께 보이는데, 이것은 코어의 머리 전환 기준(맨 위에서만 투명)에 따른 것이라 고치지 않는다.
+
 ## 4. 히어로
 
 히어로는 레이아웃에 그리지 않는다. 배너 데이터와 위치 설정으로 넣는다.
@@ -194,6 +222,9 @@ python <하네스>/tools/check_theme.py templates/_bundled/<식별자> --base te
 | 레이아웃 편집기의 홈 | 새 구역이 캔버스에 그려지고 요소를 누르면 선택된다. 저장은 누르지 않는다 |
 | 게시판 목록, 로그인 | 색이 바뀌었고 깨진 곳이 없다 |
 
+- 확인하는 탭을 앞으로 가져온 뒤에 본다(`select_page`의 `bringToFront`). 다른 탭이 앞에 있으면 스크롤과 타이머가 멈춰 "스크롤해도 머리가 그대로"처럼 틀린 결과가 나오고 캡처가 시간 초과된다.
+- 스크롤 뒤 상태를 볼 때는 `window.scrollTo({top: 700, behavior: 'instant'})`처럼 즉시 이동을 쓴다(이 템플릿은 부드러운 스크롤이 기본이라 그냥 `scrollTo`는 도착 전에 값을 읽게 된다).
+- 안내 띠를 넣었으면 맨 위에서 띠 → 머리 → 히어로 순서로 위치를 재고(띠 아래에서 머리와 히어로가 같은 높이에서 시작해야 한다), 스크롤 뒤 머리가 화면 맨 위(0px)에 붙는지 본다.
 - 새 구역 찾기: `data-ref` 이름은 화면의 DOM에 속성으로 나오지 않는다. 스크립트로 구역을 찾을 때는 제목 문구로 찾는다.
 - 히어로: 글자 상자의 위치와 폭, 단추 글자의 대비를 캡처로 본다. 휴대폰 폭에서 그림의 중요한 부분이 잘리는지 본다(잘리면 `image_mobile`을 넣어 `--update <번호> --with-image`). 어두운 테마에서도 배너 이미지는 그대로다.
 - 휴대폰 폭: 브라우저 창은 500px 아래로 줄지 않는 경우가 많다. 기기 에뮬레이션 도구가 있으면 375px로 보고, 없으면 실제로 본 폭을 보고에 적는다.
@@ -208,7 +239,9 @@ python <하네스>/tools/check_theme.py templates/_bundled/<식별자> --base te
 
 ## 범위 밖
 
-머리(`Header.tsx`)와 꼬리(`Footer.tsx`)는 React 컴포넌트다. 색은 2단계의 변수로 따라오지만 구조(상단 안내 띠, 머리 안의 전화 단추 등)는 이 스킬이 바꾸지 않는다. 사용자가 요청하면 컴포넌트 수정으로 따로 진행한다.
+머리(`Header.tsx`)와 꼬리(`Footer.tsx`)는 React 컴포넌트다. 색은 2단계의 변수로 따라오고 머리 위 안내 띠는 3단계의 조각으로 넣지만, 컴포넌트 안의 구조(머리 안의 전화 단추, 메뉴 배치, 꼬리의 단 구성)는 이 스킬이 바꾸지 않는다. 사용자가 요청하면 컴포넌트 수정으로 따로 진행한다.
+
+머리의 메뉴 항목과 사이트 이름·로고, 꼬리의 저작권 문구와 사회 관계망 주소는 코드가 아니라 관리 화면의 설정이다(템플릿 설정의 머리·꼬리, 환경설정의 사이트 이름). 업종과 맞지 않는 메뉴(쇼핑, 쿠폰존 등)가 남으면 보고에 "관리 화면에서 메뉴를 정리해야 한다"고 적는다.
 
 ## 오류 처리
 
