@@ -22,8 +22,12 @@
                      "#RRGGBB". 생략하면 tone 이 dark 면 흰색, light 면 짙은 회색
     align            "left"(기본) | "center" | "right"
     text_pc_x, text_pc_y, text_mobile_x, text_mobile_y
-                     글자 상자 위치(0~100). 생략하면 왼쪽 아래
-    text_width       글자 상자 폭(30~100)
+                     글자 상자 위치(0~100, x 는 왼쪽→오른쪽, y 는 위→아래). 생략하면 플러그인 기본 위치.
+                     등록한 뒤 화면에서 실제 위치를 확인한다
+    text_width       글자 상자 폭(30~100, 퍼센트). 생략하면 100 이라 긴 설명이 한 줄로 길게 나온다.
+                     설명이 한 문장 이상이면 50~60 을 준다
+
+단추의 글자색 항목은 없다. 단추 모양은 템플릿의 덮기 CSS 에서 바탕색과 글자색을 함께 정한다.
     settings         위치 설정: {"width": "content"|"full", "header_overlay": true|false}
 
 한 번 실행에 배너 한 장을 새로 등록한다. 고치기와 지우기는 하지 않는다 — 다시 실행하면 배너가 한 장 더 생기므로,
@@ -224,8 +228,8 @@ def main(argv: list | None = None) -> int:
     parser = argparse.ArgumentParser(description="히어로 배너를 등록한다.")
     parser.add_argument("spec", type=Path, help="배너 명세 JSON")
     parser.add_argument("--dry-run", action="store_true", help="요청 본문만 출력하고 보내지 않는다")
-    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     use_utf8_output()
+    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     try:
         print(run(args.spec, args.dry_run))
     except HeroError as error:

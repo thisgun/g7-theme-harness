@@ -157,6 +157,25 @@ def test_reports_declared_css_override_without_source_file(pair):
     assert ck.check_css_overrides(root) == []
 
 
+def test_warns_when_dark_page_and_card_surfaces_are_nearly_the_same(pair):
+    root, _ = pair
+    write(root / "src" / "styles" / "main.css", "@theme {\n  --color-gray-800: #152036;\n  --color-gray-900: #14223f;\n}\n")
+
+    assert [(item.level, item.key) for item in ck.check_dark_surfaces(root)] == [(ck.WARNING, "dark-surface")]
+    write(root / "src" / "styles" / "main.css", "@theme {\n  --color-gray-800: #262d2b;\n  --color-gray-900: #1d2422;\n}\n")
+    assert ck.check_dark_surfaces(root) == []
+
+
+def test_reports_override_button_with_background_but_no_text_color(pair):
+    root, _ = pair
+    override = root / "src" / "styles" / "overrides" / "some-plugin.css"
+    write(override, ".hs-slider__button { background: var(--color-cta-600); }\n.hs-slider__button:hover { background: #000000; }\n")
+
+    assert keys(ck.check_override_button(root)) == ["override-button-color"]
+    write(override, ".hs-slider__button { background-color: #1a7a6e; color: #ffffff; }\n.hs-slider__title { word-break: keep-all; }\n")
+    assert ck.check_override_button(root) == []
+
+
 def test_contrast_matches_known_value():
     assert round(ck.contrast("#ffffff", "#1f5a50"), 2) == 7.96
 

@@ -33,7 +33,7 @@ cd templates/_bundled/<새 식별자> && npm install
 
 시안의 색을 `src/styles/main.css`에 옮긴다. 레이아웃과 컴포넌트의 클래스는 고치지 않는다.
 
-원본 CSS에는 파랑·회색 변수가 없다(Tailwind 기본값을 쓴다). 그래서 기존 `@theme` 블록들 뒤에 **새 `@theme` 블록을 더해** 값을 덮는다. 원본의 `--color-primary-*` 블록은 그대로 둔다.
+원본 CSS에는 파랑·회색 변수가 없다(Tailwind 기본값을 쓴다). 그래서 기존 `@theme` 블록 두 개 뒤, "다크 모드 지원" 주석(`@layer base`) 바로 앞에 **새 `@theme` 블록을 더해** 값을 덮는다. 원본의 `--color-primary-*` 블록은 그대로 둔다.
 
 ```css
 @theme {
@@ -50,6 +50,18 @@ cd templates/_bundled/<새 식별자> && npm install
 | 바탕, 선, 본문·보조 글자 | `--color-gray-*` |
 | 행동 유도 색(예약, 구매) | `--color-cta-600`, `--color-cta-700` |
 
+회색 묶음은 단계마다 두 테마에서 쓰임이 다르다. 시안의 글자색을 그대로 900에 넣으면 어두운 테마의 바탕이 그 색이 되므로, 아래 쓰임에 맞춰 값을 잡는다.
+
+| 단계 | 밝은 테마 | 어두운 테마 |
+| --- | --- | --- |
+| 50, 100 | 페이지 바탕, 옅은 구역 바탕 | 드물게 쓰임(제목은 주로 흰색) |
+| 200, 300 | 선, 테두리 | 본문 글자(300) |
+| 400 | 흐린 아이콘 | 보조 글자 |
+| 500, 600 | 보조 글자 | 테두리(600) |
+| 700 | 본문 글자 | 선, 눌린 바탕 |
+| 800 | 짙은 글자 | 카드 바탕 |
+| 900 | 제목 글자 | 페이지 바탕(800과 구분되게 더 어둡게) |
+
 행동 유도 버튼의 의미 클래스는 원본에 없으므로 `@layer components` 안, `.btn-accent` 뒤에 직접 더한다. 밝은 테마와 어두운 테마에서 같은 색을 쓴다.
 
 ```css
@@ -64,13 +76,13 @@ cd templates/_bundled/<새 식별자> && npm install
 
 ## 3. 홈 구역
 
-- 시안의 구역을 `layouts/partials/home/`의 조각으로 만들고 `layouts/home.g7.html`의 본문 슬롯에서 `<include>`로 부른다.
+- 시안의 구역을 `layouts/partials/home/`의 조각으로 만들고 `layouts/home.g7.html`의 본문 슬롯에서 `<include src="partials/home/<조각>.g7.html"/>`로 부른다. 넣는 자리는 `home_content_top` 자리(`</extension-point>`) 바로 뒤, 기존 1행(`home_top_row`) 앞이다.
 - 구역과 편집할 만한 덩어리마다 `data-ref` 이름을 단다. 주석은 바로 다음 태그의 설명이 된다.
 - 문구는 한글을 직접 쓰지 않는다. `$t:home.<묶음>.<키>`로 쓰고 `lang/partial/ko/home.json`과 `en/home.json`에 같은 키로 넣는다.
 - 쓸 수 있는 태그는 `components.json`에 등록된 것뿐이다(`template.json`의 목록이 아니다). `<section>`, `<article>`, `<dl>`은 등록돼 있지 않아 굽기가 거부한다. `<div>`, `<ul>`, `<li>`, `<h2>`, `<h3>`, `<p>`, `<span>`, `<a>`, `<img>`, `<icon>`을 쓴다.
 - 폭 분기는 `<responsive on="mobile|tablet|desktop">`을 그 요소의 첫 자식으로 넣어서 한다. 구간 class는 그 구간의 전체 클래스를 적는다. 새로 만든 조각에서는 `portable`과 `mobile`/`tablet`을 섞지 않는다.
 - 색은 밝은 테마와 어두운 테마를 짝으로 적는다. 카드, 버튼, 보조 글자는 의미 클래스(`card`, `btn`, `text-muted`)를 쓴다.
-- 아이콘은 `<icon name="fa-<이름>"/>`으로 Font Awesome 6 무료 아이콘 이름을 쓴다(예: `fa-tooth`, `fa-location-dot`).
+- 아이콘은 `<icon name="fa-<이름>"/>`으로 Font Awesome 6 무료 아이콘 이름을 쓴다(예: `fa-tooth`, `fa-location-dot`). 원본 조각은 `name="building"`처럼 `fa-` 없이 쓰기도 하는데 둘 다 동작한다.
 - 이동하는 단추의 주소와 가드는 아래 표를 따른다. `<a href="…">`만 쓰면 되고 클릭 동작을 따로 달지 않아도 된다.
 
 | 갈 곳 | `href` | `data-if` 가드 |
@@ -81,7 +93,8 @@ cd templates/_bundled/<새 식별자> && npm install
 
 - 시안의 예약 폼, 쿠폰 받기, 장바구니 담기처럼 서버 기능이 필요한 구역은 그대로 옮기지 않는다. 위 주소로 가는 단추로 바꾸고 보고에 적는다.
 - 시안의 상품 목록처럼 그누보드7에 데이터 화면이 이미 있는 구역은 새로 만들지 않고 기존 홈 구역(인기 상품, 신상품, 최근 글)에 맡긴다.
-- 기존 홈 구역과 자리(`home_hero`, `home_content_top`, `home_content_bottom`)는 지우지 않는다. 숨길 구역은 `config/settings/defaults.json`의 `defaults.home`(`show_welcome`, `show_stats`, `show_feature_row`, `show_board_summaries`, `show_shop_sections`)을 `false`로 바꾼다. 이 값은 기본값이라, 운영자가 템플릿 설정을 이미 저장한 사이트에서도 적용되는지는 확인되지 않았다.
+- 기존 홈 구역과 자리(`home_hero`, `home_content_top`, `home_content_bottom`)는 지우지 않는다. 숨길 구역은 `config/settings/defaults.json`의 `defaults.home`(`show_welcome`, `show_stats`, `show_feature_row`, `show_board_summaries`, `show_shop_sections`)을 `false`로 바꾼다. `show_feature_row`는 최근 글, 인기 게시판과 함께 쇼핑몰 홍보 카드와 커뮤니티 안내 카드까지 한 줄로 켜고 끈다. 업종과 맞지 않으면 이 줄도 끈다. 이 값은 기본값이라, 운영자가 템플릿 설정을 이미 저장한 사이트에서도 적용되는지는 확인되지 않았다.
+- 문의 단추의 가드는 페이지 모듈이 켜져 있는지만 본다. 문의 문서가 실제로 만들어져 있는지는 보지 않으므로, 보고에 "문의 문서(`/page/contact`)가 있어야 단추가 동작한다"고 적는다.
 
 조각의 뼈대는 다음과 같다. 더 복잡한 모양은 원본의 `layouts/partials/home/` 조각을 본보기로 삼는다.
 
@@ -115,7 +128,7 @@ php artisan layout:decompile templates/_bundled/<식별자>/layouts/<경로>.g7.
 
 히어로는 레이아웃에 그리지 않는다. 배너 데이터와 위치 설정으로 넣는다.
 
-1. 시안의 히어로에서 제목, 설명, 작은 머리글, 버튼 문구, 버튼 주소, 바탕 이미지를 뽑아 `_workspace/hero/<이름>.json`으로 쓴다. 항목 전체는 `tools/hero_banner.py` 맨 위 설명에 있다. 밝은 이미지면 `"tone": "light"`를 넣는다(글자가 짙은 색이 된다). 시안의 히어로가 여러 장이어도 첫 장만 옮기고 나머지는 보고에 적는다.
+1. 시안의 히어로에서 제목, 설명, 작은 머리글, 버튼 문구, 버튼 주소, 바탕 이미지를 뽑아 `_workspace/hero/<이름>.json`으로 쓴다. 항목 전체는 `tools/hero_banner.py` 맨 위 설명에 있다. 밝은 이미지면 `"tone": "light"`를 넣는다(글자가 짙은 색이 된다). 설명이 한 문장 이상이면 `"text_width": 55`쯤을 넣는다(안 넣으면 한 줄로 길게 나온다). 시안의 히어로가 여러 장이어도 첫 장만 옮긴다. 히어로 안의 숫자 표, 둘째 단추, 아래 안내 띠처럼 배너 항목에 없는 요소는 옮기지 않고 보고에 적는다.
 2. 이미지는 PC 1920×640 기준, 2MB 이하로 준비한다. 시안의 바탕이 색 번짐이면 같은 색으로 이미지를 만든다. 레퍼런스의 사진은 쓰지 않는다.
 3. 시안의 머리가 히어로 위에 투명하게 겹치면 `settings`에 `"width": "full", "header_overlay": true`를 넣는다. 스크롤 전환 스크립트는 쓰지 않는다.
 4. 등록한다. 로그인 정보는 사용자에게 받아 환경 변수로만 넘긴다.
@@ -128,7 +141,13 @@ G7_URL=<site_url> G7_EMAIL=<관리자> G7_PASSWORD=<비밀번호> python tools/h
 
 슬라이더의 모양(버튼 색, 줄바꿈)은 덮기 CSS로 바꾼다. 세 곳을 고친다.
 
-1. `src/styles/overrides/sirsoft-hero_section.css`를 만든다. 플러그인의 클래스만 쓴다: `.hs-slider__title`, `.hs-slider__description`, `.hs-slider__eyebrow`, `.hs-slider__button`. 한글 문구에는 `word-break: keep-all; overflow-wrap: break-word;`를 준다. 버튼 색은 `var(--color-cta-600)`처럼 템플릿 변수를 쓴다. 플러그인이 글자색을 요소에 직접 넣으므로 글자색은 CSS로 덮지 말고 명세의 `title_color` 등으로 정한다.
+1. `src/styles/overrides/sirsoft-hero_section.css`를 만든다. 플러그인의 클래스만 쓴다: `.hs-slider__title`, `.hs-slider__description`, `.hs-slider__eyebrow`, `.hs-slider__button`. 한글 문구에는 `word-break: keep-all; overflow-wrap: break-word;`를 준다. 제목, 설명, 작은 머리글의 글자색은 CSS로 덮지 말고 명세의 `title_color`, `description_color`, `eyebrow_color`로 정한다. 단추는 반대다. 명세에 단추 색 항목이 없으므로 덮기 CSS에서 **바탕색과 글자색을 함께** 정한다. 바탕만 바꾸면 밝은 배너(`tone: light`)에서 플러그인의 짙은 글자색이 남아 대비가 모자란다.
+
+```css
+.hs-slider__title, .hs-slider__description, .hs-slider__eyebrow { word-break: keep-all; overflow-wrap: break-word; }
+.hs-slider__button { background: var(--color-cta-600); color: #ffffff; }
+.hs-slider__button:hover { background: var(--color-cta-700); }
+```
 2. `template.json`의 `"externals"` 앞에 선언을 더한다.
 
 ```json
@@ -146,11 +165,11 @@ G7_URL=<site_url> G7_EMAIL=<관리자> G7_PASSWORD=<비밀번호> python tools/h
 ```bash
 cd <g7_path>
 php artisan template:build <식별자> --production
-php artisan template:update <식별자> --force      # 0단계의 미리 보기에서 운영자 수정본이 없을 때만
+php artisan template:update <식별자> --force      # 0단계의 조건(편집기에서 저장한 적 없는 템플릿)일 때만
 python <하네스>/tools/check_theme.py templates/_bundled/<식별자> --base templates/_bundled/<기본 템플릿>
 ```
 
-검사 도구의 오류가 0이 될 때까지 고친다. 도구는 원본의 레이아웃·자리·노드 이름·라우트가 남아 있는지, 굽지 않은 파일, 반응형 접두, 레이아웃에 직접 쓴 히어로와 한글 문구, 번역 키 누락, 색 대비를 본다.
+검사 도구의 오류가 0이 될 때까지 고치고, 주의도 읽고 판단한다. 도구는 원본의 레이아웃·자리·노드 이름·라우트가 남아 있는지, 굽지 않은 파일, 반응형 접두, 레이아웃에 직접 쓴 히어로와 한글 문구, 번역 키 누락, 색 대비, 어두운 테마의 바탕과 카드 색 구분, 덮기 CSS의 단추 글자색을 본다.
 
 ## 6. 브라우저 확인(도구가 못 보는 것)
 
@@ -163,6 +182,8 @@ python <하네스>/tools/check_theme.py templates/_bundled/<식별자> --base te
 | 레이아웃 편집기의 홈 | 새 구역이 캔버스에 그려지고 요소를 누르면 선택된다. 저장은 누르지 않는다 |
 | 게시판 목록, 로그인 | 색이 바뀌었고 깨진 곳이 없다 |
 
+- 새 구역 찾기: `data-ref` 이름은 화면의 DOM에 속성으로 나오지 않는다. 스크립트로 구역을 찾을 때는 제목 문구로 찾는다.
+- 히어로: 글자 상자의 위치와 폭, 단추 글자의 대비를 캡처로 본다. 휴대폰 폭에서는 PC 이미지 하나를 잘라 쓰므로 그림의 중요한 부분이 잘리는지 본다. 어두운 테마에서도 배너 이미지는 그대로다.
 - 휴대폰 폭: 브라우저 창은 500px 아래로 줄지 않는 경우가 많다. 기기 에뮬레이션 도구가 있으면 375px로 보고, 없으면 실제로 본 폭을 보고에 적는다.
 - 어두운 테마: `document.documentElement.classList.add('dark')`로 켠다. 대비를 스크립트로 계산할 때 `oklch()` 색과 이미지 바탕 위 글자는 계산되지 않으므로 화면 캡처를 눈으로 함께 본다. 쿠키 안내 띠 같은 코어 화면은 템플릿 범위가 아니다.
 - 확인하지 못한 화면은 보고에 "확인하지 못함"으로 적는다.
@@ -186,6 +207,7 @@ python <하네스>/tools/check_theme.py templates/_bundled/<식별자> --base te
 
 ## 테스트 시나리오
 
-- **재현 확인(2026-12-11)**: 이 대화의 맥락이 없는 새 에이전트가 이 문서만 보고 뷰티 쇼핑몰 시안을 15분에 옮겼다. 검사 도구 오류 0, 홈 1440에서 가로 넘침과 콘솔 오류 0, 머리 투명 전환 동작. 그때 보고된 빈틈 18건을 이 문서에 반영했고, 반영한 뒤에는 다시 돌려 보지 않았다.
+- **재현 확인(2026-12-11)**: 이 대화의 맥락이 없는 새 에이전트가 이 문서만 보고 뷰티 쇼핑몰 시안을 15분에 옮겼다. 검사 도구 오류 0, 홈 1440에서 가로 넘침과 콘솔 오류 0, 머리 투명 전환 동작. 그때 보고된 빈틈 18건을 이 문서에 반영했다.
+- **재확인(2026-12-11, 반영 뒤)**: 또 다른 새 에이전트가 세무 사무소 시안을 15분에 옮겼다. 문서 밖의 파일을 읽어야 해서 막힌 순간이 없었고, 굽기 4개가 첫 시도에 통과했으며, 375px 폭에서 가로 넘침이 없었다. 이때 나온 문제(밝은 배너의 단추 글자 대비, 회색 900의 두 쓰임 등 12건)도 반영했고, 그 뒤로는 다시 돌려 보지 않았다.
 - **정상**: 치과 시안 → 복제·설치 → 색 변수 교체 → 홈 조각 추가와 굽기 → 배너 등록 → 빌드·반영 → 검사 도구 오류 0 → 브라우저에서 히어로와 투명 머리, 새 구역, 휴대폰 폭, 어두운 테마, 편집기 선택 확인.
 - **오류**: 조각에 `<section>`을 쓰거나 폭 분기를 섞음 → 굽기가 실패 또는 경고 → 고친 뒤 다시 굽기. 어두운 테마에서 강조 글자 대비 미달 → 400 단계 값을 올리고 검사 도구로 재확인.

@@ -202,10 +202,10 @@ def parse_args(argv: list) -> argparse.Namespace:
 
 
 def main(argv: list | None = None) -> int:
-    args = parse_args(sys.argv[1:] if argv is None else argv)
-    for stream in (sys.stdout, sys.stderr):  # Windows 콘솔(cp949)에서도 한글 출력이 깨지지 않게
+    for stream in (sys.stdout, sys.stderr):  # Windows 콘솔(cp949)에서도 한글 출력(도움말 포함)이 깨지지 않게
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
+    args = parse_args(sys.argv[1:] if argv is None else argv)
     parent = args.out if args.out is not None else args.source.parent
     author = args.author or args.identifier.split("-", 1)[0]
     try:

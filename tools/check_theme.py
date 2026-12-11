@@ -55,6 +55,8 @@ THEME_COLOR = re.compile(r"--color-([a-z]+-\d{2,3}):\s*(#[0-9a-fA-F]{6})\b")
 THEME_COLOR_ANY = re.compile(r"--color-([a-z]+-\d{2,3}):\s*([^;]+);")
 HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
 THEME_BLOCK = re.compile(r"@theme\s*\{([^}]*)\}")
+CSS_RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
+MIN_SURFACE_CONTRAST = 1.08
 HERO_CLASS = re.compile(r"\bhs-slider")
 
 
@@ -281,6 +283,37 @@ def check_css_overrides(root: Path) -> list:
     return found
 
 
+def check_dark_surfaces(root: Path) -> list:
+    """어두운 테마에서 회색 900 은 페이지 바탕, 800 은 카드 바탕이다. 둘이 거의 같으면 카드가 바탕에 묻힌다."""
+    colors = theme_colors(root)
+    page, card = colors.get("gray-900"), colors.get("gray-800")
+    if page is None or card is None:
+        return []
+    ratio = contrast(page, card)
+    if ratio >= MIN_SURFACE_CONTRAST:
+        return []
+    message = f"어두운 테마의 바탕(gray-900)과 카드(gray-800)가 거의 같은 색입니다: 대비 {ratio:.2f} (기준 {MIN_SURFACE_CONTRAST})"
+    return [Finding(WARNING, "dark-surface", message)]
+
+
+def check_override_button(root: Path) -> list:
+    """덮기 CSS 가 단추 바탕색을 바꾸면 글자색도 함께 정해야 한다(밝은 배너에서는 플러그인 글자색이 짙다)."""
+    folder = root / "src" / "styles" / "overrides"
+    if not folder.is_dir():
+        return []
+    found = []
+    for path in sorted(folder.glob("*.css")):
+        for selector, body in CSS_RULE.findall(CSS_COMMENT.sub("", read(path))):
+            sets_background = re.search(r"(?<![\w-])background(?:-color)?\s*:", body)
+            sets_color = re.search(r"(?<![\w-])color\s*:", body)
+            if "button" in selector and ":hover" not in selector and sets_background and not sets_color:
+                name = path.relative_to(root).as_posix()
+                found.append(
+                    Finding(ERROR, "override-button-color", f"단추 바탕색만 바꾸고 글자색을 정하지 않았습니다: {name} — {selector.strip()}")
+                )
+    return found
+
+
 def check_license(root: Path) -> list:
     if (root / "LICENSE").is_file():
         return []
@@ -311,6 +344,8 @@ def run_checks(root: Path, base: Path) -> list:
         *check_contrast(root),
         *check_color_format(root),
         *check_css_overrides(root),
+        *check_dark_surfaces(root),
+        *check_override_button(root),
         *check_license(root),
         *check_identifier(root, base),
     ]
@@ -329,10 +364,10 @@ def main(argv: list | None = None) -> int:
     parser.add_argument("template", type=Path, help="검사할 템플릿 폴더")
     parser.add_argument("--base", type=Path, required=True, help="복제 원본 템플릿 폴더")
     parser.add_argument("--json", action="store_true", help="결과를 JSON 으로 출력한다")
-    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
-    for stream in (sys.stdout, sys.stderr):  # Windows 콘솔(cp949)에서도 한글 출력이 깨지지 않게
+    for stream in (sys.stdout, sys.stderr):  # Windows 콘솔(cp949)에서도 한글 출력(도움말 포함)이 깨지지 않게
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
+    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     for folder in (args.template, args.base):
         if not (folder / "template.json").is_file():
             print(f"template.json 이 없습니다: {folder}", file=sys.stderr)
