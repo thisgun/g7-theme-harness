@@ -1,0 +1,180 @@
+"""check_theme 의 동작 시험 — 가짜 템플릿 두 벌(원본, 복제본)을 만들어 고장을 하나씩 낸다."""
+
+import json
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import check_theme as ck  # noqa: E402
+
+HOME = (
+    '<layout name="home" extends="_user_base">\n'
+    '  <extension-point name="home_hero" data-ref="home_hero_slot"><default/></extension-point>\n'
+    '  <div data-ref="register_extension_fields"/><div data-ref="register_privacy_agreement"/>\n'
+    '  <div data-ref="profile_bio_card"/><div data-ref="profile_view_bio_card"/><div data-ref="mypage_tab_content"/>\n'
+    '  <p class="text-sm">$t:home.title</p>\n'
+    "</layout>\n"
+)
+CSS = "@theme {\n  --color-blue-600: #1f5a50;\n  --color-gray-500: #5c6763;\n  --color-gray-100: #eef1ed;\n}\n"
+
+
+def write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def make_template(root: Path, identifier: str) -> Path:
+    write(root / "template.json", json.dumps({"identifier": identifier, "error_config": {"layouts": {"404": "errors/404"}}}))
+    write(root / "routes.json", json.dumps({"routes": [{"path": "/", "layout": "home"}]}))
+    write(root / "lang" / "ko.json", json.dumps({"home": {"$partial": "partial/ko/home.json"}}))
+    write(root / "lang" / "partial" / "ko" / "home.json", json.dumps({"title": "제목"}))
+    write(root / "lang" / "en.json", json.dumps({"home": {"title": "Title"}}))
+    write(root / "LICENSE", "MIT")
+    write(root / "src" / "styles" / "main.css", CSS)
+    for name, text in (("home", HOME), ("errors/404", '<layout name="errors/404" extends="_user_base"/>\n')):
+        write(root / "layouts" / f"{name}.g7.html", text)
+        write(root / "layouts" / f"{name}.json", "{}")
+    return root
+
+
+@pytest.fixture
+def pair(tmp_path):
+    return make_template(tmp_path / "acme-clinic", "acme-clinic"), make_template(tmp_path / "oldco-basic", "oldco-basic")
+
+
+def keys(found: list) -> list:
+    return [item.key for item in found]
+
+
+def test_healthy_clone_has_no_findings(pair):
+    root, base = pair
+
+    assert ck.run_checks(root, base) == []
+
+
+def test_reports_removed_layout_extension_point_and_anchor(pair):
+    root, base = pair
+    write(root / "layouts" / "home.g7.html", '<layout name="home" extends="_user_base"/>\n')
+    write(root / "layouts" / "home.json", "{}")
+    (root / "layouts" / "errors" / "404.g7.html").unlink()
+
+    found = keys(ck.run_checks(root, base))
+
+    assert "layout-missing" in found
+    assert "extension-point-missing" in found
+    assert found.count("anchor-missing") == 5
+    assert "error-layout-missing" in found
+
+
+def test_reports_route_pointing_at_another_layout(pair):
+    root, base = pair
+    write(root / "routes.json", json.dumps({"routes": [{"path": "/", "layout": "landing"}]}))
+
+    assert keys(ck.check_routes_kept(root, base)) == ["route-missing"]
+
+
+def test_reports_layout_edited_after_baking(pair):
+    root, _ = pair
+    source = root / "layouts" / "home.g7.html"
+    stale = source.stat().st_mtime - 60
+    os.utime(root / "layouts" / "home.json", (stale, stale))
+
+    assert keys(ck.check_baked(root)) == ["not-baked"]
+
+
+def test_reports_tailwind_responsive_prefix_but_not_dark_variant(pair):
+    root, _ = pair
+    write(root / "layouts" / "home.g7.html", HOME.replace('class="text-sm"', 'class="text-sm dark:text-white md:text-lg"'))
+
+    assert keys(ck.check_responsive_prefix(root)) == ["responsive-prefix"]
+    write(root / "layouts" / "home.g7.html", HOME.replace('class="text-sm"', 'class="text-sm dark:text-white"'))
+    assert ck.check_responsive_prefix(root) == []
+
+
+def test_reports_hero_markup_and_literal_korean_only_in_new_layouts(pair):
+    root, base = pair
+    write(root / "layouts" / "partials" / "new.g7.html", '<partial><div class="hs-slider"><p>직접 쓴 문구</p></div></partial>\n')
+    write(root / "layouts" / "partials" / "new.json", "{}")
+
+    assert keys(ck.check_hero_not_hardcoded(root)) == ["hero-hardcoded"]
+    assert keys(ck.check_new_layout_text(root, base)) == ["literal-text"]
+
+
+def test_comment_text_is_not_treated_as_literal_text(pair):
+    root, base = pair
+    write(root / "layouts" / "partials" / "new.g7.html", "<!-- 한글 설명 -->\n<partial><p>$t:home.title</p></partial>\n")
+    write(root / "layouts" / "partials" / "new.json", "{}")
+
+    assert ck.check_new_layout_text(root, base) == []
+
+
+def test_reports_translation_key_missing_in_one_language(pair):
+    root, _ = pair
+    write(root / "layouts" / "home.g7.html", HOME + "<!-- x --><partial><p>$t:home.subtitle</p><p>$t:other-plugin.label</p></partial>\n")
+
+    found = ck.check_translation_keys(root)
+
+    assert sorted(item.message.split(": ")[1] for item in found) == ["home.subtitle", "home.subtitle"]
+
+
+def test_reports_low_contrast_pair_and_skips_colors_the_template_did_not_set(pair):
+    root, _ = pair
+
+    assert ck.check_contrast(root) == []
+    write(root / "src" / "styles" / "main.css", CSS.replace("#5c6763", "#9aa39e"))
+    assert [item.key for item in ck.check_contrast(root)] == ["contrast", "contrast"]
+
+
+def test_warns_when_watched_color_is_not_six_digit_hex(pair):
+    root, _ = pair
+    write(root / "src" / "styles" / "main.css", CSS.replace("#5c6763", "oklch(0.5 0.02 160)"))
+
+    found = ck.check_color_format(root)
+
+    assert [(item.level, item.key) for item in found] == [(ck.WARNING, "color-format")]
+
+
+def test_accent_choice_blocks_outside_theme_are_not_reported(pair):
+    root, _ = pair
+    write(root / "src" / "styles" / "main.css", CSS + '[data-g7-accent="slate"] {\n  --color-blue-600: var(--color-slate-600);\n}\n')
+
+    assert ck.check_color_format(root) == []
+
+
+def test_reports_declared_css_override_without_source_file(pair):
+    root, _ = pair
+    manifest = json.loads((root / "template.json").read_text(encoding="utf-8"))
+    override = {"target": "some-plugin", "targetVersion": "^1.0", "path": "css/some-plugin.css"}
+    write(root / "template.json", json.dumps({**manifest, "extension_css_overrides": [override]}))
+
+    assert keys(ck.check_css_overrides(root)) == ["override-missing", "override-path"]
+    write(root / "src" / "styles" / "overrides" / "some-plugin.css", ".x{}")
+    write(root / "template.json", json.dumps({**manifest, "extension_css_overrides": [{**override, "path": "dist/css/x.css"}]}))
+    assert ck.check_css_overrides(root) == []
+
+
+def test_contrast_matches_known_value():
+    assert round(ck.contrast("#ffffff", "#1f5a50"), 2) == 7.96
+
+
+def test_reports_same_identifier_and_missing_license(pair):
+    root, base = pair
+    (root / "LICENSE").unlink()
+    write(root / "template.json", json.dumps({"identifier": "oldco-basic", "error_config": {"layouts": {"404": "errors/404"}}}))
+
+    assert keys(ck.check_license(root)) == ["license-missing"]
+    assert keys(ck.check_identifier(root, base)) == ["identifier-same"]
+
+
+def test_main_exit_codes(pair, capsys):
+    root, base = pair
+
+    assert ck.main([str(root), "--base", str(base)]) == 0
+    assert "오류 0개" in capsys.readouterr().out
+    (root / "LICENSE").unlink()
+    assert ck.main([str(root), "--base", str(base), "--json"]) == 1
+    assert ck.main([str(root / "nowhere"), "--base", str(base)]) == 2

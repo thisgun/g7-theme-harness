@@ -1,0 +1,349 @@
+"""복제해 만든 그누보드7 사용자 템플릿이 원본의 약속을 지키는지 검사한다.
+
+원본(복제한 기본 템플릿)과 비교해, 다른 확장과 편집기가 기대는 것(레이아웃 이름, 자리 이름,
+노드 이름, 라우트)이 사라지지 않았는지와 하네스 규칙(굽기, 번역 키, 폭 분기, 히어로, 색 대비)을 본다.
+화면은 보지 않는다. 화면 확인은 브라우저로 따로 한다.
+
+사용법:
+    python tools/check_theme.py <템플릿 폴더> --base <원본 템플릿 폴더> [--json]
+
+종료 코드: 오류가 있으면 1, 없으면 0, 폴더가 잘못됐으면 2.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+ERROR = "오류"
+WARNING = "주의"
+MIN_CONTRAST = 4.5
+ANCHOR_REFS = (
+    "register_extension_fields",
+    "register_privacy_agreement",
+    "profile_bio_card",
+    "profile_view_bio_card",
+    "mypage_tab_content",
+)
+# (글자, 바탕, 쓰이는 곳) — 템플릿이 실제로 쓰는 조합만 본다.
+CONTRAST_PAIRS = (
+    ("blue-600", "#ffffff", "밝은 테마의 링크와 강조 글자"),
+    ("#ffffff", "blue-600", "강조 버튼의 흰 글자"),
+    ("blue-600", "gray-50", "밝은 바탕 위 강조 글자"),
+    ("gray-500", "#ffffff", "밝은 테마의 보조 글자"),
+    ("gray-500", "gray-100", "옅은 회색 바탕의 보조 글자"),
+    ("gray-600", "gray-50", "밝은 바탕의 본문 보조 글자"),
+    ("blue-400", "gray-800", "어두운 테마 카드 위 강조 글자"),
+    ("blue-400", "gray-900", "어두운 테마 바탕 위 강조 글자"),
+    ("gray-400", "gray-800", "어두운 테마 카드 위 보조 글자"),
+    ("gray-400", "gray-900", "어두운 테마 바탕 위 보조 글자"),
+    ("#ffffff", "cta-600", "행동 유도 버튼의 흰 글자"),
+)
+COMMENT = re.compile(r"<!--.*?-->", re.S)
+CSS_COMMENT = re.compile(r"/\*.*?\*/", re.S)
+CLASS_ATTR = re.compile(r'class="([^"]*)"')
+RESPONSIVE_PREFIX = re.compile(r"(?<![\w-])(?:sm|md|lg|xl|2xl):[a-z\[-]")
+EXTENSION_POINT = re.compile(r'<extension-point\s+name="([^"]+)"')
+DATA_REF = re.compile(r'data-ref="([^"]+)"')
+TRANSLATION_KEY = re.compile(r"\$t[:(]'?([A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+)+)")
+TEXT_NODE = re.compile(r">([^<>{}]*[가-힣][^<>{}]*)<")
+THEME_COLOR = re.compile(r"--color-([a-z]+-\d{2,3}):\s*(#[0-9a-fA-F]{6})\b")
+THEME_COLOR_ANY = re.compile(r"--color-([a-z]+-\d{2,3}):\s*([^;]+);")
+HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
+THEME_BLOCK = re.compile(r"@theme\s*\{([^}]*)\}")
+HERO_CLASS = re.compile(r"\bhs-slider")
+
+
+@dataclass(frozen=True)
+class Finding:
+    level: str
+    key: str
+    message: str
+
+
+def read(path: Path) -> str:
+    return path.read_bytes().decode("utf-8")
+
+
+def read_json(path: Path) -> dict:
+    return json.loads(read(path))
+
+
+def strip_comments(text: str) -> str:
+    return COMMENT.sub("", text)
+
+
+def layout_files(root: Path) -> list:
+    return sorted((root / "layouts").rglob("*.g7.html"))
+
+
+def relative_names(root: Path) -> set:
+    return {path.relative_to(root).as_posix() for path in layout_files(root)}
+
+
+def joined_layouts(root: Path) -> str:
+    return "\n".join(strip_comments(read(path)) for path in layout_files(root))
+
+
+def check_layouts_kept(root: Path, base: Path) -> list:
+    missing = sorted(relative_names(base) - relative_names(root))
+    return [Finding(ERROR, "layout-missing", f"원본에 있던 레이아웃이 없습니다: {name}") for name in missing]
+
+
+def check_extension_points_kept(root: Path, base: Path) -> list:
+    kept = set(EXTENSION_POINT.findall(joined_layouts(root)))
+    missing = sorted(set(EXTENSION_POINT.findall(joined_layouts(base))) - kept)
+    return [
+        Finding(ERROR, "extension-point-missing", f"확장이 붙는 자리가 사라졌습니다: {name}") for name in missing
+    ]
+
+
+def check_anchor_refs(root: Path) -> list:
+    refs = set(DATA_REF.findall(joined_layouts(root)))
+    return [
+        Finding(ERROR, "anchor-missing", f"가입·내 정보 화면의 노드 이름이 없습니다: {name}")
+        for name in ANCHOR_REFS
+        if name not in refs
+    ]
+
+
+def route_pairs(root: Path) -> set:
+    routes = read_json(root / "routes.json").get("routes", [])
+    return {(str(route.get("path")), str(route.get("layout"))) for route in routes}
+
+
+def check_routes_kept(root: Path, base: Path) -> list:
+    return [
+        Finding(ERROR, "route-missing", f"원본의 라우트가 없거나 다른 레이아웃을 가리킵니다: {path} → {layout}")
+        for path, layout in sorted(route_pairs(base) - route_pairs(root))
+    ]
+
+
+def check_error_layouts(root: Path) -> list:
+    declared = read_json(root / "template.json").get("error_config", {}).get("layouts", {})
+    if not declared:
+        return [Finding(ERROR, "error-config-missing", "template.json 에 error_config.layouts 가 없습니다")]
+    return [
+        Finding(ERROR, "error-layout-missing", f"오류 레이아웃 파일이 없습니다: {name}.g7.html (상황 {code})")
+        for code, name in sorted(declared.items())
+        if not (root / "layouts" / f"{name}.g7.html").is_file()
+    ]
+
+
+def check_baked(root: Path) -> list:
+    found = []
+    for path in layout_files(root):
+        pair = path.with_name(path.name.replace(".g7.html", ".json"))
+        name = path.relative_to(root).as_posix()
+        if not pair.is_file():
+            found.append(Finding(ERROR, "not-baked", f"짝 .json 이 없습니다(굽지 않음): {name}"))
+        elif pair.stat().st_mtime < path.stat().st_mtime:
+            found.append(Finding(ERROR, "not-baked", f"짝 .json 이 원본보다 오래됐습니다(다시 굽기): {name}"))
+    return found
+
+
+def check_responsive_prefix(root: Path) -> list:
+    found = []
+    for path in layout_files(root):
+        classes = " ".join(CLASS_ATTR.findall(strip_comments(read(path))))
+        if RESPONSIVE_PREFIX.search(classes):
+            name = path.relative_to(root).as_posix()
+            found.append(
+                Finding(ERROR, "responsive-prefix", f"Tailwind 반응형 접두를 썼습니다(<responsive on> 으로 바꾸기): {name}")
+            )
+    return found
+
+
+def check_hero_not_hardcoded(root: Path) -> list:
+    return [
+        Finding(ERROR, "hero-hardcoded", f"레이아웃에 히어로 슬라이더 마크업이 있습니다: {path.relative_to(root).as_posix()}")
+        for path in layout_files(root)
+        if HERO_CLASS.search(strip_comments(read(path)))
+    ]
+
+
+def check_new_layout_text(root: Path, base: Path) -> list:
+    """원본에 없던 레이아웃의 글자 노드에 한글이 직접 적혀 있으면 번역 키로 옮기라고 알린다."""
+    found = []
+    for name in sorted(relative_names(root) - relative_names(base)):
+        match = TEXT_NODE.search(strip_comments(read(root / name)))
+        if match:
+            found.append(
+                Finding(ERROR, "literal-text", f"문구를 $t 키로 옮기세요: {name} — “{match.group(1).strip()[:30]}”")
+            )
+    return found
+
+
+def load_lang(path: Path) -> dict:
+    def resolve(value):
+        if isinstance(value, dict) and list(value.keys()) == ["$partial"]:
+            return resolve(read_json(path.parent / value["$partial"]))
+        if isinstance(value, dict):
+            return {key: resolve(item) for key, item in value.items()}
+        return value
+
+    return resolve(read_json(path))
+
+
+def has_key(tree: dict, dotted: str) -> bool:
+    node = tree
+    for part in dotted.split("."):
+        if not isinstance(node, dict) or part not in node:
+            return False
+        node = node[part]
+    return True
+
+
+def check_translation_keys(root: Path) -> list:
+    """템플릿이 소유한 번역 키(첫 마디가 템플릿 lang 에 있는 것)가 ko·en 모두에 있는지 본다."""
+    langs = {name: load_lang(root / "lang" / f"{name}.json") for name in ("ko", "en")}
+    owned = set(langs["ko"]) | set(langs["en"])
+    keys = {key for key in TRANSLATION_KEY.findall(joined_layouts(root)) if key.split(".")[0] in owned}
+    return [
+        Finding(ERROR, "translation-missing", f"번역 키가 lang/{name}.json 에 없습니다: {key}")
+        for key in sorted(keys)
+        for name, tree in langs.items()
+        if not has_key(tree, key)
+    ]
+
+
+def luminance(color: str) -> float:
+    channels = [int(color[index : index + 2], 16) / 255 for index in (1, 3, 5)]
+    linear = [value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4 for value in channels]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def contrast(first: str, second: str) -> float:
+    lighter, darker = sorted((luminance(first), luminance(second)), reverse=True)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def theme_colors(root: Path) -> dict:
+    css = root / "src" / "styles" / "main.css"
+    if not css.is_file():
+        return {}
+    return {name: value.lower() for name, value in THEME_COLOR.findall(CSS_COMMENT.sub("", read(css)))}
+
+
+def resolve_color(name: str, colors: dict):
+    """'#rrggbb' 는 그대로, 테마 이름은 템플릿이 정한 값으로 푼다(정하지 않았으면 None)."""
+    return name if name.startswith("#") else colors.get(name)
+
+
+def check_contrast(root: Path) -> list:
+    colors = theme_colors(root)
+    found = []
+    for text_name, back_name, usage in CONTRAST_PAIRS:
+        text_color, back_color = resolve_color(text_name, colors), resolve_color(back_name, colors)
+        if text_color is None or back_color is None:
+            continue  # 템플릿이 이 색을 바꾸지 않았으면 원본 값이라 보지 않는다
+        ratio = contrast(text_color, back_color)
+        if ratio < MIN_CONTRAST:
+            found.append(
+                Finding(ERROR, "contrast", f"{usage}: {text_name} × {back_name} 대비 {ratio:.2f} (기준 {MIN_CONTRAST})")
+            )
+    return found
+
+
+def check_color_format(root: Path) -> list:
+    """대비 검사는 '#rrggbb' 값만 읽는다. 다른 표기로 적은 테마 색은 검사에서 빠지므로 알린다."""
+    css = root / "src" / "styles" / "main.css"
+    if not css.is_file():
+        return []
+    watched = {name for pair in CONTRAST_PAIRS for name in pair[:2] if not name.startswith("#")}
+    found = []
+    # @theme 블록만 본다 — 포인트 색 선택 블록([data-g7-accent])은 원래 var() 로 적는 곳이다.
+    theme_css = "\n".join(THEME_BLOCK.findall(CSS_COMMENT.sub("", read(css))))
+    for name, value in THEME_COLOR_ANY.findall(theme_css):
+        if name in watched and not HEX_COLOR.fullmatch(value.strip()):
+            found.append(
+                Finding(WARNING, "color-format", f"--color-{name} 값이 #rrggbb 가 아니라 대비를 계산하지 못했습니다: {value.strip()}")
+            )
+    return found
+
+
+def check_css_overrides(root: Path) -> list:
+    """template.json 이 선언한 확장 CSS 덮기 파일의 원본이 있는지 본다."""
+    declared = read_json(root / "template.json").get("extension_css_overrides", [])
+    found = []
+    for item in declared:
+        source = root / "src" / "styles" / "overrides" / f"{item.get('target')}.css"
+        if not source.is_file():
+            found.append(
+                Finding(ERROR, "override-missing", f"덮기 CSS 원본이 없습니다: {source.relative_to(root).as_posix()}")
+            )
+        if not str(item.get("path", "")).startswith("dist/"):
+            found.append(Finding(ERROR, "override-path", f"덮기 CSS 의 path 는 dist/ 아래여야 합니다: {item.get('path')}"))
+    return found
+
+
+def check_license(root: Path) -> list:
+    if (root / "LICENSE").is_file():
+        return []
+    return [Finding(ERROR, "license-missing", "LICENSE 파일이 없습니다(원 저작권 고지를 유지해야 합니다)")]
+
+
+def check_identifier(root: Path, base: Path) -> list:
+    old_id = read_json(base / "template.json")["identifier"]
+    new_id = read_json(root / "template.json")["identifier"]
+    if old_id == new_id:
+        return [Finding(ERROR, "identifier-same", f"식별자가 원본과 같습니다: {new_id}")]
+    names = [path.relative_to(root).as_posix() for path in layout_files(root) if old_id in read(path)]
+    return [Finding(WARNING, "identifier-leftover", f"원본 식별자가 남아 있습니다: {name}") for name in names]
+
+
+def run_checks(root: Path, base: Path) -> list:
+    return [
+        *check_layouts_kept(root, base),
+        *check_extension_points_kept(root, base),
+        *check_anchor_refs(root),
+        *check_routes_kept(root, base),
+        *check_error_layouts(root),
+        *check_baked(root),
+        *check_responsive_prefix(root),
+        *check_hero_not_hardcoded(root),
+        *check_new_layout_text(root, base),
+        *check_translation_keys(root),
+        *check_contrast(root),
+        *check_color_format(root),
+        *check_css_overrides(root),
+        *check_license(root),
+        *check_identifier(root, base),
+    ]
+
+
+def format_text(root: Path, found: list) -> list:
+    errors = sum(1 for item in found if item.level == ERROR)
+    lines = [f"검사 대상: {root} (레이아웃 {len(layout_files(root))}개)"]
+    lines.extend(f"[{item.level}] {item.key}: {item.message}" for item in found)
+    lines.append(f"오류 {errors}개, 주의 {len(found) - errors}개")
+    return lines
+
+
+def main(argv: list | None = None) -> int:
+    parser = argparse.ArgumentParser(description="복제해 만든 그누보드7 사용자 템플릿을 검사한다.")
+    parser.add_argument("template", type=Path, help="검사할 템플릿 폴더")
+    parser.add_argument("--base", type=Path, required=True, help="복제 원본 템플릿 폴더")
+    parser.add_argument("--json", action="store_true", help="결과를 JSON 으로 출력한다")
+    args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    for stream in (sys.stdout, sys.stderr):  # Windows 콘솔(cp949)에서도 한글 출력이 깨지지 않게
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    for folder in (args.template, args.base):
+        if not (folder / "template.json").is_file():
+            print(f"template.json 이 없습니다: {folder}", file=sys.stderr)
+            return 2
+    found = run_checks(args.template, args.base)
+    if args.json:
+        print(json.dumps([asdict(item) for item in found], ensure_ascii=False, indent=2))
+    else:
+        print("\n".join(format_text(args.template, found)))
+    return 1 if any(item.level == ERROR for item in found) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,93 @@
+"""hero_banner 의 요청 본문 조립과 입력 검증 시험(네트워크를 부르지 않는다)."""
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import hero_banner as hb  # noqa: E402
+
+SPEC = {"position": "home_hero", "image": "a.jpg", "title": {"ko": "제목", "en": "Title"}}
+
+
+def test_rejects_spec_without_korean_title():
+    with pytest.raises(hb.HeroError):
+        hb.validate_spec({**SPEC, "title": {"en": "Title"}})
+
+
+def test_rejects_unknown_width():
+    with pytest.raises(hb.HeroError):
+        hb.validate_spec({**SPEC, "settings": {"width": "wide"}})
+
+
+def test_payload_fills_required_fields_with_plugin_defaults():
+    payload = hb.build_banner_payload(SPEC, "key", 7)
+
+    assert payload["pc_image_id"] == 7
+    assert payload["temp_key"] == "key"
+    assert payload["display_period"] == "always"
+    assert payload["title_color"] == "#FFFFFF"
+    assert payload["description_visible"] is False
+    assert payload["presentation"] == {"tone": "dark", "overlay": "none"}
+
+
+def test_payload_carries_text_position_only_when_given():
+    payload = hb.build_banner_payload({**SPEC, "text_pc_y": 50, "description": {"ko": "설명"}}, "key", 1)
+
+    assert payload["presentation"]["text_pc_y"] == 50
+    assert "text_pc_x" not in payload["presentation"]
+    assert payload["description_visible"] is True
+
+
+def test_light_tone_defaults_to_dark_text_and_eyebrow_gets_a_color():
+    payload = hb.build_banner_payload({**SPEC, "tone": "light", "eyebrow": {"ko": "머리글"}}, "key", 1)
+
+    assert payload["title_color"] == "#111827"
+    assert payload["eyebrow_visible"] is True
+    assert payload["eyebrow_color"] == "#111827"
+
+
+def test_explicit_colors_win_over_tone_defaults():
+    payload = hb.build_banner_payload({**SPEC, "tone": "light", "title_color": "#8A4F30"}, "key", 1)
+
+    assert payload["title_color"] == "#8A4F30"
+    assert payload["eyebrow_visible"] is False
+
+
+def test_settings_payload_keeps_current_values_and_overrides_requested_ones():
+    current = {"autoplay": True, "interval_seconds": 5, "effect": "slide", "width": "content", "max_height_pc": None}
+
+    payload = hb.build_settings_payload(current, {"width": "full", "header_overlay": True, "unknown": 1})
+
+    assert payload == {"autoplay": True, "interval_seconds": 5, "effect": "slide", "width": "full", "header_overlay": True}
+
+
+def test_find_position_settings_raises_for_unregistered_position():
+    with pytest.raises(hb.HeroError):
+        hb.find_position_settings([{"key": "shop_hero", "settings": {}}], "home_hero")
+
+
+def test_dry_run_prints_payload_without_credentials(tmp_path, capsys, monkeypatch):
+    for name in hb.ENV_NAMES:
+        monkeypatch.delenv(name, raising=False)
+    (tmp_path / "a.jpg").write_bytes(b"x")
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(SPEC), encoding="utf-8")
+
+    code = hb.main([str(spec_path), "--dry-run"])
+
+    assert code == 0
+    assert json.loads(capsys.readouterr().out)["position"] == "home_hero"
+
+
+def test_main_fails_when_image_file_is_missing(tmp_path, capsys):
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(SPEC), encoding="utf-8")
+
+    code = hb.main([str(spec_path)])
+
+    assert code == 1
+    assert "이미지 파일이 없습니다" in capsys.readouterr().err
