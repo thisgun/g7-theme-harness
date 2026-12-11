@@ -3,13 +3,18 @@
 히어로(첫 화면 큰 배너)는 템플릿이 그리지 않고 플러그인이 데이터로 관리한다.
 시안의 히어로를 옮길 때는 레이아웃을 고치지 않고 이 도구로 배너 데이터를 넣는다.
 
-사용법:
-    G7_URL=<사이트 주소> G7_EMAIL=<관리자 이메일> G7_PASSWORD=<비밀번호> \
-        python tools/hero_banner.py <배너 명세.json> [--dry-run]
+사용법(앞에 G7_URL, G7_EMAIL, G7_PASSWORD 환경 변수를 준다):
+    python tools/hero_banner.py <명세.json>                      새 배너 등록
+    python tools/hero_banner.py <명세.json> --dry-run            요청 본문만 출력(보내지 않음)
+    python tools/hero_banner.py <명세.json> --update <번호>      그 배너의 문구·위치·색을 명세대로 고침(이미지는 그대로)
+    python tools/hero_banner.py <명세.json> --update <번호> --with-image   이미지도 다시 올려 바꿈
+    python tools/hero_banner.py --delete <번호>                  그 배너를 지움(되돌릴 수 없음)
+    python tools/hero_banner.py --list                           등록된 배너의 번호, 위치, 상태, 제목
 
 명세의 항목(필수는 position, image, title):
     position         노출 위치. 홈은 "home_hero"
     image            PC 이미지 파일(명세 파일 기준 상대 경로). JPG·PNG·WEBP, 1920×640 기준
+    image_mobile     모바일 이미지 파일(선택). 750×1000 기준. 없으면 PC 이미지를 잘라 쓴다
     title            {"ko": "...", "en": "..."} — ko 필수
     eyebrow          제목 위 작은 머리글(언어별). 없으면 생략
     description      설명(언어별). 없으면 생략
@@ -30,8 +35,8 @@
 단추의 글자색 항목은 없다. 단추 모양은 템플릿의 덮기 CSS 에서 바탕색과 글자색을 함께 정한다.
     settings         위치 설정: {"width": "content"|"full", "header_overlay": true|false}
 
-한 번 실행에 배너 한 장을 새로 등록한다. 고치기와 지우기는 하지 않는다 — 다시 실행하면 배너가 한 장 더 생기므로,
-앞서 등록한 배너는 관리 화면의 히어로섹션 목록에서 끄거나 지운다. 모바일 전용 이미지는 받지 않는다.
+등록은 실행할 때마다 배너를 한 장 더 만든다. 이미 등록한 배너의 글자 위치나 문구를 조정할 때는
+--update 를 쓴다. 같은 위치에 켜져 있는 배너는 모두 슬라이드로 함께 나온다.
 
 로그인 정보는 환경 변수로만 받는다(파일과 명령줄 인자에 쓰지 않는다).
 """
@@ -79,8 +84,16 @@ def validate_spec(spec: dict) -> None:
         raise HeroError(f"settings.width 는 {ALLOWED_WIDTHS} 중 하나여야 합니다")
 
 
-def build_banner_payload(spec: dict, temp_key: str, pc_image_id: int) -> dict:
-    """배너 등록 요청 본문을 만든다(명세에 없는 값은 플러그인 기본값과 같은 값으로 채운다)."""
+def build_banner_payload(spec: dict, temp_key: str, pc_image_id: int, mobile_image_id: int | None = None) -> dict:
+    """배너 등록 요청 본문 — 글자 항목에 방금 올린 이미지의 번호를 더한다."""
+    images = {"temp_key": temp_key, "pc_image_id": pc_image_id}
+    if mobile_image_id is not None:
+        images = {**images, "mobile_image_id": mobile_image_id}
+    return {**build_text_payload(spec), **images}
+
+
+def build_text_payload(spec: dict) -> dict:
+    """이미지를 뺀 배너 항목(명세에 없는 값은 플러그인 기본값과 같은 값으로 채운다). 수정 요청은 이것만 보낸다."""
     tone = spec.get("tone", "dark")
     default_color = DEFAULT_TEXT_COLORS[tone]
     presentation = {
@@ -90,8 +103,6 @@ def build_banner_payload(spec: dict, temp_key: str, pc_image_id: int) -> dict:
     }
     return {
         "position": spec["position"],
-        "temp_key": temp_key,
-        "pc_image_id": pc_image_id,
         "media_type": "image",
         "is_active": True,
         "display_period": "always",
@@ -177,21 +188,68 @@ class Client:
         self.token = data["token"]
 
 
-def register(client: Client, spec: dict, image_path: Path) -> dict:
+def image_paths(spec: dict, spec_dir: Path) -> dict:
+    """명세의 이미지 경로를 기기별 실제 경로로 푼다. 파일이 없으면 올리기 전에 멈춘다."""
+    names = {"pc": spec["image"], **({"mobile": spec["image_mobile"]} if spec.get("image_mobile") else {})}
+    paths = {device: (spec_dir / name).resolve() for device, name in names.items()}
+    for path in paths.values():
+        if not path.is_file():
+            raise HeroError(f"이미지 파일이 없습니다: {path}")
+    return paths
+
+
+def upload_images(client: Client, paths: dict) -> dict:
+    """이미지를 올리고 배너 요청에 넣을 항목(temp_key 와 기기별 이미지 번호)을 돌려준다."""
     temp_key = uuid.uuid4().hex
-    body, content_type = encode_multipart({"device": "pc", "kind": "image", "temp_key": temp_key}, "file", image_path)
-    image = client.request("POST", f"{PLUGIN_API}/banner-images", body, content_type).get("data") or {}
-    if "id" not in image:
-        raise HeroError("이미지 올리기 응답에 id 가 없습니다")
-    banner = client.send_json("POST", f"{PLUGIN_API}/banners", build_banner_payload(spec, temp_key, image["id"]))
-    result = {"banner_id": (banner.get("data") or {}).get("id")}
+    fields = {"temp_key": temp_key}
+    for device, path in paths.items():
+        body, content_type = encode_multipart({"device": device, "kind": "image", "temp_key": temp_key}, "file", path)
+        image = client.request("POST", f"{PLUGIN_API}/banner-images", body, content_type).get("data") or {}
+        if "id" not in image:
+            raise HeroError(f"이미지 올리기 응답에 id 가 없습니다({device})")
+        fields = {**fields, f"{device}_image_id": image["id"]}
+    return fields
+
+
+def apply_settings(client: Client, spec: dict) -> dict:
+    """명세에 settings 가 있으면 그 위치의 설정을 바꾸고 보낸 값을 돌려준다. 없으면 빈 값."""
     if not spec.get("settings"):
-        return result
+        return {}
     listing = client.send_json("GET", f"{PLUGIN_API}/position-settings").get("data") or {}
     current = find_position_settings(listing.get("positions") or [], spec["position"])
     payload = build_settings_payload(current, spec["settings"])
     client.send_json("PUT", f"{PLUGIN_API}/position-settings/{spec['position']}", payload)
-    return {**result, "settings": payload}
+    return {"settings": payload}
+
+
+def register(client: Client, spec: dict, spec_dir: Path) -> dict:
+    payload = {**build_text_payload(spec), **upload_images(client, image_paths(spec, spec_dir))}
+    banner = client.send_json("POST", f"{PLUGIN_API}/banners", payload)
+    return {"banner_id": (banner.get("data") or {}).get("id"), **apply_settings(client, spec)}
+
+
+def update(client: Client, banner_id: int, spec: dict, spec_dir: Path, with_image: bool) -> dict:
+    images = upload_images(client, image_paths(spec, spec_dir)) if with_image else {}
+    client.send_json("PUT", f"{PLUGIN_API}/banners/{banner_id}", {**build_text_payload(spec), **images})
+    return {"banner_id": banner_id, "image_replaced": with_image, **apply_settings(client, spec)}
+
+
+def delete(client: Client, banner_id: int) -> dict:
+    client.send_json("DELETE", f"{PLUGIN_API}/banners/{banner_id}")
+    return {"deleted_banner_id": banner_id}
+
+
+def list_banners(client: Client) -> list:
+    data = client.send_json("GET", f"{PLUGIN_API}/banners").get("data") or {}
+    return data.get("data") or []
+
+
+def format_rows(rows: list) -> list:
+    if not rows:
+        return ["등록된 배너가 없습니다"]
+    return [
+        f"{row.get('id')}\t{row.get('position')}\t{row.get('status')}\t{row.get('title_localized', '')}" for row in rows
+    ]
 
 
 def load_spec(path: Path) -> dict:
@@ -201,20 +259,33 @@ def load_spec(path: Path) -> dict:
         raise HeroError(f"명세를 읽을 수 없습니다: {error}") from error
 
 
-def run(spec_path: Path, dry_run: bool) -> str:
-    spec = load_spec(spec_path)
-    validate_spec(spec)
-    image_path = (spec_path.parent / spec["image"]).resolve()
-    if not image_path.is_file():
-        raise HeroError(f"이미지 파일이 없습니다: {image_path}")
-    if dry_run:
-        return json.dumps(build_banner_payload(spec, "<temp_key>", 0), ensure_ascii=False, indent=2)
+def connect() -> Client:
     missing = [name for name in ENV_NAMES if not os.environ.get(name)]
     if missing:
         raise HeroError(f"환경 변수가 없습니다: {', '.join(missing)}")
     client = Client(os.environ["G7_URL"])
     client.login(os.environ["G7_EMAIL"], os.environ["G7_PASSWORD"])
-    return "배너 등록 완료: " + json.dumps(register(client, spec, image_path), ensure_ascii=False)
+    return client
+
+
+def run(args: argparse.Namespace) -> str:
+    if args.list:
+        return "\n".join(format_rows(list_banners(connect())))
+    if args.delete is not None:
+        return "배너 삭제 완료: " + json.dumps(delete(connect(), args.delete), ensure_ascii=False)
+    if args.spec is None:
+        raise HeroError("명세 파일이 필요합니다(등록과 --update)")
+    spec = load_spec(args.spec)
+    validate_spec(spec)
+    spec_dir = args.spec.parent
+    if args.dry_run:
+        image_paths(spec, spec_dir)
+        return json.dumps(build_banner_payload(spec, "<temp_key>", 0), ensure_ascii=False, indent=2)
+    if args.update is not None:
+        result = update(connect(), args.update, spec, spec_dir, args.with_image)
+        return "배너 수정 완료: " + json.dumps(result, ensure_ascii=False)
+    image_paths(spec, spec_dir)
+    return "배너 등록 완료: " + json.dumps(register(connect(), spec, spec_dir), ensure_ascii=False)
 
 
 def use_utf8_output() -> None:
@@ -225,13 +296,17 @@ def use_utf8_output() -> None:
 
 
 def main(argv: list | None = None) -> int:
-    parser = argparse.ArgumentParser(description="히어로 배너를 등록한다.")
-    parser.add_argument("spec", type=Path, help="배너 명세 JSON")
+    parser = argparse.ArgumentParser(description="히어로 배너를 등록, 수정, 삭제, 조회한다.")
+    parser.add_argument("spec", type=Path, nargs="?", help="배너 명세 JSON(등록과 --update 에 필요)")
     parser.add_argument("--dry-run", action="store_true", help="요청 본문만 출력하고 보내지 않는다")
+    parser.add_argument("--update", type=int, metavar="번호", help="이 번호의 배너를 명세대로 고친다")
+    parser.add_argument("--with-image", action="store_true", help="--update 때 이미지도 다시 올린다")
+    parser.add_argument("--delete", type=int, metavar="번호", help="이 번호의 배너를 지운다")
+    parser.add_argument("--list", action="store_true", help="등록된 배너를 나열한다")
     use_utf8_output()
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        print(run(args.spec, args.dry_run))
+        print(run(args))
     except HeroError as error:
         print(f"배너 등록 실패: {error}", file=sys.stderr)
         return 1

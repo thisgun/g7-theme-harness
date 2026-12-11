@@ -57,6 +57,44 @@ def test_explicit_colors_win_over_tone_defaults():
     assert payload["eyebrow_visible"] is False
 
 
+def test_text_payload_for_update_carries_no_image_fields():
+    payload = hb.build_text_payload({**SPEC, "text_width": 55})
+
+    assert "temp_key" not in payload
+    assert "pc_image_id" not in payload
+    assert payload["title"] == SPEC["title"]
+    assert payload["presentation"]["text_width"] == 55
+
+
+def test_payload_includes_mobile_image_only_when_uploaded():
+    assert "mobile_image_id" not in hb.build_banner_payload(SPEC, "key", 7)
+    assert hb.build_banner_payload(SPEC, "key", 7, 9)["mobile_image_id"] == 9
+
+
+def test_format_rows_shows_id_position_status_and_title():
+    rows = [{"id": 3, "position": "home_hero", "status": "active", "title_localized": "제목"}]
+
+    assert hb.format_rows(rows) == ["3\thome_hero\tactive\t제목"]
+    assert hb.format_rows([]) == ["등록된 배너가 없습니다"]
+
+
+def test_update_and_create_need_a_spec_file(capsys):
+    assert hb.main(["--update", "3"]) == 1
+    assert "명세 파일" in capsys.readouterr().err
+    assert hb.main([]) == 1
+    assert "명세 파일" in capsys.readouterr().err
+
+
+def test_delete_and_list_need_credentials_but_no_spec(capsys, monkeypatch):
+    for name in hb.ENV_NAMES:
+        monkeypatch.delenv(name, raising=False)
+
+    assert hb.main(["--delete", "3"]) == 1
+    assert "환경 변수" in capsys.readouterr().err
+    assert hb.main(["--list"]) == 1
+    assert "환경 변수" in capsys.readouterr().err
+
+
 def test_settings_payload_keeps_current_values_and_overrides_requested_ones():
     current = {"autoplay": True, "interval_seconds": 5, "effect": "slide", "width": "content", "max_height_pc": None}
 
