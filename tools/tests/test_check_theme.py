@@ -233,6 +233,18 @@ def test_reports_invented_sort_value_in_the_menu_defaults(pair):
     assert "defaults.json" in found[0].message
 
 
+def test_warns_about_new_layout_classes_missing_from_the_built_css(pair):
+    root, base = pair
+    add_partial(root, "_cards", '<div class="card mt-0.5 dark:bg-gray-800 text-[2rem] gird-cols-3 {{wide}}">$t:home.title</div>')
+
+    assert ck.check_classes_built(root, base) == []
+    write(root / "dist" / "css" / "components.css", r".card{}.mt-0\.5{}.dark\:bg-gray-800{}.text-\[2rem\]{}")
+    found = ck.check_classes_built(root, base)
+
+    assert keys(found) == ["class-not-built"]
+    assert "gird-cols-3" in found[0].message and "mt-0.5" not in found[0].message
+
+
 def radius_block(values: str) -> str:
     steps = "".join(f"  --radius-{step}: {value};\n" for step, value in zip(ck.RADIUS_STEPS, values.split()))
     return CSS + "@theme {\n" + steps + "}\n"

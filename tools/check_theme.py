@@ -67,6 +67,7 @@ TABLET_VARIANT = re.compile(r'<responsive\b[^>]*on="tablet"[^>]*class="[^"]*(?<!
 SHOP_SORTS = frozenset({"latest", "sales", "price_asc", "price_desc", "reviews"})
 SORT_PARAM = re.compile(r"/products\?(?:[^\"'\s]*&(?:amp;)?)?sort=([A-Za-z0-9_-]+)")
 CATEGORY_PARAM = re.compile(r"/products\?(?:[^\"'\s]*&(?:amp;)?)?category=([A-Za-z0-9_-]+)")
+CSS_ESCAPE = re.compile(r"[^A-Za-z0-9_-]")
 RADIUS_STEPS = ("xs", "sm", "md", "lg", "xl", "2xl", "3xl")
 RADIUS_TOKEN = re.compile(r"--radius-([a-z0-9]+):\s*([^;]+);")
 LENGTH = re.compile(r"(\d*\.?\d+)(px|rem)?")
@@ -430,6 +431,31 @@ def check_shop_links(root: Path, base: Path) -> list:
     return found
 
 
+def built_css(root: Path) -> str:
+    return "".join(read(path) for path in sorted((root / "dist").rglob("*.css"))) if (root / "dist").is_dir() else ""
+
+
+def is_built(name: str, css: str) -> bool:
+    """클래스가 빌드된 CSS 에 선택자로 있는가(Tailwind 는 `:`, `/`, `[`, `.` 같은 글자 앞에 역빗금을 붙인다)."""
+    return f".{CSS_ESCAPE.sub(lambda match: chr(92) + match.group(0), name)}" in css
+
+
+def check_classes_built(root: Path, base: Path) -> list:
+    """새 레이아웃이 글로 적은 클래스가 빌드된 CSS 에 들어갔는지 본다. 빌드 전이면(dist 없음) 보지 않는다."""
+    css = built_css(root)
+    if not css:
+        return []
+    used = set()
+    for name in relative_names(root) - relative_names(base):
+        for value in CLASS_ATTR.findall(strip_comments(read(root / name))):
+            used.update(word for word in value.split() if "{" not in word and "}" not in word)
+    missing = sorted(name for name in used if not is_built(name, css))
+    if not missing:
+        return []
+    shown = ", ".join(missing[:8]) + (" 등" if len(missing) > 8 else "")
+    return [Finding(WARNING, "class-not-built", f"새 레이아웃의 클래스 {len(missing)}개가 빌드된 CSS 에 없습니다(오타이거나 다시 빌드해야 함): {shown}")]
+
+
 def new_home_partials(root: Path, base: Path) -> list:
     return sorted(name for name in relative_names(root) - relative_names(base) if name.startswith(HOME_PARTIAL_DIR))
 
@@ -494,6 +520,7 @@ def run_checks(root: Path, base: Path) -> list:
         *check_override_button(root),
         *check_shape(root),
         *check_tablet_split(root, base),
+        *check_classes_built(root, base),
         *check_shop_links(root, base),
         *check_motion(root, base),
         *check_license(root),

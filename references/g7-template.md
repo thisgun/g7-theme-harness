@@ -117,7 +117,8 @@ php artisan template:activate <새 식별자>     # 같은 종류의 기존 활�
 - 같은 모양을 여러 곳에 반복해 적지 않고 템플릿 CSS의 의미 클래스를 쓴다. 여백·배치 유틸리티는 그 옆에 적는다.
 - 빈 `class=""`와 정의 없는 클래스 이름을 쓰지 않는다.
 - 화면 문구는 한글을 직접 쓰지 않고 `$t:` 키로 쓰며, 한국어와 영어 조각 파일(`lang/partial/ko/…`, `lang/partial/en/…`)에 같은 키로 넣는다.
-- 식 안에서만 쓰이는 클래스는 빌드가 찾지 못할 수 있다. 템플릿 CSS의 safelist에 등록한다(검증 전).
+- 레이아웃에 쓴 클래스는 `src/styles/safelist.txt`에 넣지 않아도 빌드된 CSS에 들어간다. Tailwind가 템플릿 폴더를 스스로 훑기 때문이다(네 테마에서 확인: 원본 safelist에 없는 `h-14`, `mt-0.5`, `text-cta-600` 등이 모두 들어갔고 빠진 것은 0개). 그래서 새 조각을 쓸 때 safelist를 고치지 않는다. 원본 CSS의 주석은 "레이아웃의 클래스는 safelist가 감당한다"고 적고 있는데, 그것은 자동 탐색에 기대지 않으려는 원본의 방침이고 복제본에서 따라 할 필요는 없다.
+- 예외는 식으로 조립하는 클래스다(`class="{{cond ? 'col-span-2' : ''}}"`의 안쪽 값, 문자열을 이어 붙여 만드는 이름). 글로 온전히 적혀 있지 않으면 빌드가 찾지 못하므로, 그런 클래스만 safelist에 적는다. 빌드 뒤에 `check_theme.py`가 새 레이아웃의 클래스 가운데 빌드된 CSS에 없는 것을 알린다.
 
 ## 7. 시안을 옮기면서 확인한 것
 
@@ -136,9 +137,8 @@ php artisan template:activate <새 식별자>     # 같은 종류의 기존 활�
    한 파일에서 `portable`과 `mobile`/`tablet`을 함께 쓴 폭 분기.
 4. **빌드와 반영**: `template:build <식별자> --production` → `template:update <식별자> --force --layout-strategy=keep`
    (처음 치과 시안 때는 전략 없이 `--force`만 썼다. 그때는 운영자 수정본이 없어 문제가 없었다).
-   새 조각이 쓴 클래스 70개는 safelist에 따로 넣지 않아도 빌드된 CSS에 모두 들어갔다(Tailwind가 템플릿
-   폴더를 자동으로 훑기 때문으로 보인다. 원본 CSS의 주석은 safelist가 감당한다고 적고 있어 서로 다르다).
-   그래서 빌드 뒤 화면에서 새 클래스가 실제로 먹었는지 확인한다. 대괄호 임의값(`text-[2rem]` 등)은 쓰지 않는다.
+   새 조각이 쓴 클래스는 safelist에 따로 넣지 않아도 빌드된 CSS에 들어간다(6절의 클래스 항목).
+   대괄호 임의값은 원본이 이미 쓰는 것(`text-[2rem]`, `text-[2.5rem]`, `text-[4rem]`, `text-[10px]`)만 쓴다.
 5. **히어로**: `python tools/hero_banner.py <명세.json>`으로 배너를 등록하고 위치 설정을 바꾼다.
    `settings.width`를 `full`, `header_overlay`를 `true`로 두면 머리가 맨 위에서 투명해지고 스크롤하면
    불투명해진다. 이 전환에 템플릿 코드는 필요 없었다.
