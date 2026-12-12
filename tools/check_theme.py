@@ -43,6 +43,11 @@ CONTRAST_PAIRS = (
     ("gray-400", "gray-900", "어두운 테마 바탕 위 보조 글자"),
     ("#ffffff", "cta-600", "행동 유도 버튼의 흰 글자"),
 )
+DEFAULT_ACCENT = "blue"
+BLUE_TOKEN = re.compile(r"--color-blue-\d{2,3}:\s*#[0-9a-fA-F]{6}")
+# 포인트 색 규칙과 그 본문. 원본이 넣어 둔 규칙은 Tailwind 의 다른 색 이름(var(--color-indigo-600) 등)을 가리킨다
+ACCENT_RULE = re.compile(r'\[data-g7-accent="([a-z]+)"\]\s*\{([^{}]*)\}')
+BASE_ACCENT_VALUE = re.compile(r"--color-blue-\d{2,3}:\s*var\(--color-[a-z]+-\d{2,3}\)")
 CTA_SURFACE = "cta-600"
 CTA_TEXT_RULE = re.compile(r"\.btn-cta\s*\{[^}]*?(?<![\w-])color:\s*(#[0-9a-fA-F]{6})\b")
 COMMENT = re.compile(r"<!--.*?-->", re.S)
@@ -67,6 +72,8 @@ TABLET_VARIANT = re.compile(r'<responsive\b[^>]*on="tablet"[^>]*class="[^"]*(?<!
 SHOP_SORTS = frozenset({"latest", "sales", "price_asc", "price_desc", "reviews"})
 SORT_PARAM = re.compile(r"/products\?(?:[^\"'\s]*&(?:amp;)?)?sort=([A-Za-z0-9_-]+)")
 CATEGORY_PARAM = re.compile(r"/products\?(?:[^\"'\s]*&(?:amp;)?)?category=([A-Za-z0-9_-]+)")
+HEADING_CLASS = re.compile(r'<h[1-3]\b[^>]*\bclass="([^"]*)"')
+HEADING_KEEP_RULE = re.compile(r"h1\s*,\s*h2\s*,\s*h3[^{]*\{[^}]*word-break:\s*keep-all")
 CSS_ESCAPE = re.compile(r"[^A-Za-z0-9_-]")
 RADIUS_STEPS = ("xs", "sm", "md", "lg", "xl", "2xl", "3xl")
 RADIUS_TOKEN = re.compile(r"--radius-([a-z0-9]+):\s*([^;]+);")
@@ -288,6 +295,40 @@ def check_contrast(root: Path) -> list:
     return found
 
 
+def check_accent_setting(root: Path) -> list:
+    """테마가 강조색 묶음(--color-blue-*)을 정했는데 템플릿 설정의 포인트 색 기본값을 다른 색으로 바꿨는지 본다.
+
+    포인트 색이 blue 가 아니면 그 색이 강조색 묶음을 통째로 덮어, 테마가 고른 색이 화면에 나오지 않는다.
+    """
+    css = root / "src" / "styles" / "main.css"
+    defaults = root / "config" / "settings" / "defaults.json"
+    if not css.is_file() or not defaults.is_file():
+        return []
+    text = CSS_COMMENT.sub("", read(css))
+    in_theme = any(BLUE_TOKEN.search(block) for block in THEME_BLOCK.findall(text))
+    bound = sorted({name for name, body in ACCENT_RULE.findall(text) if BLUE_TOKEN.search(body) and not BASE_ACCENT_VALUE.search(body)})
+    if bound and not in_theme:
+        return [
+            Finding(
+                ERROR,
+                "accent-bound-palette",
+                f"강조색 묶음(--color-blue-*)을 포인트 색 규칙([data-g7-accent=\"{bound[0]}\"]) 안에만 정했습니다. 운영자가 포인트 색을 바꾸면 테마의 색이 사라지므로 @theme 블록으로 옮기고 포인트 색 기본값은 '{DEFAULT_ACCENT}'로 둡니다",
+            )
+        ]
+    if not in_theme:
+        return []
+    accent = (read_json(defaults).get("defaults", {}).get("branding") or {}).get("accent")
+    if accent in (None, "", DEFAULT_ACCENT):
+        return []
+    return [
+        Finding(
+            ERROR,
+            "accent-override",
+            f"템플릿 설정의 포인트 색 기본값이 '{accent}'입니다. 테마가 정한 강조색을 덮으므로 '{DEFAULT_ACCENT}'로 둡니다(config/settings/defaults.json 의 branding.accent)",
+        )
+    ]
+
+
 def check_color_format(root: Path) -> list:
     """대비 검사는 '#rrggbb' 값만 읽는다. 다른 표기로 적은 테마 색은 검사에서 빠지므로 알린다."""
     css = root / "src" / "styles" / "main.css"
@@ -391,6 +432,28 @@ def check_shape(root: Path) -> list:
     if sizes != sorted(sizes):
         return [Finding(ERROR, "shape-order", "모서리 값이 단계 순서대로 커지지 않습니다(xs ≤ sm ≤ md ≤ lg ≤ xl ≤ 2xl ≤ 3xl)")]
     return []
+
+
+def check_korean_break(root: Path, base: Path) -> list:
+    """새 레이아웃의 제목(h1~h3)이 낱말 가운데에서 줄을 바꾸지 않는지 본다.
+
+    break-keep 을 단 제목이거나, main.css 가 제목에 word-break: keep-all 을 걸어 두었으면 된다.
+    """
+    css = root / "src" / "styles" / "main.css"
+    if css.is_file() and HEADING_KEEP_RULE.search(CSS_COMMENT.sub("", read(css))):
+        return []
+    loose = 0
+    for name in relative_names(root) - relative_names(base):
+        loose += sum(1 for value in HEADING_CLASS.findall(strip_comments(read(root / name))) if "break-keep" not in value.split())
+    if not loose:
+        return []
+    return [
+        Finding(
+            WARNING,
+            "korean-break",
+            f"새 레이아웃의 제목 {loose}개에 break-keep 이 없습니다. 한국어 제목이 낱말 가운데에서 끊깁니다(제목마다 break-keep 을 달거나 main.css 에 h1, h2, h3 {{ word-break: keep-all; }})",
+        )
+    ]
 
 
 def check_tablet_split(root: Path, base: Path) -> list:
@@ -515,11 +578,13 @@ def run_checks(root: Path, base: Path) -> list:
         *check_translation_keys(root),
         *check_contrast(root),
         *check_color_format(root),
+        *check_accent_setting(root),
         *check_css_overrides(root),
         *check_dark_surfaces(root),
         *check_override_button(root),
         *check_shape(root),
         *check_tablet_split(root, base),
+        *check_korean_break(root, base),
         *check_classes_built(root, base),
         *check_shop_links(root, base),
         *check_motion(root, base),

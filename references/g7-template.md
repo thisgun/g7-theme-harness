@@ -128,7 +128,7 @@ php artisan template:activate <새 식별자>     # 같은 종류의 기존 활�
 1. **색**: `src/styles/main.css`에 새 `@theme` 블록을 더해 강조색 묶음(`--color-blue-50`~`950`)과 무채색 묶음
    (`--color-gray-50`~`950`)을 시안의 색으로 덮는다(원본에는 이 변수가 없고 Tailwind 기본값을 쓴다).
    레이아웃과 컴포넌트의 클래스는 건드리지 않는다.
-   운영자가 템플릿 설정의 「포인트 색」에서 다른 색을 고르면 그 색이 강조색 묶음을 덮는다.
+   운영자가 템플릿 설정의 「포인트 색」에서 다른 색을 고르면 그 색이 강조색 묶음을 덮는다. 그래서 테마의 기본값(`branding.accent`)은 `blue`(덮지 않음)로 둔다.
    행동 유도 색처럼 묶음에 없는 색은 `--color-<이름>-<단계>`로 더하고 의미 클래스(예: `.btn-cta`)로 쓴다.
 2. **홈 구역**: `layouts/partials/home/`에 조각을 만들고 `home.g7.html`의 본문 슬롯에서 `<include>`로 부른다.
    문구는 `lang/partial/ko/home.json`과 `en/home.json`에 같은 키로 넣는다.

@@ -245,6 +245,52 @@ def test_warns_about_new_layout_classes_missing_from_the_built_css(pair):
     assert "gird-cols-3" in found[0].message and "mt-0.5" not in found[0].message
 
 
+def test_reports_accent_setting_that_would_hide_the_theme_colors(pair):
+    root, _ = pair
+    settings = root / "config" / "settings" / "defaults.json"
+    write(settings, json.dumps({"defaults": {"branding": {"accent": "slate"}}}))
+
+    found = ck.check_accent_setting(root)
+
+    assert keys(found) == ["accent-override"]
+    assert "slate" in found[0].message
+    write(settings, json.dumps({"defaults": {"branding": {"accent": "blue"}}}))
+    assert ck.check_accent_setting(root) == []
+
+
+def test_reports_palette_defined_only_inside_an_accent_rule(pair):
+    root, _ = pair
+    base_rule = '[data-g7-accent="indigo"] {\n  --color-blue-600: var(--color-indigo-600);\n}\n'
+    bound_rule = '[data-g7-accent="green"] {\n  --color-blue-600: #45673b;\n}\n'
+    write(root / "src" / "styles" / "main.css", "@theme {\n  --color-gray-500: #5c6763;\n}\n" + base_rule + bound_rule)
+    write(root / "config" / "settings" / "defaults.json", json.dumps({"defaults": {"branding": {"accent": "green"}}}))
+
+    assert keys(ck.check_accent_setting(root)) == ["accent-bound-palette"]
+    write(root / "src" / "styles" / "main.css", "@theme {\n  --color-blue-600: #45673b;\n}\n" + base_rule)
+    write(root / "config" / "settings" / "defaults.json", json.dumps({"defaults": {"branding": {"accent": "blue"}}}))
+    assert ck.check_accent_setting(root) == []
+
+
+def test_accent_setting_is_free_when_the_theme_keeps_the_default_blue(pair):
+    root, _ = pair
+    write(root / "src" / "styles" / "main.css", "@theme {\n  --color-gray-500: #5c6763;\n}\n")
+    write(root / "config" / "settings" / "defaults.json", json.dumps({"defaults": {"branding": {"accent": "green"}}}))
+
+    assert ck.check_accent_setting(root) == []
+
+
+def test_warns_about_headings_that_break_inside_korean_words(pair):
+    root, base = pair
+    add_partial(root, "_intro", '<h2 class="text-3xl font-bold">$t:home.title</h2><h3 class="text-xl break-keep">$t:home.title</h3>')
+
+    found = ck.check_korean_break(root, base)
+
+    assert keys(found) == ["korean-break"]
+    assert "1개" in found[0].message
+    write(root / "src" / "styles" / "main.css", CSS + "@layer base {\n  h1, h2, h3 { word-break: keep-all; }\n}\n")
+    assert ck.check_korean_break(root, base) == []
+
+
 def radius_block(values: str) -> str:
     steps = "".join(f"  --radius-{step}: {value};\n" for step, value in zip(ck.RADIUS_STEPS, values.split()))
     return CSS + "@theme {\n" + steps + "}\n"
