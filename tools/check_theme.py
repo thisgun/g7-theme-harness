@@ -46,6 +46,11 @@ CONTRAST_PAIRS = (
 # 운영자에게 하는 말 — 화면 문구에 들어가면 방문자에게 그대로 보인다
 OPERATOR_NOTE = re.compile(r"(?:입력해\s*주세요|입력하세요|교체해\s*주세요|교체하세요|교체해야|바꿔\s*주세요|준비된\s*뒤\s*연결|실제\s*[^\s]+\s*정보로)")
 DEFAULT_ACCENT = "blue"
+# 머리 메뉴의 풍부함 — 하위가 있는 상위 항목 수와 항목마다의 하위 수. shop·boards 는 하위를 스스로 가진다
+MENU_MIN_GROUPS = 2
+MENU_MIN_CHILDREN = 3
+GROUP_KINDS = ("shop", "boards")
+ELEMENT_ID = re.compile(r'\bid="([A-Za-z][\w-]*)"')
 BLUE_TOKEN = re.compile(r"--color-blue-\d{2,3}:\s*#[0-9a-fA-F]{6}")
 # 포인트 색 규칙과 그 본문. 원본이 넣어 둔 규칙은 Tailwind 의 다른 색 이름(var(--color-indigo-600) 등)을 가리킨다
 ACCENT_RULE = re.compile(r'\[data-g7-accent="([a-z]+)"\]\s*\{([^{}]*)\}')
@@ -497,6 +502,48 @@ def check_korean_break(root: Path, base: Path) -> list:
     ]
 
 
+def header_menu(root: Path) -> list:
+    defaults = root / "config" / "settings" / "defaults.json"
+    if not defaults.is_file():
+        return []
+    menu = ((read_json(defaults).get("defaults", {}).get("header") or {}).get("menu")) or []
+    return [item for item in menu if isinstance(item, dict)]
+
+
+def check_menu(root: Path) -> list:
+    """머리 메뉴 기본값이 충분히 풍부한지, 메가 메뉴 판의 문구가 있는지, 구역 주소(/#구역)가 실제 구역을 가리키는지 본다."""
+    menu = [item for item in header_menu(root) if item.get("is_active", True) is not False]
+    if not menu:
+        return []
+    found = []
+    groups = [item for item in menu if item.get("kind") in GROUP_KINDS or item.get("children")]
+    thin = [str(item.get("id")) for item in menu if item.get("kind") == "link" and 0 < len(item.get("children") or []) < MENU_MIN_CHILDREN]
+    if len(groups) < MENU_MIN_GROUPS or thin:
+        detail = f"하위가 있는 상위 항목 {len(groups)}개(기준 {MENU_MIN_GROUPS}개 이상)" + (f", 하위가 {MENU_MIN_CHILDREN}개 미만인 항목: {', '.join(thin)}" if thin else "")
+        found.append(Finding(WARNING, "menu-thin", f"머리 메뉴가 빈약합니다 — {detail}. 상위 넷에서 여섯, 하위 셋에서 여섯으로 짠다"))
+    ko = root / "lang" / "ko.json"
+    tree = load_lang(ko) if ko.is_file() else {}
+    missing = [str(item.get("id")) for item in menu if item.get("kind") == "link" and item.get("children") and not lang_value(tree, f"nav.mega.{item.get('id')}.description")]
+    if missing:
+        found.append(Finding(WARNING, "mega-copy", f"메가 메뉴 판의 소개 문구(nav.mega.<id>.description)가 없는 항목: {', '.join(missing)}"))
+    for item in menu:
+        kids = [child for child in item.get("children") or [] if isinstance(child, dict)]
+        described = [bool(lang_value(tree, f"nav.mega.{child.get('id')}.description")) for child in kids]
+        if any(described) and not all(described):
+            bare = [str(child.get("id")) for child, has in zip(kids, described) if not has]
+            found.append(Finding(WARNING, "mega-copy", f"한 판 안에서 한 줄 설명이 있는 링크와 없는 링크가 섞였습니다({item.get('id')}): 설명 없음 {', '.join(bare)}"))
+    ids = set(ELEMENT_ID.findall(joined_layouts(root)))
+    links = [child for item in menu for child in [item, *(item.get("children") or [])] if isinstance(child, dict)]
+    broken = sorted({str(link.get("url")) for link in links if "#" in str(link.get("url") or "") and str(link.get("url")).split("#", 1)[1] not in ids})
+    if broken:
+        found.append(Finding(ERROR, "menu-anchor", f"메뉴의 구역 주소가 가리키는 id 가 화면 원본에 없습니다: {', '.join(broken)}"))
+    for item in menu:
+        urls = [str(child.get("url")) for child in item.get("children") or [] if isinstance(child, dict) and child.get("url")]
+        if len(urls) != len(set(urls)):
+            found.append(Finding(WARNING, "menu-duplicate", f"하위 메뉴 여럿이 같은 주소로 갑니다: {item.get('id')}"))
+    return found
+
+
 def check_tablet_split(root: Path, base: Path) -> list:
     """새 조각의 12칸 분할이 태블릿 구간에서도 그대로인지 본다(안쪽 칸이 좁아져 글이 한두 글자씩 꺾인다)."""
     found = []
@@ -625,6 +672,7 @@ def run_checks(root: Path, base: Path) -> list:
         *check_dark_surfaces(root),
         *check_override_button(root),
         *check_shape(root),
+        *check_menu(root),
         *check_tablet_split(root, base),
         *check_korean_break(root, base),
         *check_classes_built(root, base),

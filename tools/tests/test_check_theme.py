@@ -305,6 +305,43 @@ def test_reports_operator_notes_shown_to_visitors(pair):
     write(root / "lang" / "partial" / "ko" / "home.json", json.dumps({"title": "제목", "note": "방문 상담은 예약 후 진행합니다."}))
     assert ck.check_operator_notes(root, base) == []
 
+def menu_item(item_id: str, url: str = "", children: list | None = None, kind: str = "link") -> dict:
+    return {"id": item_id, "kind": kind, "label": {"ko": item_id}, "url": url, "children": children or []}
+
+
+def write_menu(root: Path, menu: list) -> None:
+    write(root / "config" / "settings" / "defaults.json", json.dumps({"defaults": {"header": {"menu": menu}}}))
+
+
+def test_reports_a_thin_menu_and_missing_mega_copy(pair):
+    root, _ = pair
+    write_menu(root, [menu_item("home", kind="home"), menu_item("about", "/page/about"), menu_item("care", "", [menu_item("a", "/a"), menu_item("b", "/b")])])
+
+    assert keys(ck.check_menu(root)) == ["menu-thin", "mega-copy"]
+
+
+def test_rich_menu_with_copy_and_real_anchors_passes(pair):
+    root, _ = pair
+    kids = lambda prefix: [menu_item(f"{prefix}{n}", f"/page/{prefix}{n}") for n in range(3)]
+    write_menu(root, [menu_item("home", kind="home"), menu_item("care", "", kids("c")), menu_item("visit", "", [menu_item("hours", "/#hours"), *kids("v")[:2]]), {"id": "boards", "kind": "boards"}])
+    write(root / "lang" / "partial" / "ko" / "home.json", json.dumps({"title": "제목"}))
+    write(root / "lang" / "ko.json", json.dumps({"home": {"$partial": "partial/ko/home.json"}, "nav": {"mega": {"care": {"description": "진료"}, "visit": {"description": "방문"}}}}))
+    add_partial(root, "_hours", '<div id="hours" class="py-10">$t:home.title</div>')
+
+    assert ck.check_menu(root) == []
+    write(root / "lang" / "ko.json", json.dumps({"home": {"$partial": "partial/ko/home.json"}, "nav": {"mega": {"care": {"description": "진료"}, "visit": {"description": "방문"}, "c0": {"description": "첫 링크"}}}}))
+    found = ck.check_menu(root)
+    assert keys(found) == ["mega-copy"] and "c1" in found[0].message
+
+
+def test_reports_anchor_without_a_section_and_children_sharing_a_url(pair):
+    root, _ = pair
+    write_menu(root, [menu_item("care", "", [menu_item("a", "/#nowhere"), menu_item("b", "/page/x"), menu_item("c", "/page/x")]), {"id": "boards", "kind": "boards"}])
+    write(root / "lang" / "ko.json", json.dumps({"nav": {"mega": {"care": {"description": "진료"}}}}))
+
+    assert keys(ck.check_menu(root)) == ["menu-anchor", "menu-duplicate"]
+
+
 def radius_block(values: str) -> str:
     steps = "".join(f"  --radius-{step}: {value};\n" for step, value in zip(ck.RADIUS_STEPS, values.split()))
     return CSS + "@theme {\n" + steps + "}\n"
