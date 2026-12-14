@@ -90,6 +90,9 @@ SHOW_FILE = Path("layouts/partials/board/types/basic/show.g7.html")
 COMMENT_FILE = Path("layouts/partials/board/show/_comment_section.g7.html")
 REPLY_FILE = Path("layouts/partials/board/show/_reply_section.g7.html")
 SIBLING_FILE = Path("layouts/partials/board/show/_sibling_list.g7.html")
+PRODUCT_PAGE = Path("layouts/shop/show.g7.html")
+ORDER_COMPLETE_PAGE = Path("layouts/shop/order_complete.g7.html")
+ORDER_COMPLETE_TOP = '      <div class="max-w-2xl mx-auto">\n        <!-- 무통장입금/가상계좌 결제 대기 헤더 -->\n'
 BOARD_SHOW_PAGE = Path("layouts/board/show.g7.html")
 BOARD_FORM_PAGE = Path("layouts/board/form.g7.html")
 CART_LAYOUT = Path("layouts/shop/cart.g7.html")
@@ -176,6 +179,20 @@ RESTYLES = (
         + order_steps(2, "          ")
         + "        </div>\n",
     ),
+    (
+        ORDER_COMPLETE_PAGE,
+        ORDER_COMPLETE_TOP,
+        '      <div class="max-w-2xl mx-auto">\n'
+        f'        <!-- 주문 단계 — 마지막 단계(03 주문 완료)를 짙게. 장바구니·주문서와 같은 표시 -->\n        <div data-order-steps="3" class="flex justify-center pb-6 mb-8 border-b-2 border-gray-900 dark:border-gray-300">\n'
+        + order_steps(3, "          ")
+        + "        </div>\n        <!-- 무통장입금/가상계좌 결제 대기 헤더 -->\n",
+    ),
+    # 상품 상세의 탭 줄 — 이름(data-ref, 화면에서는 id)을 붙여 main.css 표식 구간이 폭 전체를 같은 칸으로 나누고 머리 아래에 붙인다
+    (
+        PRODUCT_PAGE,
+        '<tab-navigation data-type="composite" :tabHrefMergeQuery="true"',
+        '<tab-navigation data-type="composite" data-ref="productDetailTabs" :tabHrefMergeQuery="true"',
+    ),
     (CART_LIST, 'class="bg-gray-100 dark:bg-gray-700 rounded-lg shadow p-4"', 'class="bg-gray-50 dark:bg-gray-800/60 rounded-lg px-4 py-3"'),
     (CART_LIST, 'class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden"', 'class="border-y border-gray-200 dark:border-gray-700 overflow-hidden"'),
 )
@@ -183,7 +200,15 @@ RESTYLES = (
 SEARCH_TEST_FILE = Path("__tests__/layouts/board-list-search-field.test.tsx")
 # 원본 시험이 기본 목록의 구조(검색 줄을 오른쪽으로 미는 ml-auto)를 모집단에 있어야 한다고 본다. 한국형 목록은 검색을
 # 목록 아래 가운데로 옮겨 그 자리가 없으므로, 같은 뜻(검색칸의 폭 분기가 모집단에 있다)을 새 자리로 잰다.
+THUMB_TEST_FILE = Path("__tests__/layouts/thumbnail-preset-layouts.test.tsx")
 TEST_SWAPS = (
+    # 카드형 목록의 썸네일 시험이 원본 카드의 높이(h-48)로 썸네일 칸을 찾는다. 웹진형 사진 칸은 비율(aspect-[4/3])로 잡는다.
+    # 재는 것(md 규격·지연 불러오기·서명 주소 보존)은 그대로다
+    (
+        THUMB_TEST_FILE,
+        "String(n.props?.className ?? '').includes('h-48') && !!findNode(n, imgReading('post?.thumbnail'))",
+        "String(n.props?.className ?? '').includes('aspect-[4/3]') && !!findNode(n, imgReading('post?.thumbnail'))",
+    ),
     (
         SEARCH_TEST_FILE,
         "        // 검색 줄을 오른쪽으로 미는 자리가 모집단에 들어 있다.\n        expect(tokens).toContain('ml-auto');",

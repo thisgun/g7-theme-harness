@@ -1,3 +1,67 @@
+/* 한국형 상품 상세 탭(apply_body.py) — 상세정보·리뷰·문의 탭을 폭 전체의 같은 칸으로 나누고, 위에 굵은 선을 긋고,
+   스크롤해도 머리 바로 아래에 붙인다. 탭 줄 노드에 도구가 붙인 이름(productDetailTabs)으로 고른다.
+   머리 높이(붙는 자리)는 --g7-detail-tabs-top 이다. */
+#productDetailTabs {
+  position: sticky;
+  top: var(--g7-detail-tabs-top, 4rem);
+  z-index: 20;
+  background: var(--color-white);
+}
+
+/* 1024px 미만은 베이스 레이아웃의 모바일 머리(3.5rem)가 붙고, 탭 부품은 펼침 목록 하나로 그려진다 */
+@media (max-width: 1023.98px) {
+  #productDetailTabs {
+    --g7-detail-tabs-top: 3.5rem;
+  }
+}
+
+:where(.dark) #productDetailTabs {
+  background: var(--color-gray-900);
+}
+
+#productDetailTabs > nav[role="tablist"] {
+  gap: 0;
+  overflow: visible;
+  border-top: 2px solid var(--color-gray-900);
+  border-bottom: 1px solid var(--color-gray-200);
+}
+
+#productDetailTabs > nav[role="tablist"] > a {
+  flex: 1 1 0;
+  justify-content: center;
+  padding: 0.9rem 0.5rem;
+  border-bottom-width: 0;
+  border-left: 1px solid var(--color-gray-200);
+  background: var(--color-gray-50);
+  color: var(--color-gray-600);
+}
+
+#productDetailTabs > nav[role="tablist"] > a:first-child {
+  border-left: 0;
+}
+
+#productDetailTabs > nav[role="tablist"] > a[aria-selected="true"] {
+  background: var(--color-white);
+  color: var(--color-gray-900);
+  font-weight: 700;
+}
+
+:where(.dark) #productDetailTabs > nav[role="tablist"] {
+  border-top-color: var(--color-gray-300);
+  border-bottom-color: var(--color-gray-700);
+}
+
+:where(.dark) #productDetailTabs > nav[role="tablist"] > a {
+  border-left-color: var(--color-gray-700);
+  background: var(--color-gray-800);
+  color: var(--color-gray-400);
+}
+
+:where(.dark) #productDetailTabs > nav[role="tablist"] > a[aria-selected="true"] {
+  background: var(--color-gray-900);
+  color: var(--color-white);
+}
+
 /* 한국형 마이페이지(apply_body.py) — 넓은 화면에서 「왼쪽 메뉴(제목 + 세로 탭) | 오른쪽 본문」. 마이페이지 화면은 열여섯
    레이아웃이 모두 「제목 → 탭 줄(#mypageTabNavigation) → 본문」 세 칸이라, 파일을 고치지 않고 탭 줄을 품은 칸만 고른다.
    본문이 두 줄에 걸치므로 둘째 줄이 남는 높이를 다 받아야(auto 1fr) 메뉴가 제목 바로 아래에 붙는다.

@@ -65,7 +65,8 @@ def make_template(folder: Path) -> Path:
         write(folder, relative, text)
     write(folder, ab.STYLE_FILE, "@import 'tailwindcss';\n")
     write(folder, ab.SAFELIST_FILE, "/* safelist */\nw-64 hidden\n")
-    write(folder, ab.SEARCH_TEST_FILE, "".join(f"{old}\n" for relative, old, _ in ab.TEST_SWAPS))
+    for relative, old, _ in ab.TEST_SWAPS:
+        write(folder, relative, f"{old}\n")
     return folder
 
 
@@ -154,6 +155,8 @@ def test_search_field_test_measures_the_new_search_spot(folders):
     ab.apply_body(template)
     text = read(template, ab.SEARCH_TEST_FILE)
     assert "toContain('w-64')" in text and "'ml-auto'" not in text
+    thumb = read(template, ab.THUMB_TEST_FILE)
+    assert "includes('aspect-[4/3]')" in thumb and "includes('h-48')" not in thumb
 
 
 def test_cart_and_checkout_get_order_steps_with_current_step(folders):
