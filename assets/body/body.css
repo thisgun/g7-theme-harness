@@ -1,3 +1,68 @@
+/* 한국형 마이페이지(apply_body.py) — 넓은 화면에서 「왼쪽 메뉴(제목 + 세로 탭) | 오른쪽 본문」. 마이페이지 화면은 열여섯
+   레이아웃이 모두 「제목 → 탭 줄(#mypageTabNavigation) → 본문」 세 칸이라, 파일을 고치지 않고 탭 줄을 품은 칸만 고른다.
+   본문이 두 줄에 걸치므로 둘째 줄이 남는 높이를 다 받아야(auto 1fr) 메뉴가 제목 바로 아래에 붙는다.
+   좁은 화면은 기본 그대로 가로 탭 줄이다. */
+@media (min-width: 1024px) {
+  div:has(> #mypageTabNavigation) {
+    display: grid;
+    grid-template-columns: 12rem minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: 2.5rem;
+    align-items: start;
+  }
+
+  div:has(> #mypageTabNavigation) > :first-child {
+    grid-column: 1;
+    grid-row: 1;
+    margin: 0;
+    padding-bottom: 1rem;
+    border-bottom: 2px solid var(--color-gray-900);
+  }
+
+  div:has(> #mypageTabNavigation) > #mypageTabNavigation {
+    grid-column: 1;
+    grid-row: 2;
+    margin: 0;
+    position: sticky;
+    top: 6rem;
+  }
+
+  div:has(> #mypageTabNavigation) > :nth-child(n + 3) {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    min-width: 0;
+  }
+
+  #mypageTabNavigation > nav[role="tablist"] {
+    flex-direction: column;
+    overflow: visible;
+    border-bottom: 0;
+    padding-top: 0.5rem;
+  }
+
+  #mypageTabNavigation > nav[role="tablist"] > a {
+    width: 100%;
+    padding: 0.625rem 0.75rem;
+    border-bottom-width: 0;
+    border-left: 2px solid transparent;
+    border-radius: 0;
+  }
+
+  #mypageTabNavigation > nav[role="tablist"] > a[aria-selected="true"] {
+    border-left-color: var(--color-gray-900);
+    background: var(--color-gray-100);
+  }
+
+  :where(.dark) div:has(> #mypageTabNavigation) > :first-child {
+    border-bottom-color: var(--color-gray-300);
+  }
+
+  :where(.dark) #mypageTabNavigation > nav[role="tablist"] > a[aria-selected="true"] {
+    border-left-color: var(--color-white);
+    background: var(--color-gray-800);
+  }
+}
+
 /* 한국형 글쓰기(apply_body.py) — 폼 위에 굵은 윗선을 긋고, 넓은 화면에서는 이름표를 왼쪽 회색 칸에,
    입력칸을 오른쪽 칸에 둔 줄로 만든다. 필드를 감싼 칸에는 클래스가 없어 레이아웃 글자로는 집을 수 없으므로,
    글쓰기 상자에 단 표식(data-post-form="korean") 안에서 「이름표(.form-label)를 바로 품은 칸」을 고른다.

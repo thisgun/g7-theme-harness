@@ -243,6 +243,7 @@ def test_write_form_gets_marked_css_once_and_centered_buttons(folders):
     begin = ab.MARK_BEGIN.format(name=ab.STYLE_MARK)
     assert css.startswith("@import 'tailwindcss';")
     assert css.count(begin) == 1 and '[data-post-form="korean"]' in css
+    assert "div:has(> #mypageTabNavigation)" in css
     assert 'data-post-form="korean"' in read(template, ab.FORM_FILE)
     assert "justify-center gap-3 pt-6" in read(template, ab.POST_FORM_FILE)
     assert ab.apply_body(template) == []
