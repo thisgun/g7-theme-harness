@@ -134,7 +134,7 @@ cd templates/_bundled/<새 식별자> && npm install
 - 구역과 편집할 만한 덩어리마다 `data-ref` 이름을 단다. 주석은 바로 다음 태그의 설명이 된다.
 - 문구는 한글을 직접 쓰지 않는다. `$t:home.<묶음>.<키>`로 쓰고 `lang/partial/ko/home.json`과 `en/home.json`에 같은 키로 넣는다.
 - 쓸 수 있는 태그는 `components.json`에 등록된 것뿐이다(`template.json`의 목록이 아니다). `<section>`, `<article>`, `<dl>`은 등록돼 있지 않아 굽기가 거부한다. `<div>`, `<ul>`, `<li>`, `<h2>`, `<h3>`, `<p>`, `<span>`, `<a>`, `<img>`, `<icon>`을 쓴다.
-- 폭 분기는 `<responsive on="mobile|tablet|desktop">`을 그 요소의 첫 자식으로 넣어서 한다. 구간 class는 그 구간의 전체 클래스를 적는다. 새로 만든 조각에서는 `portable`과 `mobile`/`tablet`을 섞지 않는다.
+- 폭 분기는 `<responsive on="mobile|tablet|desktop">`을 그 요소의 첫 자식으로 넣어서 한다. 구간 class는 그 구간의 전체 클래스를 적는다. 새로 만든 조각에서는 `portable`과 `mobile`/`tablet`을 섞지 않는다. 원본 조각을 고칠 때도 같다: 그 파일이 이미 `portable`을 쓰면 `mobile`/`tablet`을 새로 더하지 말고 있는 `portable` 분기를 고치거나 `portable`로 더한다(섞으면 굽기가 `responsive_breakpoint_mix`로 알린다). 한 요소에 같은 구간의 `<responsive>`를 둘 두면 `duplicate_node_key`로 굽기가 실패한다.
 - 색은 밝은 테마와 어두운 테마를 짝으로 적는다. 카드, 버튼, 보조 글자는 의미 클래스(`card`, `btn`, `text-muted`)를 쓴다.
 - 한국어 글은 낱말 가운데에서 끊기지 않게 한다. `main.css`의 `@layer base`에 `body { word-break: keep-all; overflow-wrap: break-word; }`를 한 번 적는 것을 기본으로 한다(제목만 막으면 본문이 「살핍니 / 다」처럼 끊긴다). 검사 도구가 `korean-break`로 알린다.
 - 화면 문구에는 방문자에게 하는 말만 쓴다. 「주소를 입력해 주세요」, 「실제 정보로 교체해 주세요」 같은 운영자에게 하는 말은 방문자에게 그대로 보인다. 그런 말은 조각의 주석(`<!-- 운영자: … -->`)에 쓰고(태그 하나 앞에는 주석을 하나만 둘 수 있어, 설명 주석이 이미 있으면 그 안에 줄을 더한다), 화면에는 사실처럼 보이지 않는 일반 안내(「방문 상담은 예약 후 진행합니다」)를 둔다. 사람 이름, 주소, 경력, 연혁 같은 사실은 지어내지 않는다. 검사 도구가 `operator-note`로 알린다.
@@ -261,6 +261,7 @@ npx vitest run src/components/composite/__tests__/Header src/components/composit
 
 ```bash
 G7_EMAIL=<관리자> G7_PASSWORD=<비밀번호> python tools/check_site.py <site_url> --tour --login
+# PowerShell: $env:G7_EMAIL='<관리자>'; $env:G7_PASSWORD='<비밀번호>'; python tools/check_site.py <site_url> --tour --login
 ```
 
 `--tour`는 서브 화면을 스스로 찾아 둘러본다: 홈, 게시판 모음, 첫 게시판의 목록과 글 하나, 통합검색, 로그인, 가입, 상품 목록과 상품 하나, 장바구니, 그리고 홈이 거는 조건 붙은 주소(`?sort=…`) 여덟 개까지. `--login`을 함께 주면 글쓰기와 마이페이지(내 정보, 주문, 찜, 내 글)도 본다. 출력의 「본 경로」 줄을 보고에 그대로 적는다. 로그인 정보가 없으면 `--login`을 빼고 돌리고, 회원 화면은 "확인하지 못함"으로 적는다. 특정 화면만 볼 때는 `--path boards`처럼 경로를 준다(앞의 빗금 없이, 홈은 `.`).
@@ -299,7 +300,7 @@ G7_EMAIL=<관리자> G7_PASSWORD=<비밀번호> python tools/check_site.py <site
 - 스크롤 뒤 상태를 볼 때는 `window.scrollTo({top: 700, behavior: 'instant'})`처럼 즉시 이동을 쓴다(이 템플릿은 부드러운 스크롤이 기본이라 그냥 `scrollTo`는 도착 전에 값을 읽게 된다).
 - 로그인이 필요한 확인(로그인한 머리, 레이아웃 편집기)은 격리한 새 탭(`new_page`의 `isolatedContext`)에서 한다. 일반 탭에서 로그인하면 열려 있는 다른 탭의 세션까지 바뀐다. 편집기는 관리자로 로그인한 뒤 화면 오른쪽 아래의 「레이아웃 편집」 단추로 들어간다.
 - 로그인한 머리(1440): 검색, 화면 밝기, 알림, 장바구니, 회원 메뉴가 한 줄 안에 있고 겹치지 않는지, 회원 메뉴가 열리는지 본다. 어두운 테마에서 메가 메뉴 판과 검색 판의 글자가 바탕에 묻히지 않는지도 본다.
-- 움직임 확인: 새로 고치기 전에 `history.scrollRestoration = 'manual'`로 두고 맨 위로 올린다(브라우저가 이전 스크롤 위치를 되살리면 이미 지나간 구역으로 쳐서 전부 등장해 있다). 맨 위에서 `document.querySelectorAll('.g7-reveal-group:not([data-revealed])').length`가 1 이상이고, 맨 아래로 내린 2초 뒤 `[...document.querySelectorAll('.g7-reveal, .g7-reveal-group > *')].filter((e) => getComputedStyle(e).opacity !== '1').length`가 0이어야 한다. 캡처는 등장이 끝난 뒤(1초쯤)에 찍는다.
+- 움직임 확인: 새로 고치기 전에 `history.scrollRestoration = 'manual'`로 두고 맨 위로 올린다(브라우저가 이전 스크롤 위치를 되살리면 이미 지나간 구역으로 쳐서 전부 등장해 있다). 맨 위에서 `document.querySelectorAll('.g7-reveal-group:not([data-revealed])').length`가 1 이상이고, 맨 아래로 내린 2초 뒤 `[...document.querySelectorAll('.g7-reveal, .g7-reveal-group > *')].filter((e) => getComputedStyle(e).opacity !== '1').length`가 0이어야 한다. 캡처는 등장이 끝난 뒤(1초쯤)에 찍는다. 페이지 전체를 한 장으로 찍으면(Playwright `fullPage`) 화면 밖 구역은 등장하지 않은 채 빈 칸으로 찍힌다. 구역이 안 그려진다고 오해하지 말고, 찍기 전에 `.g7-reveal, .g7-reveal-group > * { opacity: 1 !important; transform: none !important; }` 스타일을 페이지에 넣거나(사이트 검사가 쓰는 것과 같은 줄) 한 화면씩 내리며 찍는다.
 - 안내 띠를 넣었으면 맨 위에서 띠 → 머리 → 히어로 순서로 위치를 재고(띠 아래에서 머리와 히어로가 같은 높이에서 시작해야 한다), 스크롤 뒤 머리가 화면 맨 위(0px)에 붙는지 본다.
 - 새 구역 찾기: `data-ref` 이름은 화면의 DOM에 속성으로 나오지 않는다. 스크립트로 구역을 찾을 때는 제목 문구로 찾는다.
 - 히어로: 글자 상자의 위치와 폭, 단추 글자의 대비를 캡처로 본다. 휴대폰 폭에서 그림의 중요한 부분이 잘리는지 본다(잘리면 `image_mobile`을 넣어 `--update <번호> --with-image`). 어두운 테마에서도 배너 이미지는 그대로다.
