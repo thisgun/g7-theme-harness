@@ -1,0 +1,141 @@
+서브 화면 본문을 한국형 짜임으로 바꿀 때 기본 템플릿의 ProductCard.tsx 에 끼워 넣는 조각들. tools/apply_body.py 가 읽는다.
+구분 줄(`@@@@ 이름`) 다음 줄부터 다음 구분 줄 앞까지가 조각 하나다.
+@@@@ CARD_DISCOUNT
+  // 할인율이 0 이면 거짓이어야 한다 — `0 && …` 는 화면에 숫자 0 을 그린다
+  const hasDiscount = (product.discount_rate ?? 0) > 0;
+@@@@ CARD_ACTIONS
+    // 찜·담기 단추는 사진 오른쪽 아래에 가로로 — 사진과 같은 정사각 칸을 겹쳐 놓고 그 칸의 아래 끝에 붙인다. 칸 자체는 누름을 통과시킨다
+    <Div data-card-actions="" className="absolute inset-x-0 top-0 aspect-square z-10 flex items-end justify-end gap-1.5 p-2 pointer-events-none [&>*]:pointer-events-auto">
+@@@@ CARD_BODY
+  // 한국형 상품 카드(g7-product-card) — 상자 없이 사진이 먼저 서고, 그 아래 브랜드·두 줄 이름·「할인율 + 판매가」·정가·리뷰·라벨 순.
+  // 할인율은 사진 위가 아니라 가격 앞에 붉게 둔다. 품절·판매중지는 사진을 흐리게 하고 왼쪽 아래 작은 띠로 알린다.
+  const cardClassName = `g7-product-card block w-full h-full text-left group cursor-pointer ${className}`;
+  // 할인율은 내림한 정수로 보인다(25.6 → 25%) — 실제보다 크게 말하지 않는다. 1% 가 안 되면 숨긴다
+  const rate = Math.floor(product.discount_rate ?? 0);
+  const showRate = rate >= 1 && product.sales_status !== 'sold_out' && product.sales_status !== 'suspended';
+  const reviewCount = product.review_count ?? 0;
+  const rating = (product.rating_avg ?? 0).toFixed(1);
+
+  const content = (
+    <>
+      <Div className="g7-product-card-media relative aspect-square overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-800">
+        <Img
+          src={product.thumbnail_url}
+          alt={displayName}
+          className={`w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105 ${isNotOnSale ? 'opacity-60 grayscale' : ''}`}
+          // 카드 표시 폭은 최대 약 315px — md(가로 640)에 2배 밀도는 srcset 의 lg
+          thumbPreset="md"
+          loading="lazy"
+        />
+        {isNotOnSale && (
+          <Span className="absolute left-2 bottom-2 px-2 py-1 rounded-sm bg-gray-900/85 text-white text-xs font-semibold">
+            {product.sales_status_label ?? product.sales_status}
+          </Span>
+        )}
+      </Div>
+
+      <Div className="g7-product-card-body pt-3 pb-1">
+        {product.brand_name && (
+          <Span className="block text-xs font-semibold text-gray-700 dark:text-gray-300 truncate">{product.brand_name}</Span>
+        )}
+
+        {nameHighlighted ? (
+          <Div
+            className="mt-1 text-sm leading-snug text-gray-900 dark:text-white line-clamp-2 break-keep [&_mark]:bg-yellow-200 [&_mark]:dark:bg-yellow-500/40 [&_mark]:px-0.5 [&_mark]:rounded"
+            dangerouslySetInnerHTML={{ __html: sanitizeHighlight(nameHighlighted) }}
+          />
+        ) : (
+          <H3 className="mt-1 text-sm font-normal leading-snug text-gray-900 dark:text-white line-clamp-2 break-keep">{displayName}</H3>
+        )}
+
+        {descriptionHtml && (
+          <Div
+            className="mt-1 text-xs text-gray-600 dark:text-gray-400 line-clamp-2 [&_mark]:bg-yellow-200 [&_mark]:dark:bg-yellow-500/40 [&_mark]:px-0.5 [&_mark]:rounded"
+            dangerouslySetInnerHTML={{ __html: sanitizeHighlight(descriptionHtml) }}
+          />
+        )}
+
+        <Div className="mt-2 flex items-baseline gap-1.5 flex-wrap">
+          {showRate && <Span className="text-base font-bold text-red-600 dark:text-red-400 tabular-nums">{rate}%</Span>}
+          <Span className="text-base font-bold text-gray-900 dark:text-white tabular-nums">{sellingPrice}</Span>
+        </Div>
+        {listPrice && hasDiscount && <Span className="block text-xs text-gray-500 dark:text-gray-400 line-through tabular-nums">{listPrice}</Span>}
+
+        {reviewCount > 0 && (
+          <Div className="mt-1.5 flex items-center gap-1 text-xs text-gray-600 dark:text-gray-400">
+            <Icon name="star" iconStyle="solid" className="text-yellow-700 dark:text-yellow-400" />
+            <Span className="font-semibold text-gray-800 dark:text-gray-200 tabular-nums">{rating}</Span>
+            <Span>{t('shop.product.review_count', { count: reviewCount })}</Span>
+          </Div>
+        )}
+
+        {labels.length > 0 && (
+          <Div className="mt-2 flex gap-1 flex-wrap">
+            {labels.map((label, idx) => {
+              // 바탕은 운영자 라벨 색 그대로, 글자는 검정·흰색 중 그 바탕과 대비가 큰 쪽. 읽을 수 없는 색 값은 기본 회색으로 그린다.
+              const chip = solidChipColors(label.color) ?? solidChipColors('#6b7280')!;
+              return (
+                <Span
+                  key={idx}
+                  className="text-[0.6875rem] font-semibold leading-none px-1.5 py-1 rounded-sm"
+                  style={{ backgroundColor: chip.background, color: chip.color }}
+                >
+                  {label.name}
+                </Span>
+              );
+            })}
+          </Div>
+        )}
+      </Div>
+    </>
+  );
+
+@@@@ CARD_TEST
+  // 한국형 카드(apply_body.py) — 별 다섯 개 줄 대신 리뷰가 있을 때만 「★ 평균 · 리뷰 수」를 보이고, 할인율은 내림한 정수로 가격 앞에 둔다.
+  describe('한국형 카드 — 별점과 할인율', () => {
+    const baseProduct = {
+      id: 1,
+      name_localized: '테스트 상품',
+      thumbnail_url: '/img/test.jpg',
+      selling_price: 10000,
+      selling_price_formatted: '10,000원',
+    };
+
+    it('리뷰가 있으면 평균 별점과 리뷰 수 문구를 보인다', () => {
+      render(<ProductCard product={{ ...baseProduct, rating_avg: 4.5, review_count: 10 }} />);
+      expect(screen.getByText('4.5')).toBeInTheDocument();
+      expect(mockG7Core.t).toHaveBeenCalledWith('shop.product.review_count', { count: 10 });
+    });
+
+    it('리뷰가 없으면 별점 줄을 그리지 않는다', () => {
+      render(<ProductCard product={{ ...baseProduct, rating_avg: 0, review_count: 0 }} />);
+      expect(screen.queryByText('0.0')).not.toBeInTheDocument();
+    });
+
+    it('할인율은 내림한 정수로 보이고 정가는 줄을 긋는다', () => {
+      render(
+        <ProductCard product={{ ...baseProduct, discount_rate: 25.6, list_price: 13500, list_price_formatted: '13,500원' }} />
+      );
+      expect(screen.getByText('25%')).toBeInTheDocument();
+      expect(screen.getByText('13,500원')).toHaveClass('line-through');
+    });
+
+    it('할인율이 0 이면 가격 옆에 숫자 0 이 생기지 않는다', () => {
+      const { container } = render(
+        <ProductCard product={{ ...baseProduct, discount_rate: 0, list_price: 10000, list_price_formatted: '10,000원' }} />
+      );
+      expect(container.textContent).not.toContain('원0');
+      expect(screen.queryByText('0%')).not.toBeInTheDocument();
+    });
+
+    it('품절이면 할인율을 숨기고 판매 상태를 사진 위에 알린다', () => {
+      render(
+        <ProductCard
+          product={{ ...baseProduct, discount_rate: 30, sales_status: 'sold_out', sales_status_label: '품절' }}
+        />
+      );
+      expect(screen.queryByText('30%')).not.toBeInTheDocument();
+      expect(screen.getByText('품절')).toBeInTheDocument();
+    });
+  });
+

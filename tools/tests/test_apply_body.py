@@ -1,0 +1,152 @@
+"""apply_body 시험 — 기본 템플릿의 표식 문장만 가진 작은 본보기 두 벌(기본, 복제)로 본다."""
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import apply_body as ab  # noqa: E402
+
+CARD = """import React from 'react';
+
+/**
+ * rating_avg(0~5)를 0.5 단위로 반올림
+ */
+const getStarTypes = () => [];
+
+/** 카드 위 둥근 단추 공통 모양 */
+const ACTION_BUTTON_CLASS = 'x';
+
+const Actions = () => (
+    <Div data-card-actions="" className="absolute top-2 right-2 z-10 flex flex-col gap-2">
+    </Div>
+);
+
+const ProductCard = ({ product, className = '' }) => {
+  const hasDiscount = product.discount_rate && product.discount_rate > 0;
+  const cardClassName = `old ${className}`;
+  const content = <>old</>;
+
+  // 상세로 가는 카드는 링크 — 끝
+  return content;
+};
+"""
+
+CARD_TEST = """describe('ProductCard', () => {
+  describe('별점 (rating_avg / review_count)', () => {
+    it('old stars', () => {});
+  });
+
+  describe('다중 통화 표시 (선택 통화 환산)', () => {});
+});
+"""
+
+
+def write(folder: Path, relative: Path | str, text: str) -> None:
+    target = folder / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+
+
+def make_template(folder: Path) -> Path:
+    write(folder, "template.json", "{}")
+    write(folder, ab.CARD_FILE, CARD)
+    write(folder, ab.CARD_TEST_FILE, CARD_TEST)
+    write(folder, ab.BOARD_LIST_FILE, "<partial>old list</partial>\n")
+    for lang in ("ko", "en"):
+        write(folder, ab.LANG_FILE.format(lang=lang), json.dumps({"write": "글쓰기"}, ensure_ascii=False))
+    return folder
+
+
+@pytest.fixture
+def folders(tmp_path: Path) -> tuple:
+    base = make_template(tmp_path / ab.BASE_NAME)
+    template = make_template(tmp_path / "acme-shop")
+    return template, base
+
+
+def read(folder: Path, relative) -> str:
+    return (folder / relative).read_text(encoding="utf-8")
+
+
+def test_card_is_rebuilt_from_base_with_korean_layout(folders):
+    template, _ = folders
+    changed = ab.apply_body(template)
+    card = read(template, ab.CARD_FILE)
+    assert ab.CARD_FILE.as_posix() in changed
+    assert ab.CARD_SIGN in card
+    assert "getStarTypes" not in card
+    assert "(product.discount_rate ?? 0) > 0" in card
+    assert "aspect-square z-10 flex items-end justify-end" in card
+    assert "// 상세로 가는 카드는 링크" in card
+
+
+def test_card_test_swaps_the_star_block(folders):
+    template, _ = folders
+    ab.apply_body(template)
+    test = read(template, ab.CARD_TEST_FILE)
+    assert "old stars" not in test
+    assert "한국형 카드 — 별점과 할인율" in test
+    assert "describe('다중 통화 표시" in test
+
+
+def test_board_list_is_copied_from_asset(folders):
+    template, _ = folders
+    ab.apply_body(template)
+    board = read(template, ab.BOARD_LIST_FILE)
+    assert board == (ab.ASSET_DIR / ab.BOARD_LIST_ASSET).read_text(encoding="utf-8")
+    assert "data-board-list=\"korean\"" in board
+
+
+def test_lang_keys_are_added_but_existing_ones_kept(folders):
+    template, _ = folders
+    write(template, ab.LANG_FILE.format(lang="en"), json.dumps({"list_total": "Total {{count}}"}))
+    ab.apply_body(template)
+    ko = json.loads(read(template, ab.LANG_FILE.format(lang="ko")))
+    en = json.loads(read(template, ab.LANG_FILE.format(lang="en")))
+    assert ko["list_total"] == "전체 {{count}}건" and ko["write"] == "글쓰기"
+    assert en["list_total"] == "Total {{count}}"
+    assert en["list_page"] == "Page {{current}} of {{last}}"
+
+
+def test_second_run_changes_nothing(folders):
+    template, _ = folders
+    assert ab.apply_body(template)
+    assert ab.apply_body(template) == []
+
+
+def test_dry_run_writes_nothing(folders):
+    template, _ = folders
+    changed = ab.apply_body(template, dry_run=True)
+    assert ab.CARD_FILE.as_posix() in changed
+    assert read(template, ab.CARD_FILE) == CARD
+
+
+def test_stops_without_writing_when_base_marker_is_missing(folders):
+    template, base = folders
+    write(base, ab.CARD_FILE, CARD.replace("  // 상세로 가는 카드는 링크", "  // 바뀐 문장"))
+    with pytest.raises(ab.ApplyError, match="표식 문장"):
+        ab.apply_body(template)
+    assert read(template, ab.CARD_FILE) == CARD
+    assert read(template, ab.BOARD_LIST_FILE) == "<partial>old list</partial>\n"
+
+
+def test_refuses_an_already_converted_base(folders):
+    template, base = folders
+    ab.apply_body(base, base=template)
+    with pytest.raises(ab.ApplyError, match="이미 바꾼 카드"):
+        ab.apply_body(template, base=base)
+
+
+def test_refuses_missing_base(tmp_path):
+    template = make_template(tmp_path / "lonely")
+    with pytest.raises(ab.ApplyError, match="기본 템플릿의 상품 카드가 없습니다"):
+        ab.apply_body(template)
+
+
+def test_main_reports_failure_with_exit_code(tmp_path, capsys):
+    assert ab.main([str(tmp_path / "nope")]) == 1
+    assert "template.json" in capsys.readouterr().err
