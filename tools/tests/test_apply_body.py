@@ -60,6 +60,7 @@ def make_template(folder: Path) -> Path:
         write(folder, ab.LANG_FILE.format(lang=lang), json.dumps({"write": "글쓰기"}, ensure_ascii=False))
     for relative, text in show_files().items():
         write(folder, relative, text)
+    write(folder, ab.STYLE_FILE, "@import 'tailwindcss';\n")
     return folder
 
 
@@ -177,6 +178,19 @@ def test_post_view_stops_when_a_spot_is_gone(folders):
     with pytest.raises(ab.ApplyError, match="바꿀 자리를 찾지 못했습니다"):
         ab.apply_body(template)
     assert read(template, ab.CARD_FILE) == CARD
+
+
+def test_write_form_gets_marked_css_once_and_centered_buttons(folders):
+    template, _ = folders
+    ab.apply_body(template)
+    css = read(template, ab.STYLE_FILE)
+    begin = ab.MARK_BEGIN.format(name=ab.STYLE_MARK)
+    assert css.startswith("@import 'tailwindcss';")
+    assert css.count(begin) == 1 and '[data-post-form="korean"]' in css
+    assert 'data-post-form="korean"' in read(template, ab.FORM_FILE)
+    assert "justify-center gap-3 pt-6" in read(template, ab.POST_FORM_FILE)
+    assert ab.apply_body(template) == []
+    assert read(template, ab.STYLE_FILE).count(begin) == 1
 
 
 def test_main_reports_failure_with_exit_code(tmp_path, capsys):

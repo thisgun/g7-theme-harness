@@ -11,7 +11,9 @@
        분류 탭, 목록 아래 가운데 검색(assets/body/board-list.g7.html 을 통째로 복사).
     3. 글 보기(types/basic/show, 댓글·답글·아래 목록 조각) — 동작은 두고 겉모양만. 둥근 상자와 그림자를 굵은 윗선의
        평면으로 바꾸고 상자 안쪽 여백을 줄인다(RESTYLES 표). 테마의 지금 파일에서 그 자리만 바꾼다.
-    4. 건수 줄의 번역 키(board.list_total, board.list_page)를 ko/en 에 없을 때만 더한다.
+    4. 글쓰기 — 둥근 상자를 걷고 폼 위에 굵은 윗선, 넓은 화면에서 「이름표 왼쪽 | 입력칸 오른쪽」 줄, 단추는 가운데.
+       필드 칸에 클래스가 없어 main.css 의 표식 구간(g7-harness:korean-body, assets/body/body.css)이 맡는다.
+    5. 건수 줄의 번역 키(board.list_total, board.list_page)를 ko/en 에 없을 때만 더한다.
 
 상품 카드는 늘 기본 템플릿의 원본에서 다시 만든다(--base, 기본값은 템플릿 폴더 옆의 sirsoft-basic).
 그래서 처음 적용과 갱신이 같은 명령이고 몇 번 돌려도 결과가 같다. 두 파일을 손으로 고친 내용은 사라진다.
@@ -31,7 +33,16 @@ import json
 import sys
 from pathlib import Path
 
-from apply_header import ApplyError, find_once, read_required, replace_span, use_utf8_output
+from apply_header import (
+    MARK_BEGIN,
+    ApplyError,
+    append_marked,
+    find_once,
+    read_required,
+    replace_marked,
+    replace_span,
+    use_utf8_output,
+)
 
 ASSET_DIR = Path(__file__).resolve().parents[1] / "assets" / "body"
 FRAGMENT_FILE = "fragments.txt"
@@ -55,6 +66,8 @@ SHOW_FILE = Path("layouts/partials/board/types/basic/show.g7.html")
 COMMENT_FILE = Path("layouts/partials/board/show/_comment_section.g7.html")
 REPLY_FILE = Path("layouts/partials/board/show/_reply_section.g7.html")
 SIBLING_FILE = Path("layouts/partials/board/show/_sibling_list.g7.html")
+FORM_FILE = Path("layouts/partials/board/types/basic/form.g7.html")
+POST_FORM_FILE = Path("layouts/partials/board/form/_post_form.g7.html")
 FLAT_TOP = "border-t-2 border-gray-900 dark:border-gray-300"
 CARD_BOX = 'class="bg-white dark:bg-gray-800 rounded-lg shadow"'
 # 글 보기의 겉모양만 바꾸는 자리 — (파일, 옛 글, 새 글). 글 보기 조각에는 비밀글·반응·신고 같은 동작이 촘촘해
@@ -72,7 +85,13 @@ RESTYLES = (
     (REPLY_FILE, f"<div {CARD_BOX}>", f'<div class="mt-4 {FLAT_TOP}">'),
     (REPLY_FILE, '<div class="px-6 pt-6 pb-4 border-b', '<div class="px-1 pt-5 pb-4 border-b'),
     (SIBLING_FILE, 'class="mt-6 bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden"', f'class="mt-10 {FLAT_TOP}"'),
+    (FORM_FILE, '<div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">', '<div data-post-form="korean">'),
+    (POST_FORM_FILE, 'class="flex justify-end gap-3 pt-4 border-t', 'class="flex justify-center gap-3 pt-6 border-t'),
 )
+
+STYLE_FILE = Path("src/styles/main.css")
+STYLE_MARK = "korean-body"
+BODY_CSS = "body.css"
 
 LANG_FILE = "lang/partial/{lang}/board.json"
 LANG_KEYS = {
@@ -129,6 +148,13 @@ def plan_restyles(template: Path) -> dict:
     return {relative: restyle(read_required(template, relative), swaps, relative.name) for relative, swaps in files.items()}
 
 
+def rewrite_style(source: str, css: str) -> str:
+    """main.css 의 표식 구간에 본문 규칙을 넣는다. 구간이 있으면 통째로 갈아 끼운다."""
+    if MARK_BEGIN.format(name=STYLE_MARK) in source:
+        return replace_marked(source, STYLE_MARK, css, STYLE_FILE.name)
+    return append_marked(source, STYLE_MARK, css)
+
+
 def merge_lang(source: str, additions: dict) -> str:
     """번역 파일에 없는 키만 더한다. 테마가 이미 옮긴 문구는 그대로 둔다."""
     data = json.loads(source)
@@ -157,6 +183,7 @@ def plan(template: Path, base: Path, asset_dir: Path = ASSET_DIR) -> dict:
         CARD_TEST_FILE: rewrite_card_test(read_required(base, CARD_TEST_FILE), fragments),
         BOARD_LIST_FILE: (asset_dir / BOARD_LIST_ASSET).read_text(encoding="utf-8"),
         **plan_restyles(template),
+        STYLE_FILE: rewrite_style(read_required(template, STYLE_FILE), (asset_dir / BODY_CSS).read_text(encoding="utf-8")),
     }
     for lang, additions in LANG_KEYS.items():
         relative = Path(LANG_FILE.format(lang=lang))

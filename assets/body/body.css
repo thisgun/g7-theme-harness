@@ -1,0 +1,57 @@
+/* 한국형 글쓰기(apply_body.py) — 폼 위에 굵은 윗선을 긋고, 넓은 화면에서는 이름표를 왼쪽 회색 칸에,
+   입력칸을 오른쪽 칸에 둔 줄로 만든다. 필드를 감싼 칸에는 클래스가 없어 레이아웃 글자로는 집을 수 없으므로,
+   글쓰기 상자에 단 표식(data-post-form="korean") 안에서 「이름표(.form-label)를 바로 품은 칸」을 고른다.
+   좁은 화면은 기본 그대로 이름표가 위에 쌓인다. */
+[data-post-form="korean"] form {
+  border-top: 2px solid var(--color-gray-900);
+  padding-top: 1.5rem;
+}
+
+:where(.dark) [data-post-form="korean"] form {
+  border-top-color: var(--color-gray-300);
+}
+
+@media (min-width: 768px) {
+  [data-post-form="korean"] div:has(> .form-label) {
+    display: grid;
+    grid-template-columns: 8rem minmax(0, 1fr);
+    align-items: center;
+    margin-block-end: 0 !important;
+    border-bottom: 1px solid var(--color-gray-200);
+  }
+
+  [data-post-form="korean"] div:has(> .form-label) > .form-label {
+    grid-row: 1 / span 4;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    margin: 0;
+    padding: 0.75rem 1rem;
+    background: var(--color-gray-100);
+  }
+
+  /* 첨부파일처럼 자리만 잡는 칸(display: contents)은 상자가 없으니 그 자식이 줄의 칸이 된다 */
+  [data-post-form="korean"] div:has(> .form-label) > :not(.form-label, .contents),
+  [data-post-form="korean"] div:has(> .form-label) > .contents > * {
+    grid-column: 2;
+    margin: 0.625rem 0 0.625rem 1rem;
+    width: calc(100% - 1rem);
+  }
+
+  [data-post-form="korean"] div:has(> .form-label) > :not(.form-label) + p {
+    margin-top: -0.25rem;
+  }
+
+  [data-post-form="korean"] div.grid:has(> div > .form-label) {
+    gap: 0;
+    margin-block-end: 0 !important;
+  }
+
+  :where(.dark) [data-post-form="korean"] div:has(> .form-label) {
+    border-bottom-color: var(--color-gray-700);
+  }
+
+  :where(.dark) [data-post-form="korean"] div:has(> .form-label) > .form-label {
+    background: var(--color-gray-800);
+  }
+}
