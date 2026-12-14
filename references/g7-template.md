@@ -132,7 +132,7 @@ php artisan template:activate <새 식별자>     # 같은 종류의 기존 활�
    행동 유도 색처럼 묶음에 없는 색은 `--color-<이름>-<단계>`로 더하고 의미 클래스(예: `.btn-cta`)로 쓴다.
 2. **홈 구역**: `layouts/partials/home/`에 조각을 만들고 `home.g7.html`의 본문 슬롯에서 `<include>`로 부른다.
    문구는 `lang/partial/ko/home.json`과 `en/home.json`에 같은 키로 넣는다.
-3. **굽기**: 고친 `.g7.html`마다 `layout:decompile <경로> --sync`를 실행한다. 이 명령이 문법과 규칙을 검사한다.
+3. **굽기**: `python tools/bake.py <테마>`로 고친 `.g7.html`을 모두 굽는다. 도구가 파일마다 `layout:decompile <경로> --sync`를 돌리고(이 명령이 문법과 규칙을 검사한다), 실패와 경고를 이유와 함께 모아 보인다. 실패가 있으면 종료 코드가 1이다.
    실제로 잡힌 것: 등록되지 않은 컴포넌트(`<section>`은 쓸 수 없어 `<div>`로 바꿈),
    한 파일에서 `portable`과 `mobile`/`tablet`을 함께 쓴 폭 분기.
 4. **빌드와 반영**: `template:build <식별자> --production` → `template:update <식별자> --force --layout-strategy=keep`

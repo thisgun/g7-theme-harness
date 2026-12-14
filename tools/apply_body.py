@@ -26,7 +26,7 @@
 사용법:
     python tools/apply_body.py <템플릿 폴더> [--base <기본 템플릿 폴더>] [--dry-run]
 
-적용한 뒤에는 게시판 목록 조각을 굽고(layout:decompile <조각> --sync) 빌드한다.
+적용한 뒤에는 굽고(python tools/bake.py <템플릿>) 빌드한다.
 종료 코드: 적용했거나 이미 같으면 0, 적용할 수 없으면 1.
 """
 
@@ -515,7 +515,7 @@ def main(argv: list | None = None) -> int:
         print(f"  {name}")
     layouts = [name for name in changed if name.endswith(".g7.html")]
     if not args.dry_run and layouts:
-        print("다음: 위의 레이아웃 조각을 하나씩 굽고(layout:decompile <템플릿>/<조각> --sync) 빌드한다.")
+        print(f"다음: 굽고(python tools/bake.py {args.template}) 빌드한다.")
     return 0
 
 

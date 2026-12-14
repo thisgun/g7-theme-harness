@@ -22,7 +22,7 @@
 원본에서 다시 만들어 덮어쓰므로, 그 두 파일을 손으로 고친 내용은 사라진다. 컴포넌트와 시험은 다시 복사하고,
 main.css 는 표식으로 감싼 구간만 갈아 끼운다. 달라진 파일만 쓴다.
 
-적용한 뒤에는 베이스 레이아웃을 다시 굽고(layout:decompile --sync) 빌드한다.
+적용한 뒤에는 굽고(python tools/bake.py <템플릿>) 빌드한다.
 종료 코드: 적용했거나 이미 적용돼 있으면 0, 적용할 수 없으면 1.
 """
 
@@ -504,7 +504,7 @@ def main(argv: list | None = None) -> int:
     for name in changed:
         print(f"  {name}")
     if not args.dry_run:
-        print("다음: 빌드한다. layouts/_user_base.g7.html 이 위 목록에 있으면 먼저 다시 굽는다(layout:decompile <레이아웃> --sync).")
+        print(f"다음: 굽고(python tools/bake.py {args.template}) 빌드한다.")
     return 0
 
 

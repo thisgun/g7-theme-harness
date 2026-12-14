@@ -223,11 +223,11 @@ def check_baked(root: Path, confirm=still_stale) -> list:
     for path in layout_files(root):
         pair = path.with_name(path.name.replace(".g7.html", ".json"))
         if not pair.is_file():
-            found.append(Finding(ERROR, "not-baked", f"짝 .json 이 없습니다(굽지 않음): {path.relative_to(root).as_posix()}"))
+            found.append(Finding(ERROR, "not-baked", f"짝 .json 이 없습니다(python tools/bake.py 로 굽기): {path.relative_to(root).as_posix()}"))
         elif pair.stat().st_mtime < path.stat().st_mtime:
             newer.append(path)
     for path in confirm(root, newer) if newer else []:
-        found.append(Finding(ERROR, "not-baked", f"짝 .json 이 원본보다 오래됐습니다(다시 굽기): {path.relative_to(root).as_posix()}"))
+        found.append(Finding(ERROR, "not-baked", f"짝 .json 이 원본보다 오래됐습니다(python tools/bake.py 로 굽기): {path.relative_to(root).as_posix()}"))
     return found
 
 
