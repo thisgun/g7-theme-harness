@@ -84,7 +84,7 @@ SHOP_SORTS = frozenset({"latest", "sales", "price_asc", "price_desc", "reviews"}
 SORT_PARAM = re.compile(r"/products\?(?:[^\"'\s]*&(?:amp;)?)?sort=([A-Za-z0-9_-]+)")
 CATEGORY_PARAM = re.compile(r"/products\?(?:[^\"'\s]*&(?:amp;)?)?category=([A-Za-z0-9_-]+)")
 TEXT_CLASS = re.compile(r'<(h[1-3]|p)\b[^>]*\bclass="([^"]*)"')
-BODY_KEEP_RULE = re.compile(r"(?<![\w.#-])body\s*\{[^}]*word-break:\s*keep-all")
+BODY_KEEP_RULE = re.compile(r"(?<![\w.#-])body(?::[\w-]+(?:\([^)]*\))?)*\s*(?:,[^{]*)?\{[^}]*word-break:\s*keep-all")
 HEADING_KEEP_RULE = re.compile(r"h1\s*,\s*h2\s*,\s*h3[^{]*\{[^}]*word-break:\s*keep-all")
 CSS_ESCAPE = re.compile(r"[^A-Za-z0-9_-]")
 RADIUS_STEPS = ("xs", "sm", "md", "lg", "xl", "2xl", "3xl")
@@ -552,10 +552,11 @@ def check_shape(root: Path) -> list:
 
 
 def check_korean_break(root: Path, base: Path) -> list:
-    """새 레이아웃의 제목(h1~h3)과 문단(p)이 낱말 가운데에서 줄을 바꾸지 않는지 본다.
+    """main.css 가 body 에 word-break: keep-all 을 걸었는지 본다.
 
-    break-keep 을 달았거나, main.css 가 body 에(제목은 h1, h2, h3 에도) word-break: keep-all 을 걸어 두었으면 된다.
     한국어는 기본 줄바꿈이 글자 사이 어디서나 끊어서, 「살핍니 / 다」처럼 낱말이 갈린다.
+    원본 화면(주문서의 결제 수단 칸 등)도 이 규칙에 기대므로, 새 레이아웃에 break-keep 을 다 달아도 body 규칙이 없으면 알린다.
+    새 레이아웃의 제목(h1~h3)과 문단(p) 가운데 break-keep 이 없는 수도 함께 센다(h1, h2, h3 규칙이 있으면 문단만).
     """
     css = root / "src" / "styles" / "main.css"
     rules = CSS_COMMENT.sub("", read(css)) if css.is_file() else ""
@@ -566,13 +567,12 @@ def check_korean_break(root: Path, base: Path) -> list:
     for name in relative_names(root) - relative_names(base):
         for tag, value in TEXT_CLASS.findall(strip_comments(read(root / name))):
             loose += tag in tags and "break-keep" not in value.split()
-    if not loose:
-        return []
+    also = f", 새 레이아웃의 제목·문단 {loose}개에도 break-keep 이 없습니다" if loose else ""
     return [
         Finding(
             WARNING,
             "korean-break",
-            f"새 레이아웃의 제목·문단 {loose}개에 break-keep 이 없습니다. 한국어가 낱말 가운데에서 끊깁니다(main.css 의 @layer base 에 body {{ word-break: keep-all; overflow-wrap: break-word; }} 를 한 번 적거나 각각 break-keep 을 단다)",
+            f"main.css 에 body 의 word-break: keep-all 규칙이 없어 원본 화면(주문서 결제 수단 칸 등)의 한국어가 낱말 가운데에서 끊깁니다{also}(main.css 의 @layer base 에 body {{ word-break: keep-all; overflow-wrap: break-word; }} 를 한 번 적는다)",
         )
     ]
 

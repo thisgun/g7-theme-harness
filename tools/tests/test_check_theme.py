@@ -20,6 +20,7 @@ HOME = (
     "</layout>\n"
 )
 CSS = "@theme {\n  --color-blue-600: #1f5a50;\n  --color-gray-500: #5c6763;\n  --color-gray-100: #eef1ed;\n}\n"
+KEEP_ALL = "@layer base {\n  body { word-break: keep-all; overflow-wrap: break-word; }\n}\n"
 
 
 def write(path: Path, text: str) -> None:
@@ -34,7 +35,7 @@ def make_template(root: Path, identifier: str) -> Path:
     write(root / "lang" / "partial" / "ko" / "home.json", json.dumps({"title": "제목"}))
     write(root / "lang" / "en.json", json.dumps({"home": {"title": "Title"}}))
     write(root / "LICENSE", "MIT")
-    write(root / "src" / "styles" / "main.css", CSS)
+    write(root / "src" / "styles" / "main.css", CSS + KEEP_ALL)
     for name, text in (("home", HOME), ("errors/404", '<layout name="errors/404" extends="_user_base"/>\n')):
         write(root / "layouts" / f"{name}.g7.html", text)
         write(root / "layouts" / f"{name}.json", "{}")
@@ -315,8 +316,35 @@ def test_accent_setting_is_free_when_the_theme_keeps_the_default_blue(pair):
     assert ck.check_accent_setting(root) == []
 
 
-def test_warns_about_headings_and_paragraphs_that_break_inside_korean_words(pair):
+def test_warns_when_main_css_lacks_the_body_keep_all_rule_even_without_new_layouts(pair):
     root, base = pair
+    write(root / "src" / "styles" / "main.css", CSS)
+
+    found = ck.check_korean_break(root, base)
+
+    assert keys(found) == ["korean-break"]
+    assert "원본 화면" in found[0].message
+    assert "break-keep 이 없습니다" not in found[0].message
+
+
+@pytest.mark.parametrize("selector", ["body", "body:not(.body-break)", "html, body", "body, h1"])
+def test_body_keep_all_rule_is_found_in_any_selector_that_targets_body(pair, selector):
+    root, base = pair
+    write(root / "src" / "styles" / "main.css", CSS + "@layer base {\n  " + selector + " { word-break: keep-all; }\n}\n")
+
+    assert ck.check_korean_break(root, base) == []
+
+
+def test_keep_all_on_elements_inside_body_is_not_the_body_rule(pair):
+    root, base = pair
+    write(root / "src" / "styles" / "main.css", CSS + "body p { word-break: keep-all; }\n.body { word-break: keep-all; }\n")
+
+    assert keys(ck.check_korean_break(root, base)) == ["korean-break"]
+
+
+def test_counts_new_headings_and_paragraphs_that_break_inside_korean_words(pair):
+    root, base = pair
+    write(root / "src" / "styles" / "main.css", CSS)
     add_partial(root, "_intro", '<h2 class="text-3xl font-bold">$t:home.title</h2><h3 class="text-xl break-keep">$t:home.title</h3><p class="text-sm">$t:home.title</p>')
 
     found = ck.check_korean_break(root, base)
@@ -325,7 +353,7 @@ def test_warns_about_headings_and_paragraphs_that_break_inside_korean_words(pair
     assert "2개" in found[0].message
     write(root / "src" / "styles" / "main.css", CSS + "@layer base {\n  h1, h2, h3 { word-break: keep-all; }\n}\n")
     assert "1개" in ck.check_korean_break(root, base)[0].message
-    write(root / "src" / "styles" / "main.css", CSS + "@layer base {\n  body { word-break: keep-all; }\n}\n")
+    write(root / "src" / "styles" / "main.css", CSS + KEEP_ALL)
     assert ck.check_korean_break(root, base) == []
 
 
