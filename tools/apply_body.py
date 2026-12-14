@@ -99,6 +99,28 @@ BOARD_FORM_PAGE = Path("layouts/board/form.g7.html")
 CART_LAYOUT = Path("layouts/shop/cart.g7.html")
 CHECKOUT_LAYOUT = Path("layouts/shop/checkout.g7.html")
 CART_LIST = Path("layouts/partials/shop/_cart_list.g7.html")
+# 장바구니 한 줄 — 원본은 체크·사진·정보·소계가 한 줄이라 375px 에서 정보 칸이 94px 로 줄어 「무료 / 배송」처럼 낱말이 끊겼다.
+# 휴대폰에서는 줄을 감싸 내려 소계를 정보 아래 한 줄로 보낸다(정보 칸 약 180px)
+CART_ITEM_FILE = Path("layouts/partials/shop/_cart_item.g7.html")
+SHIPPING_ROW = 'applied_shipping_policy}}" class='
+# 옛 글은 여는 줄과 그 다음 줄을 함께 잡는다 — 새 글 안에 옛 글이 그대로 들어 있으면 다시 돌릴 때 또 넣는다
+CART_ITEM_ROOT = ('  <div data-testid="cart-item" class="flex gap-4 p-4">\n', "    <!-- 체크박스 -->\n")
+CART_ITEM_SUBTOTAL = (
+    '    <div class="flex flex-col items-end justify-center">\n',
+    '      <span class="text-xs text-muted">$t:shop.cart.subtotal</span>\n',
+)
+CART_ITEM_SWAPS = (
+    (
+        "".join(CART_ITEM_ROOT),
+        CART_ITEM_ROOT[0] + '    <responsive on="mobile" class="flex flex-wrap gap-x-3 gap-y-3 p-4"/>\n' + CART_ITEM_ROOT[1],
+    ),
+    (
+        "".join(CART_ITEM_SUBTOTAL),
+        CART_ITEM_SUBTOTAL[0]
+        + '      <responsive on="mobile" class="w-full flex flex-wrap items-baseline justify-end gap-x-2 pt-3 border-t border-gray-100 dark:border-gray-700"/>\n'
+        + CART_ITEM_SUBTOTAL[1],
+    ),
+)
 ORDER_STEP_TITLES = ("$t:shop.cart.title", "$t:shop.checkout.title", "$t:shop.order_complete.title")
 FORM_FILE = Path("layouts/partials/board/types/basic/form.g7.html")
 POST_FORM_FILE = Path("layouts/partials/board/form/_post_form.g7.html")
@@ -253,6 +275,12 @@ RESTYLES = (
     # 상품 줄 — 홈의 새 구역은 머리글을 조각이 가지고 줄에는 제목을 주지 않는다(authoring 7절). 원본은 제목이 없어도
     # 빈 <h2> 를 그려 화면 읽기 프로그램이 빈 제목을 읽으므로, 제목이 있을 때만 그리고 없으면 넘김 단추만 오른쪽에 둔다
     (RAIL_FILE, RAIL_HEAD_OLD, RAIL_HEAD_NEW),
+    *((CART_ITEM_FILE, old, new) for old, new in CART_ITEM_SWAPS),
+    # 배송 정책 줄(아이콘 · 정책 이름 · / · 배송비) — 정책 이름이 길면 배송비 칸이 42px 로 줄어 「12,500원」이 꺾였다. 넘치면 다음 줄로 감싼다
+    *(
+        (relative, f'{SHIPPING_ROW}"flex items-center gap-2 mt-1">', f'{SHIPPING_ROW}"flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1">')
+        for relative in (CART_ITEM_FILE, Path("layouts/partials/shop/_checkout_items.g7.html"))
+    ),
     *((TAB_FILE, old, new) for old, new in TAB_SWAPS),
 )
 
@@ -469,7 +497,7 @@ def plan(template: Path, base: Path, asset_dir: Path = ASSET_DIR) -> dict:
         **plan_restyles(template),
         STYLE_FILE: rewrite_style(read_required(template, STYLE_FILE), (asset_dir / BODY_CSS).read_text(encoding="utf-8")),
     }
-    layouts = [planned[BOARD_LIST_FILE], *(planned[relative] for relative, _, _ in LIST_TYPES)]
+    layouts = [planned[BOARD_LIST_FILE], *(planned[relative] for relative, _, _ in LIST_TYPES), planned[CART_ITEM_FILE]]
     planned[SAFELIST_FILE] = rewrite_safelist(read_required(template, SAFELIST_FILE), responsive_tokens(layouts))
     planned[MYPAGE_TABS_FILE] = replace_span(read_required(template, MYPAGE_TABS_FILE), MYPAGE_TABS_SPAN, fragments["MYPAGE_TABS"], MYPAGE_TABS_FILE.name)
     for pattern, keys in ((LANG_FILE, LANG_KEYS), (SHOP_LANG_FILE, SHOP_LANG_KEYS), (MYPAGE_LANG_FILE, MYPAGE_LANG_KEYS)):

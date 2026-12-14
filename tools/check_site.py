@@ -13,6 +13,8 @@
     b-edge      바탕색이 있는 큰 면 안의 글이 면의 왼쪽이나 오른쪽 끝에 붙음(안쪽 여백 없음)
     b-contrast  화면에 그려진 글자색과 바탕색의 대비가 4.5(큰 글자 3) 미만(그림 위 글자, 머리, 꼬리는 빼고 본다)
     b-empty-heading  읽을 것이 없는 제목(h1~h6). 크기가 0 이어도 화면 읽기 프로그램은 빈 제목으로 읽는다
+    b-word-break     keep-all 이 걸린 낱말이 두 줄에 걸쳐 끊김(칸이 낱말보다 좁다. 「무료 / 배송」, 「38,00 / 0원」)
+    b-korean-break   keep-all 이 안 걸린 한국어가 낱말 가운데서 끊김(「확인하 / 세요」. main.css 의 body 규칙이 없다)
 
 사용법:
     python tools/check_site.py <사이트 주소> [--path . --path boards --path login ...] [--json]
@@ -136,13 +138,38 @@ SURVEY_JS = """([keyRoots]) => {
     .map((h) => { const near = h.closest('section, [aria-roledescription], [data-testid], [id]');
       return h.tagName.toLowerCase() + ' · ' + ((near && (near.getAttribute('aria-roledescription') || near.getAttribute('data-testid')
         || (/^_r_|^:r/.test(near.id) ? '' : near.id))) || (h.parentElement?.className.toString().split(' ')[0] ?? '')); });
+  // 낱말 하나가 두 줄로 끊긴 곳 — 한국어는 keep-all 이라도 칸이 낱말보다 좁으면 글자 사이에서 꺾인다(「무료 / 배송」).
+  // 글 조각마다 낱말(공백으로 나눈 2~20자, 주소·경로 모양은 뺀다)의 글자 상자가 두 줄 이상에 걸치는지 잰다
+  // keep-all 이 걸린 글이 끊겼으면 칸이 좁은 것(b-word-break), 안 걸린 글이면 한국어 줄바꿈 규칙이 없는 것(b-korean-break)
+  const brokenWords = [];
+  const looseWords = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let node = walker.nextNode(); node && brokenWords.length + looseWords.length < 12; node = walker.nextNode()) {
+    const host = node.parentElement;
+    if (!host || !shown(host, 1) || chrome(host) || inSlider(host) || host.closest('[aria-hidden="true"], .sr-only, script, style, textarea')) continue;
+    const value = node.nodeValue || '';
+    for (const match of value.matchAll(/\\S+/g)) {
+      const word = match[0];
+      if (word.length < 2 || word.length > 20 || /[\\/@:_-]/.test(word)) continue;
+      range.setStart(node, match.index); range.setEnd(node, match.index + word.length);
+      const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+      if (tops.size > 1) {
+        const box = host.closest('[data-testid], [id]');
+        const where = word + ' (' + ((box && (box.getAttribute('data-testid') || box.id)) || host.tagName.toLowerCase()) + ')';
+        (getComputedStyle(host).wordBreak === 'keep-all' ? brokenWords : looseWords).push(where);
+        break;
+      }
+    }
+  }
   const text = document.body.innerText || '';
   const keyPattern = new RegExp('(?:\\\\$t:[\\\\w.-]+|\\\\b(?:' + keyRoots.join('|') + ')\\\\.[a-z0-9_]+(?:\\\\.[a-z0-9_]+)*\\\\b)', 'g');
   style.remove();
   return { scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth,
     textLength: text.replace(/\\s+/g, '').length, squeezed: [...new Set(squeezed)], overlaps: [...new Set(overlaps)],
     rawKeys: [...new Set(text.match(keyPattern) || [])].slice(0, 10), edges: [...new Set(edges)].slice(0, 6),
-    faint: [...new Set(faint)].slice(0, 6), emptyHeadings: [...new Set(emptyHeadings)].slice(0, 6) };
+    faint: [...new Set(faint)].slice(0, 6), emptyHeadings: [...new Set(emptyHeadings)].slice(0, 6),
+    brokenWords: [...new Set(brokenWords)].slice(0, 6), looseWords: [...new Set(looseWords)].slice(0, 6) };
 }"""
 
 
@@ -208,6 +235,13 @@ def judge_page(path: str, width: int, survey: dict, console_errors: list) -> lis
     found.extend(
         Finding("b-empty-heading", path, width, f"읽을 것이 없는 제목(화면 읽기 프로그램이 빈 제목으로 읽음): {text}")
         for text in survey.get("emptyHeadings", [])
+    )
+    found.extend(
+        Finding("b-word-break", path, width, f"낱말 하나가 두 줄로 끊김(칸이 낱말보다 좁음): {text}") for text in survey.get("brokenWords", [])
+    )
+    found.extend(
+        Finding("b-korean-break", path, width, f"한국어가 낱말 가운데서 끊김(keep-all 이 안 걸림 — main.css 의 body 규칙): {text}")
+        for text in survey.get("looseWords", [])
     )
     return found
 

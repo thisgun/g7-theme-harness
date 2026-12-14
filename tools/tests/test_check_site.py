@@ -87,6 +87,24 @@ def test_reports_text_touching_panel_edges_and_faint_text():
     assert "2.69" in found[1].message
 
 
+def test_reports_words_split_across_lines_in_a_narrow_column():
+    survey = {**CLEAN, "brokenWords": ["무료배송 (cart-item)", "38,000원 (cart-item)"]}
+
+    found = cs.judge_page("/shop/cart", 375, survey, [])
+
+    assert keys(found) == ["b-word-break", "b-word-break"]
+    assert "무료배송" in found[0].message
+
+
+def test_korean_split_inside_a_word_without_keep_all_is_its_own_finding():
+    survey = {**CLEAN, "looseWords": ["확인하세요 (main_content)"]}
+
+    found = cs.judge_page("/board/notice", 375, survey, [])
+
+    assert keys(found) == ["b-korean-break"]
+    assert "keep-all" in found[0].message
+
+
 def test_reports_headings_with_nothing_to_read():
     survey = {**CLEAN, "emptyHeadings": ["h2 · 상품 줄"]}
 

@@ -89,10 +89,11 @@ def make_template(folder: Path) -> Path:
         write(folder, ab.SHOP_LANG_FILE.format(lang=lang), json.dumps({"cart": {"title": "장바구니"}}, ensure_ascii=False))
         write(folder, ab.MYPAGE_LANG_FILE.format(lang=lang), json.dumps({"tabs": {"profile": "내 정보"}}, ensure_ascii=False))
     write(folder, ab.MYPAGE_TABS_FILE, MYPAGE_TABS)
-    for relative, text in show_files().items():
-        write(folder, relative, text)
+    files = show_files()
     for relative, expression in ab.DISCOUNT_RATES:
-        write(folder, relative, discount_file(expression))
+        files[relative] = files.get(relative, "") + discount_file(expression)
+    for relative, text in files.items():
+        write(folder, relative, text)
     write(folder, ab.STYLE_FILE, "@import 'tailwindcss';\n")
     write(folder, ab.SAFELIST_FILE, "/* safelist */\nw-64 hidden\n")
     for relative, old, _ in ab.TEST_SWAPS:
@@ -261,6 +262,22 @@ def test_safelist_gets_only_missing_responsive_classes_once(folders):
     assert " w-64 " not in f" {block.split('*/', 1)[1]} "
     assert ab.apply_body(template) == []
     assert read(template, ab.SAFELIST_FILE).count(begin) == 1
+
+
+def test_cart_item_wraps_on_phones_so_the_subtotal_drops_below_the_details(folders):
+    template, _ = folders
+    ab.apply_body(template)
+
+    item = read(template, ab.CART_ITEM_FILE)
+    root = item.index('data-testid="cart-item"')
+    assert item.index('<responsive on="mobile" class="flex flex-wrap', root) < item.index("<!-- 체크박스 -->")
+    subtotal = item.index('<div class="flex flex-col items-end justify-center">')
+    assert item.index('<responsive on="mobile" class="w-full flex', subtotal) < item.index("$t:shop.cart.subtotal")
+    block = read(template, ab.SAFELIST_FILE).split(ab.MARK_BEGIN.format(name=ab.STYLE_MARK))[1]
+    assert "flex-wrap" in block and "items-baseline" in block
+    for relative in (ab.CART_ITEM_FILE, Path("layouts/partials/shop/_checkout_items.g7.html")):
+        assert 'applied_shipping_policy}}" class="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1">' in read(template, relative)
+    assert ab.apply_body(template) == []
 
 
 def test_search_field_test_measures_the_new_search_spot(folders):
