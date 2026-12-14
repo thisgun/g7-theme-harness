@@ -1,0 +1,63 @@
+    <!-- 사진형 목록 — 사진을 위에 따로 두고, 그 아래에 분류·두 줄 제목·「작성자 · 날짜 · 조회」를 쓴다. 글자를 사진 위에 겹치지 않으므로 어떤 사진에서도 읽힌다. 휴대폰 두 칸, 태블릿 세 칸, 넓은 화면 네 칸 -->
+    <div data-board-gallery="" class="border-t-2 border-gray-900 dark:border-gray-300 pt-6">
+      <grid data-type="layout" :cols="2" :gap="4" class="grid-cols-2 gap-y-8">
+        <responsive on="tablet" :cols="3" :gap="4" class="grid-cols-3 gap-y-8"/>
+        <responsive on="desktop" :cols="4" :gap="4" class="grid-cols-4 gap-y-10"/>
+        <div data-each="post in {{posts?.data?.data ?? []}}" class="relative block w-full min-w-0 text-left group cursor-pointer">
+          <!-- 칸 전체가 링크다 — 빈 링크가 칸을 덮고(z-10), 작성자 메뉴 같은 안쪽 조작은 그 위(z-20)에 둔다. 현재 목록 상태를 상세 주소에 실어 목록으로 돌아올 수 있게 한다 -->
+          <a href="/board/{{route.slug}}/{{post.id}}" :mergeQuery="true" aria-label="{{raw:post?.title ?? ''}}" class="absolute inset-0 z-10 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-blue-500 dark:focus-visible:ring-blue-400">
+            <on type="click">
+              <navigate :mergeQuery="true">
+                <query/>
+              </navigate>
+            </on>
+          </a>
+          <!-- 사진 칸 — 썸네일이 없으면 그림 아이콘. 공지는 왼쪽 위 배지, 비밀글은 열 수 없는 사람에게만 잠금을 덮는다 -->
+          <div class="relative aspect-[4/3] overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-800">
+            <img data-if="{{post?.thumbnail}}" src="{{post?.thumbnail}}" thumbPreset="md" loading="lazy" decoding="async" alt="{{raw:post?.title}}" class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105 {{(post?.status === 'blinded' || post?.deleted_at) ? 'opacity-50 grayscale' : ''}}"/>
+            <div data-if="{{!post?.thumbnail}}" class="w-full h-full flex items-center justify-center">
+              <icon name="image" size="2x" class="text-gray-400 dark:text-gray-500"/>
+            </div>
+            <div data-if="{{post?.is_secret &amp;&amp; !(post?.is_author || posts?.data?.abilities?.can_read_secret || posts?.data?.abilities?.can_manage)}}" class="absolute inset-0 bg-gray-900/50 dark:bg-gray-900/50 flex items-center justify-center">
+              <icon name="lock" size="2x" class="text-white"/>
+            </div>
+            <span data-if="{{post?.is_notice}}" class="absolute left-2 top-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-xs font-bold bg-blue-600 text-white dark:bg-blue-600">
+              <icon name="bell" size="xs" class="text-white"/>
+              <span>$t:board.notice</span>
+            </span>
+          </div>
+          <!-- 글 칸 -->
+          <div class="pt-3">
+            <span data-if="{{post?.category}}" class="inline-block truncate max-w-32 mb-1 text-xs font-medium text-blue-700 dark:text-blue-300">{{post?.category}}</span>
+            <div class="flex items-start gap-1.5 min-w-0">
+              <icon data-if="{{post?.status === 'blinded'}}" name="eye-slash" size="sm" class="mt-0.5 text-orange-600 dark:text-orange-400 flex-shrink-0"/>
+              <span data-if="{{post?.is_reply}}" class="mt-0.5 inline-flex items-center px-1.5 py-0.5 rounded-sm text-xs font-medium bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300 flex-shrink-0">RE</span>
+              <icon data-if="{{post?.is_secret}}" name="lock" size="sm" class="mt-0.5 text-muted flex-shrink-0"/>
+              <span class="min-w-0 text-[0.9375rem] font-medium leading-snug line-clamp-2 break-keep {{(post?.status === 'blinded' || post?.deleted_at) ? 'text-gray-600 dark:text-gray-400' : 'text-gray-900 dark:text-white'}}">{{raw:post?.title}}</span>
+            </div>
+            <div class="mt-1.5 flex flex-wrap items-center gap-1.5 empty:hidden">
+              <!-- 확장 자리 — 확장이 글마다 배지를 붙인다. 칸 전체 링크(z-10)가 위에 덮이므로 누르는 조각은 relative z-20 으로 올린다 -->
+              <extension-point name="board_post_row_badges" data-ref="ext_board_post_row_badges_{{post.id}}" class="contents" data-extension-point="board_post_row_badges" post="{{post}}" postId="{{post?.id}}" boardSlug="{{route?.slug}}" context="board_list"/>
+              <icon data-if="{{post?.has_attachment}}" name="paperclip" size="sm" class="text-muted flex-shrink-0"/>
+              <span data-if="{{post?.deleted_at}}" class="inline-flex items-center px-1.5 py-0.5 rounded-sm text-xs font-medium bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300 flex-shrink-0">$t:board.post.deleted_badge</span>
+              <span data-if="{{post?.is_new}}" aria-label="$t:board.new_badge" class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-red-600 dark:bg-red-600 text-white text-[0.625rem] font-bold leading-none flex-shrink-0">N</span>
+            </div>
+            <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-600 dark:text-gray-400">
+              <div class="inline-flex items-center gap-1.5 min-w-0">
+                <avatar data-if="{{_global.settings?.member?.avatar_icon_enabled !== false}}" data-type="composite" author="{{post?.author}}" size="xs" class="{{(post?.status === 'blinded' || post?.deleted_at) ? 'opacity-40' : ''}}"/>
+                <user-info data-type="composite" author="{{post?.author}}" :showDropdown="true" :stopPropagation="true" class="relative z-20 text-xs text-gray-700 dark:text-gray-300"/>
+              </div>
+              <span class="tabular-nums" title="{{post?.created_at ?? ''}}">{{post?.created_at_formatted ?? ''}}</span>
+              <span data-if="{{posts?.data?.board?.settings?.show_view_count !== false}}" class="flex items-center gap-0.5 tabular-nums">
+                <icon name="eye" size="xs"/>
+                <span>{{post?.view_count ?? 0}}</span>
+              </span>
+              <span data-if="{{post?.comment_count > 0}}" class="flex items-center gap-0.5 tabular-nums text-blue-700 dark:text-blue-300">
+                <icon name="message" size="xs"/>
+                <span>{{post?.comment_count ?? 0}}</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </grid>
+    </div>

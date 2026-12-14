@@ -8,7 +8,9 @@
        리뷰 수가 있을 때만 별점, 라벨은 사진 밖 아래. 기본 카드의 「할인율 0 이면 숫자 0 이 보이는」 결함도 고친다.
        카드 시험(ProductCard.test.tsx)의 「별 다섯 개」 묶음도 새 카드의 시험으로 바꾼다.
     2. 게시판 일반형 목록(layouts/partials/board/types/basic/index.g7.html) — 굵은 윗선의 표, 건수 줄,
-       분류 탭, 목록 아래 가운데 검색(assets/body/board-list.g7.html 을 통째로 복사).
+       분류 탭, 목록 아래 가운데 검색(assets/body/board-list.g7.html 을 통째로 복사). 갤러리형 목록
+       (types/gallery/index.g7.html)은 같은 자산의 표 자리에 사진 격자(board-gallery-grid.g7.html)를 넣어 만든다 —
+       사진 위에 글을 겹치지 않고 아래에 두 줄 제목과 「작성자 · 날짜 · 조회」, 휴대폰 두 칸·넓은 화면 네 칸.
     3. 글 보기(types/basic/show, 댓글·답글·아래 목록 조각) — 동작은 두고 겉모양만. 둥근 상자와 그림자를 굵은 윗선의
        평면으로 바꾸고 상자 안쪽 여백을 줄인다(RESTYLES 표). 테마의 지금 파일에서 그 자리만 바꾼다.
     4. 글쓰기 — 둥근 상자를 걷고 폼 위에 굵은 윗선, 넓은 화면에서 「이름표 왼쪽 | 입력칸 오른쪽」 줄, 단추는 가운데.
@@ -61,6 +63,15 @@ CARD_TEST_STARS = ("  describe('별점 (rating_avg / review_count)', () => {", "
 
 BOARD_LIST_FILE = Path("layouts/partials/board/types/basic/index.g7.html")
 BOARD_LIST_ASSET = "board-list.g7.html"
+GALLERY_FILE = Path("layouts/partials/board/types/gallery/index.g7.html")
+GALLERY_GRID_ASSET = "board-gallery-grid.g7.html"
+LIST_TABLE = ("    <!-- 표형 목록 —", "    <!-- 빈 상태 안내")
+GALLERY_HEAD = (
+    "<!-- g7-harness:board-gallery — 한국형 사진 게시판 목록. 하네스 도구(apply_body.py)가 일반형 목록 자산(board-list)의 "
+    "표 자리에 사진 격자(board-gallery-grid)를 넣어 만들고 통째로 갈아 끼우므로, 손으로 고친 내용은 다음 적용 때 사라진다. "
+    "머리·분류 탭·건수 줄·아래 검색은 일반형 목록과 같다. -->\n"
+    '<partial description="게시판 갤러리형(gallery) 인덱스 — 한국형 목록. 헤더 + 분류 탭 + 건수 줄 + 사진 격자 + 빈상태 + 글쓰기 + 페이지네이션 + 아래 검색">\n'
+)
 
 SHOW_FILE = Path("layouts/partials/board/types/basic/show.g7.html")
 COMMENT_FILE = Path("layouts/partials/board/show/_comment_section.g7.html")
@@ -125,6 +136,12 @@ def rewrite_card(source: str, fragments: dict) -> str:
     return replace_span(text, CARD_STARS, "", label)
 
 
+def compose_gallery(board_list: str, grid: str) -> str:
+    """일반형 목록의 머리 두 줄과 표 자리를 갤러리 것으로 바꾼다 — 머리·탭·건수·검색을 한 곳에서만 고치게 한다."""
+    head_end = board_list.index("\n", board_list.index("<partial ")) + 1
+    return GALLERY_HEAD + replace_span(board_list[head_end:], LIST_TABLE, grid, BOARD_LIST_ASSET)
+
+
 def rewrite_card_test(source: str, fragments: dict) -> str:
     """기본 템플릿 카드 시험의 「별 다섯 개」 묶음을 한국형 카드의 시험으로 바꾼다."""
     return replace_span(source, CARD_TEST_STARS, fragments["CARD_TEST"], "ProductCard.test.tsx")
@@ -175,13 +192,15 @@ def resolve_base(template: Path, base: Path | None) -> Path:
 
 def plan(template: Path, base: Path, asset_dir: Path = ASSET_DIR) -> dict:
     """고칠 파일의 새 내용을 모두 만든다. 하나라도 만들 수 없으면 아무것도 쓰기 전에 멈춘다."""
-    for relative in (CARD_FILE, CARD_TEST_FILE, BOARD_LIST_FILE):
+    for relative in (CARD_FILE, CARD_TEST_FILE, BOARD_LIST_FILE, GALLERY_FILE):
         read_required(template, relative)
     fragments = load_fragments(asset_dir)
+    board_list = (asset_dir / BOARD_LIST_ASSET).read_text(encoding="utf-8")
     planned = {
+        GALLERY_FILE: compose_gallery(board_list, (asset_dir / GALLERY_GRID_ASSET).read_text(encoding="utf-8")),
         CARD_FILE: rewrite_card(read_required(base, CARD_FILE), fragments),
         CARD_TEST_FILE: rewrite_card_test(read_required(base, CARD_TEST_FILE), fragments),
-        BOARD_LIST_FILE: (asset_dir / BOARD_LIST_ASSET).read_text(encoding="utf-8"),
+        BOARD_LIST_FILE: board_list,
         **plan_restyles(template),
         STYLE_FILE: rewrite_style(read_required(template, STYLE_FILE), (asset_dir / BODY_CSS).read_text(encoding="utf-8")),
     }

@@ -56,6 +56,7 @@ def make_template(folder: Path) -> Path:
     write(folder, ab.CARD_FILE, CARD)
     write(folder, ab.CARD_TEST_FILE, CARD_TEST)
     write(folder, ab.BOARD_LIST_FILE, "<partial>old list</partial>\n")
+    write(folder, ab.GALLERY_FILE, "<partial>old gallery</partial>\n")
     for lang in ("ko", "en"):
         write(folder, ab.LANG_FILE.format(lang=lang), json.dumps({"write": "글쓰기"}, ensure_ascii=False))
     for relative, text in show_files().items():
@@ -110,6 +111,18 @@ def test_board_list_is_copied_from_asset(folders):
     board = read(template, ab.BOARD_LIST_FILE)
     assert board == (ab.ASSET_DIR / ab.BOARD_LIST_ASSET).read_text(encoding="utf-8")
     assert "data-board-list=\"korean\"" in board
+
+
+def test_gallery_shares_list_head_and_swaps_table_for_photo_grid(folders):
+    template, _ = folders
+    ab.apply_body(template)
+    gallery = read(template, ab.GALLERY_FILE)
+    board = read(template, ab.BOARD_LIST_FILE)
+    assert gallery.startswith("<!-- g7-harness:board-gallery")
+    assert gallery.count("<partial ") == 1 and "갤러리형(gallery)" in gallery
+    assert "data-board-gallery" in gallery and "data-board-table" not in gallery
+    for shared in ("data-board-categories", "data-board-total", "data-board-search", "_write_button.g7.html"):
+        assert shared in gallery and shared in board
 
 
 def test_lang_keys_are_added_but_existing_ones_kept(folders):
