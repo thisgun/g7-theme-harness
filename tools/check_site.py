@@ -10,6 +10,8 @@
     b-overlap   버튼·링크가 일반 흐름의 옆 요소와 겹침
     b-rawkey    번역 키 원문이 화면에 그대로 보임
     b-hidden    등장 연출을 단 요소가 맨 아래까지 내려도 숨은 채 남음
+    b-edge      바탕색이 있는 큰 면 안의 글이 면의 왼쪽이나 오른쪽 끝에 붙음(안쪽 여백 없음)
+    b-contrast  화면에 그려진 글자색과 바탕색의 대비가 4.5(큰 글자 3) 미만(그림 위 글자, 머리, 꼬리는 빼고 본다)
 
 사용법:
     python tools/check_site.py <사이트 주소> [--path . --path boards --path login ...] [--json]
@@ -91,12 +93,46 @@ SURVEY_JS = """([keyRoots]) => {
       break;
     }
   }
+  // 어떤 색 표기(oklch 등)든 화면에 칠해 RGB 로 읽는다 — 계산된 색은 표기 그대로 나와 숫자만 떼어 읽으면 틀린다
+  const paintCanvas = document.createElement('canvas'); paintCanvas.width = 1; paintCanvas.height = 1;
+  const paint = paintCanvas.getContext('2d', { willReadFrequently: true });
+  const rgb = (value) => { paint.clearRect(0, 0, 1, 1); paint.fillStyle = '#000'; paint.fillStyle = value; paint.fillRect(0, 0, 1, 1);
+    return [...paint.getImageData(0, 0, 1, 1).data.slice(0, 3)]; };
+  const alpha = (value) => { paint.clearRect(0, 0, 1, 1); paint.fillStyle = 'rgba(0,0,0,0)'; paint.fillStyle = value; paint.fillRect(0, 0, 1, 1);
+    return paint.getImageData(0, 0, 1, 1).data[3] / 255; };
+  const pageRgb = rgb(getComputedStyle(document.body).backgroundColor);
+  const nearPage = (el) => { const c = rgb(getComputedStyle(el).backgroundColor);
+    return c.length === 3 && pageRgb.length === 3 && c.reduce((sum, v, i) => sum + Math.abs(v - pageRgb[i]), 0) < 30; };
+  const chrome = (el) => !!el.closest('header, footer, nav, .g7-site-header, [role="dialog"]');
+  const leaves = (box) => [...box.querySelectorAll('p, h1, h2, h3, h4, li, dd, dt, span')]
+    .filter((t) => t.children.length === 0 && (t.textContent || '').trim().length > 1 && shown(t, 1));
+  const edges = blocks.filter(([el, r]) => r.width >= 320 && r.width < window.innerWidth - 2 && r.height >= 120 && !chrome(el)
+      && !nearPage(el) && !el.querySelector('.hs-slider, .swiper'))
+    .filter(([el, r]) => { const inner = leaves(el).map((t) => t.getBoundingClientRect()); if (!inner.length) return false;
+      const left = Math.min(...inner.map((t) => t.left)) - r.left; const right = r.right - Math.max(...inner.map((t) => t.right));
+      return left < 4 || right < 4; })
+    .map(([el]) => el.className.toString().split(' ')[0] || el.tagName.toLowerCase());
+  const channel = (v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+  const luminance = (c) => 0.2126 * channel(c[0]) + 0.7152 * channel(c[1]) + 0.0722 * channel(c[2]);
+  const backdrop = (el) => { for (let n = el; n; n = n.parentElement) { const s = getComputedStyle(n);
+      if (s.backgroundImage !== 'none') return null; if (painted(n)) return rgb(s.backgroundColor); }
+    return rgb(getComputedStyle(document.body).backgroundColor); };
+  const faint = [...document.querySelectorAll('p, h1, h2, h3, h4, li, dd, dt, td, th, label, span, a')]
+    .filter((t) => t.children.length === 0 && (t.textContent || '').trim().length > 1 && shown(t, 1) && !chrome(t) && !inSlider(t)
+      && !t.closest('[aria-hidden="true"], [disabled], .sr-only'))
+    .map((t) => { const s = getComputedStyle(t); const fg = rgb(s.color); const bg = backdrop(t);
+      if (!bg || alpha(s.color) < 1 || parseFloat(s.opacity) < 1) return null;
+      const [hi, lo] = [luminance(fg), luminance(bg)].sort((a, b) => b - a); const ratio = (hi + 0.05) / (lo + 0.05);
+      const size = parseFloat(s.fontSize); const large = size >= 24 || (size >= 18.66 && parseInt(s.fontWeight, 10) >= 700);
+      return ratio < (large ? 3 : 4.5) ? (t.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 16) + ' ' + ratio.toFixed(2) : null; })
+    .filter(Boolean);
   const text = document.body.innerText || '';
   const keyPattern = new RegExp('(?:\\\\$t:[\\\\w.-]+|\\\\b(?:' + keyRoots.join('|') + ')\\\\.[a-z0-9_]+(?:\\\\.[a-z0-9_]+)+\\\\b)', 'g');
   style.remove();
   return { scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth,
     textLength: text.replace(/\\s+/g, '').length, squeezed: [...new Set(squeezed)], overlaps: [...new Set(overlaps)],
-    rawKeys: [...new Set(text.match(keyPattern) || [])].slice(0, 10) };
+    rawKeys: [...new Set(text.match(keyPattern) || [])].slice(0, 10), edges: [...new Set(edges)].slice(0, 6),
+    faint: [...new Set(faint)].slice(0, 6) };
 }"""
 
 
@@ -152,6 +188,12 @@ def judge_page(path: str, width: int, survey: dict, console_errors: list) -> lis
     found.extend(Finding("b-rawkey", path, width, f"번역 키 원문이 보임: {text}") for text in survey.get("rawKeys", []))
     found.extend(
         Finding("b-hidden", path, width, f"맨 아래까지 내려도 등장하지 않고 숨어 있음: {text}") for text in survey.get("stuckHidden", [])
+    )
+    found.extend(
+        Finding("b-edge", path, width, f"색 면 안의 글이 면 가장자리에 붙어 있음(안쪽 여백 없음): {text}") for text in survey.get("edges", [])
+    )
+    found.extend(
+        Finding("b-contrast", path, width, f"글자와 바탕의 대비가 모자람(기준 4.5, 큰 글자 3): {text}") for text in survey.get("faint", [])
     )
     return found
 

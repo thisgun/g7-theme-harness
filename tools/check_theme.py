@@ -43,6 +43,8 @@ CONTRAST_PAIRS = (
     ("gray-400", "gray-900", "어두운 테마 바탕 위 보조 글자"),
     ("#ffffff", "cta-600", "행동 유도 버튼의 흰 글자"),
 )
+# 운영자에게 하는 말 — 화면 문구에 들어가면 방문자에게 그대로 보인다
+OPERATOR_NOTE = re.compile(r"(?:입력해\s*주세요|입력하세요|교체해\s*주세요|교체하세요|교체해야|바꿔\s*주세요|준비된\s*뒤\s*연결|실제\s*[^\s]+\s*정보로)")
 DEFAULT_ACCENT = "blue"
 BLUE_TOKEN = re.compile(r"--color-blue-\d{2,3}:\s*#[0-9a-fA-F]{6}")
 # 포인트 색 규칙과 그 본문. 원본이 넣어 둔 규칙은 Tailwind 의 다른 색 이름(var(--color-indigo-600) 등)을 가리킨다
@@ -72,7 +74,8 @@ TABLET_VARIANT = re.compile(r'<responsive\b[^>]*on="tablet"[^>]*class="[^"]*(?<!
 SHOP_SORTS = frozenset({"latest", "sales", "price_asc", "price_desc", "reviews"})
 SORT_PARAM = re.compile(r"/products\?(?:[^\"'\s]*&(?:amp;)?)?sort=([A-Za-z0-9_-]+)")
 CATEGORY_PARAM = re.compile(r"/products\?(?:[^\"'\s]*&(?:amp;)?)?category=([A-Za-z0-9_-]+)")
-HEADING_CLASS = re.compile(r'<h[1-3]\b[^>]*\bclass="([^"]*)"')
+TEXT_CLASS = re.compile(r'<(h[1-3]|p)\b[^>]*\bclass="([^"]*)"')
+BODY_KEEP_RULE = re.compile(r"(?<![\w.#-])body\s*\{[^}]*word-break:\s*keep-all")
 HEADING_KEEP_RULE = re.compile(r"h1\s*,\s*h2\s*,\s*h3[^{]*\{[^}]*word-break:\s*keep-all")
 CSS_ESCAPE = re.compile(r"[^A-Za-z0-9_-]")
 RADIUS_STEPS = ("xs", "sm", "md", "lg", "xl", "2xl", "3xl")
@@ -242,6 +245,40 @@ def check_translation_keys(root: Path) -> list:
         for key in sorted(keys)
         for name, tree in langs.items()
         if not has_key(tree, key)
+    ]
+
+
+def lang_value(tree: dict, dotted: str):
+    node = tree
+    for part in dotted.split("."):
+        if not isinstance(node, dict) or part not in node:
+            return None
+        node = node[part]
+    return node if isinstance(node, str) else None
+
+
+def check_operator_notes(root: Path, base: Path) -> list:
+    """새 레이아웃이 화면에 띄우는 문구에 운영자에게 하는 말(「입력해 주세요」, 「교체해 주세요」)이 섞였는지 본다.
+
+    그런 말은 방문자에게 그대로 보인다. 운영자에게 남길 말은 조각의 주석에 쓰고, 화면에는 방문자에게 하는 말을 둔다.
+    """
+    ko = root / "lang" / "ko.json"
+    if not ko.is_file():
+        return []
+    tree = load_lang(ko)
+    used = set()
+    for name in relative_names(root) - relative_names(base):
+        used.update(TRANSLATION_KEY.findall(strip_comments(read(root / name))))
+    notes = sorted(key for key in used if OPERATOR_NOTE.search(lang_value(tree, key) or ""))
+    if not notes:
+        return []
+    shown = ", ".join(notes[:6]) + (" 등" if len(notes) > 6 else "")
+    return [
+        Finding(
+            ERROR,
+            "operator-note",
+            f"화면 문구 {len(notes)}개가 운영자에게 하는 말입니다(방문자에게 그대로 보임). 방문자에게 하는 말로 바꾸고 안내는 조각의 주석으로 옮기기: {shown}",
+        )
     ]
 
 
@@ -435,23 +472,27 @@ def check_shape(root: Path) -> list:
 
 
 def check_korean_break(root: Path, base: Path) -> list:
-    """새 레이아웃의 제목(h1~h3)이 낱말 가운데에서 줄을 바꾸지 않는지 본다.
+    """새 레이아웃의 제목(h1~h3)과 문단(p)이 낱말 가운데에서 줄을 바꾸지 않는지 본다.
 
-    break-keep 을 단 제목이거나, main.css 가 제목에 word-break: keep-all 을 걸어 두었으면 된다.
+    break-keep 을 달았거나, main.css 가 body 에(제목은 h1, h2, h3 에도) word-break: keep-all 을 걸어 두었으면 된다.
+    한국어는 기본 줄바꿈이 글자 사이 어디서나 끊어서, 「살핍니 / 다」처럼 낱말이 갈린다.
     """
     css = root / "src" / "styles" / "main.css"
-    if css.is_file() and HEADING_KEEP_RULE.search(CSS_COMMENT.sub("", read(css))):
+    rules = CSS_COMMENT.sub("", read(css)) if css.is_file() else ""
+    if BODY_KEEP_RULE.search(rules):
         return []
+    tags = ("p",) if HEADING_KEEP_RULE.search(rules) else ("h1", "h2", "h3", "p")
     loose = 0
     for name in relative_names(root) - relative_names(base):
-        loose += sum(1 for value in HEADING_CLASS.findall(strip_comments(read(root / name))) if "break-keep" not in value.split())
+        for tag, value in TEXT_CLASS.findall(strip_comments(read(root / name))):
+            loose += tag in tags and "break-keep" not in value.split()
     if not loose:
         return []
     return [
         Finding(
             WARNING,
             "korean-break",
-            f"새 레이아웃의 제목 {loose}개에 break-keep 이 없습니다. 한국어 제목이 낱말 가운데에서 끊깁니다(제목마다 break-keep 을 달거나 main.css 에 h1, h2, h3 {{ word-break: keep-all; }})",
+            f"새 레이아웃의 제목·문단 {loose}개에 break-keep 이 없습니다. 한국어가 낱말 가운데에서 끊깁니다(main.css 의 @layer base 에 body {{ word-break: keep-all; overflow-wrap: break-word; }} 를 한 번 적거나 각각 break-keep 을 단다)",
         )
     ]
 
@@ -576,6 +617,7 @@ def run_checks(root: Path, base: Path) -> list:
         *check_hero_not_hardcoded(root),
         *check_new_layout_text(root, base),
         *check_translation_keys(root),
+        *check_operator_notes(root, base),
         *check_contrast(root),
         *check_color_format(root),
         *check_accent_setting(root),

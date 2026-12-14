@@ -78,6 +78,15 @@ def test_rate_limit_noise_from_the_tool_itself_is_not_a_page_error():
     assert not cs.is_page_error("warning", "deprecated")
 
 
+def test_reports_text_touching_panel_edges_and_faint_text():
+    survey = {**CLEAN, "edges": ["law-people"], "faint": ["OUR PEOPLE 2.69"]}
+
+    found = cs.judge_page("/", 1440, survey, [])
+
+    assert keys(found) == ["b-edge", "b-contrast"]
+    assert "2.69" in found[1].message
+
+
 def test_empty_page_is_reported_alone_because_other_measurements_mean_nothing():
     survey = {**CLEAN, "textLength": 3, "scrollWidth": 999}
 

@@ -279,17 +279,31 @@ def test_accent_setting_is_free_when_the_theme_keeps_the_default_blue(pair):
     assert ck.check_accent_setting(root) == []
 
 
-def test_warns_about_headings_that_break_inside_korean_words(pair):
+def test_warns_about_headings_and_paragraphs_that_break_inside_korean_words(pair):
     root, base = pair
-    add_partial(root, "_intro", '<h2 class="text-3xl font-bold">$t:home.title</h2><h3 class="text-xl break-keep">$t:home.title</h3>')
+    add_partial(root, "_intro", '<h2 class="text-3xl font-bold">$t:home.title</h2><h3 class="text-xl break-keep">$t:home.title</h3><p class="text-sm">$t:home.title</p>')
 
     found = ck.check_korean_break(root, base)
 
     assert keys(found) == ["korean-break"]
-    assert "1개" in found[0].message
+    assert "2개" in found[0].message
     write(root / "src" / "styles" / "main.css", CSS + "@layer base {\n  h1, h2, h3 { word-break: keep-all; }\n}\n")
+    assert "1개" in ck.check_korean_break(root, base)[0].message
+    write(root / "src" / "styles" / "main.css", CSS + "@layer base {\n  body { word-break: keep-all; }\n}\n")
     assert ck.check_korean_break(root, base) == []
 
+
+def test_reports_operator_notes_shown_to_visitors(pair):
+    root, base = pair
+    write(root / "lang" / "partial" / "ko" / "home.json", json.dumps({"title": "제목", "note": "실제 매장 주소를 입력해 주세요"}))
+    add_partial(root, "_visit", '<p class="text-sm break-keep">$t:home.note</p>')
+
+    found = ck.check_operator_notes(root, base)
+
+    assert keys(found) == ["operator-note"]
+    assert "home.note" in found[0].message
+    write(root / "lang" / "partial" / "ko" / "home.json", json.dumps({"title": "제목", "note": "방문 상담은 예약 후 진행합니다."}))
+    assert ck.check_operator_notes(root, base) == []
 
 def radius_block(values: str) -> str:
     steps = "".join(f"  --radius-{step}: {value};\n" for step, value in zip(ck.RADIUS_STEPS, values.split()))
