@@ -1,5 +1,6 @@
 """apply_header 의 구간 갈아 끼우기 시험(기본 템플릿의 표식 문장만 가진 작은 본보기로 본다)."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -102,7 +103,14 @@ const Footer = ({
 };
 """
 
-LAYOUT = '<footer data-ref="footer" documentAvailability="{{pageAvailability?.data?.items ?? null}}">\n</footer>\n'
+LAYOUT = (
+    '    <div data-ref="main_content_area" class="flex-1">\n'
+    '      <container data-type="layout" data-ref="page_top" data-slot="page_top" class="g7-page-top w-full"/>\n'
+    "    </div>\n"
+    '<footer data-ref="footer" documentAvailability="{{pageAvailability?.data?.items ?? null}}">\n</footer>\n'
+)
+COMPONENTS = '{"components": {"basic": [], "composite": [{"name": "Header", "type": "composite"}, {"name": "Footer", "type": "composite"}]}}'
+INDEX = "export { default as Header } from './Header';\n\nexport const compositeComponents = {\n  Header: () => import('./Header'),\n};\n"
 STYLE = ".g7-site-header {\n  transition: none;\n}\n"
 
 
@@ -114,6 +122,8 @@ def template(tmp_path: Path) -> Path:
         (ah.FOOTER_FILE, FOOTER),
         (ah.LAYOUT_FILE, LAYOUT),
         (ah.STYLE_FILE, STYLE),
+        (ah.COMPONENTS_FILE, COMPONENTS),
+        (ah.COMPOSITE_INDEX, INDEX),
         (Path("template.json"), "{}"),
     ):
         (root / relative).parent.mkdir(parents=True, exist_ok=True)
@@ -168,6 +178,7 @@ def test_layout_passes_locale_shop_and_login_to_the_footer(template):
 
     assert 'documentAvailability="{{pageAvailability?.data?.items ?? null}}" availableLocales="{{$locales}}"' in layout
     assert layout.rstrip().endswith("</footer>")
+    assert layout.index('data-ref="sub_page_header"') < layout.index('data-ref="page_top"')
     assert "loggedIn=" in layout
 
 
@@ -179,7 +190,7 @@ def test_style_and_new_components_are_added(template):
         assert (template / ah.COMPONENT_DIR / name).is_file()
     for name, directory in ah.NEW_TESTS.items():
         assert (template / directory / name).is_file()
-    assert len(changed) == 4 + len(ah.NEW_COMPONENTS) + len(ah.NEW_TESTS)
+    assert len(changed) == 6 + len(ah.NEW_COMPONENTS) + len(ah.NEW_TESTS)
 
 
 def test_second_run_changes_nothing(template):
@@ -193,7 +204,7 @@ def test_second_run_changes_nothing(template):
 def test_dry_run_writes_nothing(template):
     changed = ah.apply_one_row_header(template, dry_run=True)
 
-    assert len(changed) == 4 + len(ah.NEW_COMPONENTS) + len(ah.NEW_TESTS)
+    assert len(changed) == 6 + len(ah.NEW_COMPONENTS) + len(ah.NEW_TESTS)
     assert read(template, ah.HEADER_FILE) == HEADER
     assert not (template / ah.COMPONENT_DIR / "HeaderMegaMenu.tsx").exists()
 
@@ -253,6 +264,23 @@ def test_update_needs_an_applied_template_a_base_and_the_style_markers(template,
 
     assert "표식" in str(error.value)
     assert read(template, ah.HEADER_FILE) == header
+
+
+def test_sub_page_header_is_registered_once_for_layout_tags(template, base):
+    ah.apply_one_row_header(template)
+
+    components = json.loads(read(template, ah.COMPONENTS_FILE))
+    names = [item["name"] for item in components["components"]["composite"]]
+    index = read(template, ah.COMPOSITE_INDEX)
+    assert names == ["Header", "SubPageHeader", "Footer"]
+    assert "export { default as SubPageHeader } from './SubPageHeader';" in index
+    assert "  SubPageHeader: () => import('./SubPageHeader')," in index
+    assert (template / ah.COMPONENT_DIR / "SubPageHeader.tsx").is_file()
+
+    ah.apply_one_row_header(template, update=True, base=base)
+    assert read(template, ah.LAYOUT_FILE).count('data-ref="sub_page_header"') == 1
+    assert [item["name"] for item in json.loads(read(template, ah.COMPONENTS_FILE))["components"]["composite"]].count("SubPageHeader") == 1
+    assert read(template, ah.COMPOSITE_INDEX).count("SubPageHeader: () =>") == 1
 
 
 def test_missing_marker_stops_before_any_file_is_written(template):

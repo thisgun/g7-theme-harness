@@ -155,7 +155,7 @@ const toEntry = (item: HeaderMenuItem, key: string, ctx: MenuContext): MenuEntry
     if (!ctx.shopEnabled) return null;
     const label = pickLocalizedLabel(item.label, ctx.locale) || ctx.t('nav.shop');
 
-    return { ...productsLeaf(key, label, ctx), children: [productsLeaf(`${key}-products`, ctx.t('nav.products'), ctx), reviewsLeaf(`${key}-reviews`, ctx)] };
+    return { ...productsLeaf(key, label, ctx), children: [productsLeaf(`${key}-products`, ctx.t('shop.all_products'), ctx), reviewsLeaf(`${key}-reviews`, ctx)] };
   }
 
   if (item.kind === 'boards') {

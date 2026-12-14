@@ -29,6 +29,7 @@ main.css 는 표식으로 감싼 구간만 갈아 끼운다. 달라진 파일만
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -36,7 +37,7 @@ ASSET_DIR = Path(__file__).resolve().parents[1] / "assets" / "one-row-header"
 FRAGMENT_FILE = "fragments.txt"
 FRAGMENT_MARK = "@@@@ "
 COMPONENT_DIR = Path("src/components/composite")
-NEW_COMPONENTS = ("HeaderMegaMenu.tsx", "LanguageMenu.tsx", "headerMenuModel.ts")
+NEW_COMPONENTS = ("HeaderMegaMenu.tsx", "LanguageMenu.tsx", "headerMenuModel.ts", "SubPageHeader.tsx")
 TEST_DIR = COMPONENT_DIR / "__tests__"
 # 한 줄 머리에 맞춘 시험 — 같은 이름의 원본 시험(HeaderMenu, HeaderPropRender, HeaderRecentSearch)은 이것으로 바뀐다
 # {자산 파일 이름: 템플릿 안에서 놓일 폴더}
@@ -59,6 +60,38 @@ HEADER_FILE = COMPONENT_DIR / "Header.tsx"
 FOOTER_FILE = COMPONENT_DIR / "Footer.tsx"
 LAYOUT_FILE = Path("layouts/_user_base.g7.html")
 STYLE_FILE = Path("src/styles/main.css")
+# 서브 비주얼(SubPageHeader) — 레이아웃 태그로 쓰려면 components.json 과 composite/index.ts 에 등록해야 한다
+COMPONENTS_FILE = Path("components.json")
+COMPOSITE_INDEX = COMPONENT_DIR / "index.ts"
+SUB_HEADER = "SubPageHeader"
+INDEX_EXPORT_AFTER = "export { default as Header } from './Header';\n"
+INDEX_LOADER_AFTER = "  Header: () => import('./Header'),\n"
+# 본문 영역 상자를 여는 줄 — 서브 비주얼을 그 첫 자식으로 넣는다(본문 자리 앞의 기존 설명 주석과 붙지 않게)
+LAYOUT_CONTENT_AREA = '    <div data-ref="main_content_area" class="flex-1">\n'
+SUB_HEADER_SIGN = 'data-ref="sub_page_header"'
+SUB_HEADER_TAG = (
+    "      <!-- 서브 비주얼 — 홈이 아닌 화면의 본문 위 띠. 지금 화면이 속한 머리 메뉴 묶음의 이름·소개·이동 경로와\n"
+    "           같은 묶음의 다른 화면으로 가는 탭을 그린다(소개는 메가 메뉴의 nav.mega.<id> 문구). 홈에서는 그리지 않는다 -->\n"
+    '      <sub-page-header data-type="composite" data-ref="sub_page_header" menu="{{_computed.siteMenu}}" boards="{{boards.data ?? []}}"'
+    " boardEnabled=\"{{_global.activeModules?.includes('sirsoft-board') ?? true}}\""
+    " shopEnabled=\"{{_global.activeModules?.includes('sirsoft-ecommerce') ?? true}}\""
+    " shopBase=\"{{_global.shopBase ?? '/shop'}}\" currentLocale=\"{{$locale}}\"/>\n"
+)
+SUB_HEADER_SPEC = {
+    "name": SUB_HEADER,
+    "type": "composite",
+    "description": "서브 비주얼과 메뉴 탭 — 홈이 아닌 화면의 본문 위 띠(머리 메뉴 묶음의 이름, 소개, 이동 경로, 같은 묶음의 탭)",
+    "path": "src/components/composite/SubPageHeader.tsx",
+    "autoBinding": False,
+    "props": {
+        "menu": {"type": "array", "required": False, "description": "템플릿 설정 header.menu 를 거른 값(머리와 같은 값)"},
+        "boards": {"type": "array", "required": False, "description": "게시판 목록 — 메뉴에 없는 게시판 화면의 탭"},
+        "boardEnabled": {"type": "boolean", "required": False, "default": True, "description": "게시판 모듈 사용 여부"},
+        "shopEnabled": {"type": "boolean", "required": False, "default": False, "description": "쇼핑몰 모듈 사용 여부"},
+        "shopBase": {"type": "string", "required": False, "default": "/shop", "description": "쇼핑몰 주소 앞머리"},
+        "currentLocale": {"type": "string", "required": False, "default": "ko", "description": "현재 언어"},
+    },
+}
 APPLIED_SIGN = "HeaderMegaMenu"
 
 # 기본 템플릿 Header.tsx 의 표식 문장 — (걷어 낼 구간의 첫 문장, 구간 바로 뒤에 남길 문장)
@@ -171,6 +204,47 @@ def rewrite_layout(source: str, fragments: dict) -> str:
     return source[:position] + fragments["LAYOUT_ATTRS"].rstrip("\n") + source[position:]
 
 
+def add_sub_header(source: str) -> str:
+    """베이스 레이아웃의 본문 자리 바로 앞에 서브 비주얼 태그를 넣는다(이미 있으면 그대로)."""
+    if SUB_HEADER_SIGN in source:
+        return source
+    position = find_once(source, LAYOUT_CONTENT_AREA, "_user_base.g7.html") + len(LAYOUT_CONTENT_AREA)
+    return source[:position] + SUB_HEADER_TAG + source[position:]
+
+
+def register_component(source: str) -> str:
+    """components.json 의 composite 목록에 서브 비주얼을 등록한다(이미 있으면 그대로)."""
+    data = json.loads(source)
+    composites = (data.get("components") or {}).get("composite")
+    if not isinstance(composites, list):
+        raise ApplyError("components.json: components.composite 목록이 없습니다")
+    if any(item.get("name") == SUB_HEADER for item in composites if isinstance(item, dict)):
+        return source
+    at = next((i + 1 for i, item in enumerate(composites) if isinstance(item, dict) and item.get("name") == "Header"), len(composites))
+    composites.insert(at, SUB_HEADER_SPEC)
+    return json.dumps(data, ensure_ascii=False, indent=4) + "\n"
+
+
+def register_export(source: str) -> str:
+    """composite/index.ts 에 서브 비주얼의 내보내기와 지연 로딩 항목을 넣는다(이미 있으면 그대로)."""
+    if SUB_HEADER in source:
+        return source
+    label = "composite/index.ts"
+    position = find_once(source, INDEX_EXPORT_AFTER, label) + len(INDEX_EXPORT_AFTER)
+    text = source[:position] + f"export {{ default as {SUB_HEADER} }} from './{SUB_HEADER}';\n" + source[position:]
+    position = find_once(text, INDEX_LOADER_AFTER, label) + len(INDEX_LOADER_AFTER)
+    return text[:position] + f"  {SUB_HEADER}: () => import('./{SUB_HEADER}'),\n" + text[position:]
+
+
+def plan_sub_header(template: Path, layout: str) -> dict:
+    """서브 비주얼에 필요한 세 파일(레이아웃, 등록 두 곳)의 새 내용."""
+    return {
+        LAYOUT_FILE: add_sub_header(layout),
+        COMPONENTS_FILE: register_component(read_required(template, COMPONENTS_FILE)),
+        COMPOSITE_INDEX: register_export(read_required(template, COMPOSITE_INDEX)),
+    }
+
+
 def marked(name: str, body: str) -> str:
     """도구가 통째로 갈아 끼우는 구간 — 시작과 끝 표식으로 감싼다."""
     return f"{MARK_BEGIN.format(name=name)}\n{body.rstrip(chr(10))}\n{MARK_END.format(name=name)}\n"
@@ -217,7 +291,8 @@ def read_required(folder: Path, relative: Path) -> str:
 
 def plan(template: Path, fragments: dict) -> dict:
     """처음 적용할 때 고칠 파일의 새 내용을 모두 만든다. 하나라도 만들 수 없으면 아무것도 쓰기 전에 멈춘다."""
-    return {relative: rewrite(read_required(template, relative), fragments) for relative, rewrite in REWRITES}
+    planned = {relative: rewrite(read_required(template, relative), fragments) for relative, rewrite in REWRITES}
+    return {**planned, **plan_sub_header(template, planned[LAYOUT_FILE])}
 
 
 def plan_update(template: Path, base: Path, fragments: dict) -> dict:
@@ -229,8 +304,8 @@ def plan_update(template: Path, base: Path, fragments: dict) -> dict:
     }
     layout = read_required(template, LAYOUT_FILE)
     if fragments["LAYOUT_ATTRS"].strip() not in layout:
-        planned[LAYOUT_FILE] = rewrite_layout(layout, fragments)
-    return planned
+        layout = rewrite_layout(layout, fragments)
+    return {**planned, **plan_sub_header(template, layout)}
 
 
 def differs(target: Path, content: bytes) -> bool:

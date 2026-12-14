@@ -127,7 +127,7 @@ SURVEY_JS = """([keyRoots]) => {
       return ratio < (large ? 3 : 4.5) ? (t.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 16) + ' ' + ratio.toFixed(2) : null; })
     .filter(Boolean);
   const text = document.body.innerText || '';
-  const keyPattern = new RegExp('(?:\\\\$t:[\\\\w.-]+|\\\\b(?:' + keyRoots.join('|') + ')\\\\.[a-z0-9_]+(?:\\\\.[a-z0-9_]+)+\\\\b)', 'g');
+  const keyPattern = new RegExp('(?:\\\\$t:[\\\\w.-]+|\\\\b(?:' + keyRoots.join('|') + ')\\\\.[a-z0-9_]+(?:\\\\.[a-z0-9_]+)*\\\\b)', 'g');
   style.remove();
   return { scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth,
     textLength: text.replace(/\\s+/g, '').length, squeezed: [...new Set(squeezed)], overlaps: [...new Set(overlaps)],
