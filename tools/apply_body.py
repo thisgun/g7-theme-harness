@@ -11,6 +11,8 @@
        분류 탭, 목록 아래 가운데 검색(assets/body/board-list.g7.html 을 통째로 복사). 갤러리형 목록
        (types/gallery/index.g7.html)은 같은 자산의 표 자리에 사진 격자(board-gallery-grid.g7.html)를 넣어 만든다 —
        사진 위에 글을 겹치지 않고 아래에 두 줄 제목과 「작성자 · 날짜 · 조회」, 휴대폰 두 칸·넓은 화면 네 칸.
+       카드형 목록(types/card/index.g7.html)은 같은 자산에 웹진형 줄 목록(board-card-rows.g7.html)을 넣는다 —
+       줄마다 왼쪽 사진, 오른쪽 분류·제목·요약 두 줄·「작성자 · 날짜 · 조회」(LIST_TYPES 표).
     3. 글 보기(types/basic/show, 댓글·답글·아래 목록 조각) — 동작은 두고 겉모양만. 둥근 상자와 그림자를 굵은 윗선의
        평면으로 바꾸고 상자 안쪽 여백을 줄인다(RESTYLES 표). 테마의 지금 파일에서 그 자리만 바꾼다.
     4. 글쓰기 — 둥근 상자를 걷고 폼 위에 굵은 윗선, 넓은 화면에서 「이름표 왼쪽 | 입력칸 오른쪽」 줄, 단추는 가운데.
@@ -32,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -64,13 +67,23 @@ CARD_TEST_STARS = ("  describe('별점 (rating_avg / review_count)', () => {", "
 BOARD_LIST_FILE = Path("layouts/partials/board/types/basic/index.g7.html")
 BOARD_LIST_ASSET = "board-list.g7.html"
 GALLERY_FILE = Path("layouts/partials/board/types/gallery/index.g7.html")
-GALLERY_GRID_ASSET = "board-gallery-grid.g7.html"
+WEBZINE_FILE = Path("layouts/partials/board/types/card/index.g7.html")
 LIST_TABLE = ("    <!-- 표형 목록 —", "    <!-- 빈 상태 안내")
-GALLERY_HEAD = (
-    "<!-- g7-harness:board-gallery — 한국형 사진 게시판 목록. 하네스 도구(apply_body.py)가 일반형 목록 자산(board-list)의 "
-    "표 자리에 사진 격자(board-gallery-grid)를 넣어 만들고 통째로 갈아 끼우므로, 손으로 고친 내용은 다음 적용 때 사라진다. "
-    "머리·분류 탭·건수 줄·아래 검색은 일반형 목록과 같다. -->\n"
-    '<partial description="게시판 갤러리형(gallery) 인덱스 — 한국형 목록. 헤더 + 분류 탭 + 건수 줄 + 사진 격자 + 빈상태 + 글쓰기 + 페이지네이션 + 아래 검색">\n'
+
+
+def list_type_head(mark: str, kind: str, body: str, asset: str, type_name: str) -> str:
+    return (
+        f"<!-- g7-harness:{mark} — 한국형 {kind} 게시판 목록. 하네스 도구(apply_body.py)가 일반형 목록 자산(board-list)의 "
+        f"표 자리에 {body}({asset.removesuffix('.g7.html')})를 넣어 만들고 통째로 갈아 끼우므로, 손으로 고친 내용은 다음 적용 때 사라진다. "
+        "머리·분류 탭·건수 줄·아래 검색은 일반형 목록과 같다. -->\n"
+        f'<partial description="게시판 {type_name} 인덱스 — 한국형 목록. 헤더 + 분류 탭 + 건수 줄 + {body} + 빈상태 + 글쓰기 + 페이지네이션 + 아래 검색">\n'
+    )
+
+
+# 일반형 목록의 표 자리만 바꿔 만드는 목록 유형 — (만들 파일, 표 자리에 넣을 조각, 머리 두 줄)
+LIST_TYPES = (
+    (GALLERY_FILE, "board-gallery-grid.g7.html", list_type_head("board-gallery", "사진", "사진 격자", "board-gallery-grid.g7.html", "갤러리형(gallery)")),
+    (WEBZINE_FILE, "board-card-rows.g7.html", list_type_head("board-webzine", "웹진형", "사진·요약 줄 목록", "board-card-rows.g7.html", "카드형(card)")),
 )
 
 SHOW_FILE = Path("layouts/partials/board/types/basic/show.g7.html")
@@ -100,9 +113,22 @@ RESTYLES = (
     (POST_FORM_FILE, 'class="flex justify-end gap-3 pt-4 border-t', 'class="flex justify-center gap-3 pt-6 border-t'),
 )
 
+SEARCH_TEST_FILE = Path("__tests__/layouts/board-list-search-field.test.tsx")
+# 원본 시험이 기본 목록의 구조(검색 줄을 오른쪽으로 미는 ml-auto)를 모집단에 있어야 한다고 본다. 한국형 목록은 검색을
+# 목록 아래 가운데로 옮겨 그 자리가 없으므로, 같은 뜻(검색칸의 폭 분기가 모집단에 있다)을 새 자리로 잰다.
+TEST_SWAPS = (
+    (
+        SEARCH_TEST_FILE,
+        "        // 검색 줄을 오른쪽으로 미는 자리가 모집단에 들어 있다.\n        expect(tokens).toContain('ml-auto');",
+        "        // 목록 아래 가운데 검색칸의 폭 분기가 모집단에 들어 있다(한국형 목록, apply_body.py).\n        expect(tokens).toContain('w-64');",
+    ),
+)
+
 STYLE_FILE = Path("src/styles/main.css")
 STYLE_MARK = "korean-body"
 BODY_CSS = "body.css"
+SAFELIST_FILE = Path("src/styles/safelist.txt")
+RESPONSIVE_CLASS = re.compile(r'<responsive\b[^>]*?\bclass(?:-merge)?="([^"]*)"')
 
 LANG_FILE = "lang/partial/{lang}/board.json"
 LANG_KEYS = {
@@ -136,10 +162,10 @@ def rewrite_card(source: str, fragments: dict) -> str:
     return replace_span(text, CARD_STARS, "", label)
 
 
-def compose_gallery(board_list: str, grid: str) -> str:
-    """일반형 목록의 머리 두 줄과 표 자리를 갤러리 것으로 바꾼다 — 머리·탭·건수·검색을 한 곳에서만 고치게 한다."""
+def compose_list_type(board_list: str, head: str, body: str) -> str:
+    """일반형 목록의 머리 두 줄과 표 자리를 다른 유형 것으로 바꾼다 — 머리·탭·건수·검색을 한 곳에서만 고치게 한다."""
     head_end = board_list.index("\n", board_list.index("<partial ")) + 1
-    return GALLERY_HEAD + replace_span(board_list[head_end:], LIST_TABLE, grid, BOARD_LIST_ASSET)
+    return head + replace_span(board_list[head_end:], LIST_TABLE, body, BOARD_LIST_ASSET)
 
 
 def rewrite_card_test(source: str, fragments: dict) -> str:
@@ -158,9 +184,31 @@ def restyle(source: str, swaps: list, label: str) -> str:
     return text
 
 
+def responsive_tokens(layouts: list) -> list:
+    """자산 레이아웃의 폭 분기(<responsive>) 클래스 — 식({{…}})이 든 것은 빼고, 나온 순서대로 한 번씩."""
+    tokens: dict = {}
+    for text in layouts:
+        for value in RESPONSIVE_CLASS.findall(text):
+            if "{{" not in value:
+                tokens.update(dict.fromkeys(value.split()))
+    return list(tokens)
+
+
+def rewrite_safelist(source: str, tokens: list) -> str:
+    """폭 분기 클래스 가운데 safelist 에 없는 것만 표식 구간에 적는다(이 템플릿은 폭 분기 클래스를 safelist 로 약속한다)."""
+    begin = MARK_BEGIN.format(name=STYLE_MARK)
+    outside = source.split(begin)[0] if begin in source else source
+    known = set(outside.split())
+    missing = [token for token in tokens if token not in known]
+    body = " ".join(missing)
+    if begin in source:
+        return replace_marked(source, STYLE_MARK, body, SAFELIST_FILE.name)
+    return append_marked(source, STYLE_MARK, body) if missing else source
+
+
 def plan_restyles(template: Path) -> dict:
     files: dict = {}
-    for relative, old, new in RESTYLES:
+    for relative, old, new in (*RESTYLES, *TEST_SWAPS):
         files.setdefault(relative, []).append((old, new))
     return {relative: restyle(read_required(template, relative), swaps, relative.name) for relative, swaps in files.items()}
 
@@ -192,18 +240,23 @@ def resolve_base(template: Path, base: Path | None) -> Path:
 
 def plan(template: Path, base: Path, asset_dir: Path = ASSET_DIR) -> dict:
     """고칠 파일의 새 내용을 모두 만든다. 하나라도 만들 수 없으면 아무것도 쓰기 전에 멈춘다."""
-    for relative in (CARD_FILE, CARD_TEST_FILE, BOARD_LIST_FILE, GALLERY_FILE):
+    for relative in (CARD_FILE, CARD_TEST_FILE, BOARD_LIST_FILE, *(relative for relative, _, _ in LIST_TYPES)):
         read_required(template, relative)
     fragments = load_fragments(asset_dir)
     board_list = (asset_dir / BOARD_LIST_ASSET).read_text(encoding="utf-8")
     planned = {
-        GALLERY_FILE: compose_gallery(board_list, (asset_dir / GALLERY_GRID_ASSET).read_text(encoding="utf-8")),
+        **{
+            relative: compose_list_type(board_list, head, (asset_dir / asset).read_text(encoding="utf-8"))
+            for relative, asset, head in LIST_TYPES
+        },
         CARD_FILE: rewrite_card(read_required(base, CARD_FILE), fragments),
         CARD_TEST_FILE: rewrite_card_test(read_required(base, CARD_TEST_FILE), fragments),
         BOARD_LIST_FILE: board_list,
         **plan_restyles(template),
         STYLE_FILE: rewrite_style(read_required(template, STYLE_FILE), (asset_dir / BODY_CSS).read_text(encoding="utf-8")),
     }
+    layouts = [planned[BOARD_LIST_FILE], *(planned[relative] for relative, _, _ in LIST_TYPES)]
+    planned[SAFELIST_FILE] = rewrite_safelist(read_required(template, SAFELIST_FILE), responsive_tokens(layouts))
     for lang, additions in LANG_KEYS.items():
         relative = Path(LANG_FILE.format(lang=lang))
         planned[relative] = merge_lang(read_required(template, relative), additions)

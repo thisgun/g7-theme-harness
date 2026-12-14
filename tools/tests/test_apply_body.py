@@ -57,11 +57,14 @@ def make_template(folder: Path) -> Path:
     write(folder, ab.CARD_TEST_FILE, CARD_TEST)
     write(folder, ab.BOARD_LIST_FILE, "<partial>old list</partial>\n")
     write(folder, ab.GALLERY_FILE, "<partial>old gallery</partial>\n")
+    write(folder, ab.WEBZINE_FILE, "<partial>old cards</partial>\n")
     for lang in ("ko", "en"):
         write(folder, ab.LANG_FILE.format(lang=lang), json.dumps({"write": "글쓰기"}, ensure_ascii=False))
     for relative, text in show_files().items():
         write(folder, relative, text)
     write(folder, ab.STYLE_FILE, "@import 'tailwindcss';\n")
+    write(folder, ab.SAFELIST_FILE, "/* safelist */\nw-64 hidden\n")
+    write(folder, ab.SEARCH_TEST_FILE, "".join(f"{old}\n" for relative, old, _ in ab.TEST_SWAPS))
     return folder
 
 
@@ -113,16 +116,43 @@ def test_board_list_is_copied_from_asset(folders):
     assert "data-board-list=\"korean\"" in board
 
 
-def test_gallery_shares_list_head_and_swaps_table_for_photo_grid(folders):
+@pytest.mark.parametrize(
+    "relative, mark, type_name, body",
+    [
+        (ab.GALLERY_FILE, "board-gallery", "갤러리형(gallery)", "data-board-gallery"),
+        (ab.WEBZINE_FILE, "board-webzine", "카드형(card)", "data-board-webzine"),
+    ],
+)
+def test_list_types_share_list_head_and_swap_the_table(folders, relative, mark, type_name, body):
     template, _ = folders
     ab.apply_body(template)
-    gallery = read(template, ab.GALLERY_FILE)
+    text = read(template, relative)
     board = read(template, ab.BOARD_LIST_FILE)
-    assert gallery.startswith("<!-- g7-harness:board-gallery")
-    assert gallery.count("<partial ") == 1 and "갤러리형(gallery)" in gallery
-    assert "data-board-gallery" in gallery and "data-board-table" not in gallery
+    assert text.startswith(f"<!-- g7-harness:{mark}")
+    assert text.count("<partial ") == 1 and type_name in text
+    assert body in text and "data-board-table" not in text
     for shared in ("data-board-categories", "data-board-total", "data-board-search", "_write_button.g7.html"):
-        assert shared in gallery and shared in board
+        assert shared in text and shared in board
+
+
+def test_safelist_gets_only_missing_responsive_classes_once(folders):
+    template, _ = folders
+    ab.apply_body(template)
+    safelist = read(template, ab.SAFELIST_FILE)
+    begin = ab.MARK_BEGIN.format(name=ab.STYLE_MARK)
+    block = safelist.split(begin)[1]
+    assert safelist.startswith("/* safelist */\nw-64 hidden\n")
+    assert "aspect-[4/3]" in block and "!whitespace-normal" in block
+    assert " w-64 " not in f" {block.split('*/', 1)[1]} "
+    assert ab.apply_body(template) == []
+    assert read(template, ab.SAFELIST_FILE).count(begin) == 1
+
+
+def test_search_field_test_measures_the_new_search_spot(folders):
+    template, _ = folders
+    ab.apply_body(template)
+    text = read(template, ab.SEARCH_TEST_FILE)
+    assert "toContain('w-64')" in text and "'ml-auto'" not in text
 
 
 def test_lang_keys_are_added_but_existing_ones_kept(folders):
