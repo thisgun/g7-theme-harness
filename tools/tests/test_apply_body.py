@@ -45,6 +45,19 @@ CARD_TEST = """describe('ProductCard', () => {
 """
 
 
+ERROR_LINE = '<span class="text-sm font-medium {color}">$t:shop.cart.not_on_sale</span>'
+
+
+def discount_file(expression: str, color: str = "text-red-600 dark:text-red-400") -> str:
+    """할인율 줄과, 같은 색을 쓰는 오류 문구 줄이 든 조각."""
+    return (
+        "<partial>\n"
+        f'  <span class="text-lg font-bold {color}">{expression}</span>\n'
+        f"  {ERROR_LINE.format(color=color)}\n"
+        "</partial>\n"
+    )
+
+
 def write(folder: Path, relative: Path | str, text: str) -> None:
     target = folder / relative
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -63,6 +76,8 @@ def make_template(folder: Path) -> Path:
         write(folder, ab.SHOP_LANG_FILE.format(lang=lang), json.dumps({"cart": {"title": "장바구니"}}, ensure_ascii=False))
     for relative, text in show_files().items():
         write(folder, relative, text)
+    for relative, expression in ab.DISCOUNT_RATES:
+        write(folder, relative, discount_file(expression))
     write(folder, ab.STYLE_FILE, "@import 'tailwindcss';\n")
     write(folder, ab.SAFELIST_FILE, "/* safelist */\nw-64 hidden\n")
     for relative, old, _ in ab.TEST_SWAPS:
@@ -87,6 +102,42 @@ def folders(tmp_path: Path) -> tuple:
 
 def read(folder: Path, relative) -> str:
     return (folder / relative).read_text(encoding="utf-8")
+
+
+def test_discount_rates_take_the_point_color_but_error_messages_keep_theirs(folders):
+    template, _ = folders
+    ab.apply_body(template)
+
+    for relative, expression in ab.DISCOUNT_RATES:
+        text = read(template, relative)
+        assert f'<span class="text-lg font-bold {ab.ACCENT_RATE}">{expression}</span>' in text
+        assert ERROR_LINE.format(color="text-red-600 dark:text-red-400") in text
+
+
+def test_discount_rate_recolored_by_the_theme_is_brought_to_the_point_color(folders):
+    template, _ = folders
+    relative, expression = ab.DISCOUNT_RATES[0]
+    write(template, relative, discount_file(expression, color="text-sale-600 dark:text-red-400"))
+
+    ab.apply_body(template)
+
+    text = read(template, relative)
+    assert f'<span class="text-lg font-bold {ab.ACCENT_RATE}">{expression}</span>' in text
+    assert ERROR_LINE.format(color="text-sale-600 dark:text-red-400") in text
+    assert ab.apply_body(template) == []
+
+
+def test_missing_discount_rate_stops_before_any_file_is_written(folders):
+    template, _ = folders
+    relative, _ = ab.DISCOUNT_RATES[-1]
+    write(template, relative, "<partial>할인율 없음</partial>\n")
+    card = read(template, ab.CARD_FILE)
+
+    with pytest.raises(ab.ApplyError) as error:
+        ab.apply_body(template)
+
+    assert relative.name in str(error.value)
+    assert read(template, ab.CARD_FILE) == card
 
 
 def test_card_is_rebuilt_from_base_with_korean_layout(folders):

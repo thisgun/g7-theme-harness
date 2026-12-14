@@ -224,16 +224,18 @@ TEST_SWAPS = (
 )
 
 # 할인율 색 — 원본은 늘 빨강이라 테마마다 같은 색이다. 테마의 포인트 색(이 템플릿에서 blue 단계가 곧 포인트 색)으로 바꿔
-# 상품 카드와 같은 색으로 맞춘다. 오류 문구(재고 부족·배송 불가)의 빨강은 뜻이 있어 그대로 둔다 — 할인율 식이 든 줄만 고른다
-RED_RATE = "text-red-600 dark:text-red-400"
+# 상품 카드와 같은 색으로 맞춘다. 카드는 도구가 늘 원본에서 다시 만들므로, 다섯 곳의 할인율 색은 도구가 함께 맡는다.
+# 옛 글을 통째로 찾지 않고 할인율 식이 글자 전부인 요소를 찾아 글자색 클래스만 갈아 끼운다 — 테마가 색을 바꿔 둔
+# 곳에서도 멈추지 않고, 같은 색을 쓰는 오류 문구(재고 부족·배송 불가)는 건드리지 않는다
 ACCENT_RATE = "text-blue-600 dark:text-blue-400"
-DISCOUNT_SWAPS = (
-    (Path("layouts/partials/shop/detail/_info_summary.g7.html"), f'<span class="text-lg font-bold {RED_RATE}">{{{{product.data?.discount_rate}}}}%</span>'),
-    (Path("layouts/partials/shop/detail/_price_mobile.g7.html"), f'<span class="text-lg font-bold {RED_RATE}">{{{{product.data?.discount_rate}}}}%</span>'),
-    (Path("layouts/partials/shop/_cart_item.g7.html"), f'<span class="text-xs font-bold {RED_RATE}">{{{{item.product_option?.discount_rate}}}}%</span>'),
-    (Path("layouts/partials/shop/_checkout_items.g7.html"), f'<span class="text-xs font-bold {RED_RATE}">{{{{item.product_option?.discount_rate}}}}%</span>'),
+DISCOUNT_RATES = (
+    (Path("layouts/partials/shop/detail/_info_summary.g7.html"), "{{product.data?.discount_rate}}%"),
+    (Path("layouts/partials/shop/detail/_price_mobile.g7.html"), "{{product.data?.discount_rate}}%"),
+    (Path("layouts/partials/shop/_cart_item.g7.html"), "{{item.product_option?.discount_rate}}%"),
+    (Path("layouts/partials/shop/_checkout_items.g7.html"), "{{item.product_option?.discount_rate}}%"),
 )
-RESTYLES = (*RESTYLES, *((path, old, old.replace(RED_RATE, ACCENT_RATE)) for path, old in DISCOUNT_SWAPS))
+# 글자색 클래스 — text-red-600, dark:text-sale-400, text-[#9c4522]. 크기(text-lg)와 정렬(text-center)은 아니다
+TEXT_COLOR = re.compile(r"(?:dark:)?text-(?:[a-z]+-\d{2,3}|\[[^\]]+\])")
 
 STYLE_FILE = Path("src/styles/main.css")
 STYLE_MARK = "korean-body"
@@ -293,7 +295,7 @@ def restyle(source: str, swaps: list, label: str) -> str:
         if old in text:
             text = text.replace(old, new)
         elif new not in text:
-            raise ApplyError(f"{label}: 바꿀 자리를 찾지 못했습니다(기본 템플릿이 달라졌습니다): {old!r}")
+            raise ApplyError(f"{label}: 바꿀 자리를 찾지 못했습니다(기본 템플릿이 달라졌거나 테마가 그 자리를 고쳤습니다): {old!r}")
     return text
 
 
@@ -319,11 +321,35 @@ def rewrite_safelist(source: str, tokens: list) -> str:
     return append_marked(source, STYLE_MARK, body) if missing else source
 
 
+def accent_classes(classes: str) -> str:
+    """글자색 클래스를 포인트 색으로 갈아 끼운다(첫 글자색 자리에, 나머지 클래스는 그대로)."""
+    kept, placed = [], False
+    for token in classes.split():
+        if not TEXT_COLOR.fullmatch(token):
+            kept.append(token)
+        elif not placed:
+            kept.extend(ACCENT_RATE.split())
+            placed = True
+    return " ".join(kept if placed else [*kept, *ACCENT_RATE.split()])
+
+
+def recolor_discount(source: str, expression: str, label: str) -> str:
+    """할인율 식이 글자 전부인 요소의 글자색을 포인트 색으로. 그런 요소가 없으면 멈춘다."""
+    element = re.compile(r'(<(\w+)\b[^>]*?\bclass=")([^"]*)("[^>]*>)' + re.escape(expression) + r"(</\2>)")
+    if not element.search(source):
+        raise ApplyError(f"{label}: 할인율 자리({expression})를 찾지 못했습니다(기본 템플릿이 달라졌습니다)")
+    return element.sub(lambda m: m[1] + accent_classes(m[3]) + m[4] + expression + m[5], source)
+
+
 def plan_restyles(template: Path) -> dict:
     files: dict = {}
     for relative, old, new in (*RESTYLES, *TEST_SWAPS):
         files.setdefault(relative, []).append((old, new))
-    return {relative: restyle(read_required(template, relative), swaps, relative.name) for relative, swaps in files.items()}
+    planned = {relative: restyle(read_required(template, relative), swaps, relative.name) for relative, swaps in files.items()}
+    for relative, expression in DISCOUNT_RATES:
+        source = planned.get(relative) or read_required(template, relative)
+        planned[relative] = recolor_discount(source, expression, relative.name)
+    return planned
 
 
 def rewrite_style(source: str, css: str) -> str:

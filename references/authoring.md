@@ -223,7 +223,7 @@
 | 기본 템플릿에서도 실패 | 12 | `popular-searches-widget`, `multilingualFieldRender`, `assetOrigin.directAsset`, `ImageGalleryDownloadHeaders` | 없음(원본의 것) |
 | 일본어 언어팩이 없음 | 36 | ko·en·ja 세 언어를 함께 보는 시험 11개 파일: `control-accessible-names`, `user-base-mobile-header-a11y`, `AccessibleNameI18n`, `IconOnlyControlNames`, `layout-translation-keys`, `layout-meta-title-i18n`, `fileUploaderSizeHint`, `mypage-board-comments-blinded`, `mypage-inquiries-toggle-name-i18n`, `board-search-placeholder`, `error-default-layout`(이것은 시험 0건에 파일째 실패로 나온다). 메시지는 `lang-packs/_bundled/g7-template-<식별자>-ja` 의 ENOENT 이거나 ja 쪽 키가 비었다는 것 | 없음. 언어팩은 복제 범위 밖이다 |
 | 한 줄 머리로 구조가 달라짐 | 10 | `HeaderFooterModuleFlags`(탭의 쇼핑·게시판), `currencySelector`(머리의 통화·언어), `header-menu-coupons-auto-item`과 `hero-extension-points`(`Header.tsx` 안의 문장을 찾음), `shop-reviews-feed`(탭 줄의 리뷰 링크), `NavigationLinks`(탭 메뉴), `LongTextOverflowGuards`(로고·탭의 폭 클래스) | 없음. 같은 동작은 `apply_header.py`가 넣는 시험(`HeaderMenu`, `HeaderPropRender`, `HeaderRecentSearch`, `FooterLanguage…`, `headerMenuModel`)이 본다 |
-| 홈 구역과 메뉴 기본값을 바꿈 | 2 | `home-page-placements`(맨 위 자리 뒤에 새 조각이 들어감), `template-settings-bindings`(메뉴 기본값 개수) | 없음(의도한 변경) |
+| 홈 구역과 메뉴 기본값을 바꿈 | 2~4 | `home-page-placements`(맨 위 자리 뒤에 새 조각이 들어감), `template-settings-bindings`(메뉴 기본값 개수). 상품 구역을 시안 순서대로 앞으로 옮겼으면(7절) 원본 순서를 재는 `home-page-placements`의 「본문 섹션 넷의 순서」와 `home-shop-sections`의 「게시판 요약 줄 아래」도 | 없음(의도한 변경) |
 
 - 한 파일의 실패 건수는 테마마다 조금 다르다(메뉴 기본값, 새 조각 수).
 - `apply_body.py`까지 적용한 쇼핑몰 테마에서도 위 네 원인만 남았다(2026-12-14, 전체 5,055건 가운데 22개 파일 58건). 본문 짜임이 원본 시험과 부딪치는 곳은 도구가 시험을 바꿔 넣으므로(8절) 여기 목록에 더하지 않는다.
@@ -254,6 +254,7 @@
 
 - 홈(`layouts/home.g7.html`)에서 원본의 `partials/shop/list/_popular_products.g7.html`과 `_new_products.g7.html` include를 빼고 이 조각을 넣는다. 원본 조각 파일은 상품 목록 화면도 쓰므로 지우거나 고치지 않는다.
 - 넣는 자리는 `home_shop_sections` 덩어리 안이다. 그 덩어리가 쇼핑몰 모듈과 `show_shop_sections` 설정을 본다.
+- 그 덩어리는 원본에서 홈 맨 아래(게시판 요약 뒤, 인기검색어 앞)에 있다. 시안에서 상품 구역이 앞쪽(보통 분류 바로가기 바로 뒤)이면 덩어리째 그 자리로 옮긴다. 조건(`data-if`)은 덩어리에 붙어 있으니 함께 옮긴다. 안 옮기면 새 홈 조각이 모두 상품 구역 위에 그려져, 쇼핑몰의 첫 화면에 상품이 맨 끝에 나온다. 7단계 대조에서 구역 순서를 시안과 맞춰 본다.
 - 상품 카드(`product-card`)의 모양은 컴포넌트가 정한다. 색과 모서리는 2단계의 값으로 따라온다.
 
 ## 8. 서브 화면 본문 짜임(`apply_body.py`)
@@ -273,7 +274,7 @@
 | 글 보기(본문, 원글 인용, 댓글, 답글, 아래 목록) | 둥근 상자와 그림자를 굵은 윗선의 평면으로, 상자 안 여백을 줄임. 바깥 칸 폭을 목록과 같게(원본은 `max-w-4xl`) | 자리만 바꿈(`RESTYLES` 표) |
 | 글쓰기 | 상자를 걷고 폼 위에 굵은 윗선. 768px 이상에서 「이름표는 왼쪽 회색 칸, 입력칸은 오른쪽」 줄, 단추는 가운데. 바깥 칸 폭을 목록과 같게 | 자리만 바꿈 + CSS 구간(필드 칸에 클래스가 없어 줄 모양은 CSS가 맡는다) |
 | 상품 상세 | 탭 줄(상품 정보·리뷰·문의)을 폭 전체의 같은 칸으로, 위에 굵은 선, 지금 탭 굵게. 스크롤해도 머리 바로 아래에 붙는다. 1024px 미만은 탭 부품이 펼침 목록이라 붙는 높이만 맞춘다 | 자리만 바꿈(탭 노드에 `data-ref="productDetailTabs"`) + CSS 구간 |
-| 할인율 색(상품 상세·휴대폰 가격·장바구니·주문서) | 원본의 빨강을 테마의 포인트 색(`text-blue-600`, 어두운 테마 `blue-400`)으로. 상품 카드와 같은 색이 되고, 테마마다 다른 색이 된다. 재고 부족·배송 불가 같은 오류 문구의 빨강은 그대로 | 자리만 바꿈(할인율 식이 든 줄만) |
+| 할인율 색(상품 상세·휴대폰 가격·장바구니·주문서) | 원본의 빨강을 테마의 포인트 색(`text-blue-600`, 어두운 테마 `blue-400`)으로. 상품 카드와 같은 색이 되고, 테마마다 다른 색이 된다. 재고 부족·배송 불가 같은 오류 문구의 색은 그대로. 할인율 색은 다섯 곳 모두 도구가 맡는다: 테마가 그 자리의 색을 손으로 바꿔 두었어도(`text-sale-600` 등) 다시 돌리면 포인트 색으로 맞춘다. 할인율 색을 바꾸고 싶으면 2단계의 포인트 색(blue 단계)을 바꾼다 | 글자색만 바꿈(할인율 식이 글자 전부인 요소를 찾아 그 글자색 클래스만) |
 | 장바구니·주문서·주문 완료 | 주문 단계(01 장바구니 › 02 주문서 작성 › 03 주문 완료, 지금 단계만 짙게·`aria-current`)와 굵은 선. 장바구니 상품 목록의 그림자를 걷음. 요약 상자는 원본 그대로(원본 시험이 넓은 화면과 휴대폰의 상자 모양이 같은지 잰다) | 자리만 바꿈 |
 | 마이페이지(탭이 있는 열세 화면) | 위 서브 비주얼 띠에 회원 요약 줄(인사, 진행 중 주문·쿠폰·적립금·찜 숫자 — `apply_header.py`의 `SubPageHeader`가 그린다). 1024px 이상에서 「왼쪽 메뉴(제목과 세로 탭, 지금 메뉴는 왼쪽 선과 바탕), 오른쪽 본문」. 탭 줄이 없는 상세 화면(주문 상세, 정보 수정 등)은 그대로 | CSS 구간(열여섯 레이아웃이 모두 「제목 → 탭 줄 `#mypageTabNavigation` → 본문」이라 파일을 고치지 않는다) |
 
