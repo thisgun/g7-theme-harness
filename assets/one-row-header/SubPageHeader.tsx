@@ -12,6 +12,7 @@
  * │ [상담 예약] [방문 안내] [법률 Q&A] [공지사항]                    │
  * └──────────────────────────────────────────────────────────────┘
  *
+ * 마이페이지에서는 로그인한 회원에게 요약 줄(인사, 진행 중 주문·쿠폰·적립금·찜 숫자)을 더한다 — 쇼핑몰이 켜져 있을 때만.
  * 메뉴에 없는 화면은 구역 이름(마이페이지, 쇼핑, 게시판)으로 띠만 그리고, 게시판 화면이면 게시판 목록을 탭으로 쓴다.
  * 화면의 첫 제목이 띠 제목과 같으면(쇼핑 화면의 「쇼핑」) 띠를 작게 줄인다 — 같은 제목이 두 번 크게 나오지 않게.
  * 홈에서는 그리지 않는다(홈은 히어로가 있다).
@@ -30,7 +31,7 @@ import { buildHeaderMenu, isEntryActive, type HeaderMenuItem, type MenuBoard, ty
 /** 주소가 바뀌었는지 보는 간격 — 라우터는 화면을 옮겨도 이 부품에 알리지 않는다 */
 const PATH_WATCH_MS = 250;
 
-const t = (key: string): string => (window as any).G7Core?.t?.(key) ?? key;
+const t = (key: string, params?: Record<string, string | number>): string => (window as any).G7Core?.t?.(key, params) ?? key;
 const copy = (key: string): string => {
   const value = t(key);
 
@@ -49,6 +50,86 @@ const navigate = (path: string) => {
   if (index >= 0) {
     window.setTimeout(() => window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${path.slice(index)}`), 0);
   }
+};
+
+/**
+ * 마이페이지 요약 줄의 숫자 — 쇼핑몰 API 네 곳(코어 G7Core.api 가 로그인 토큰을 싣는다). 한 곳이 실패하거나 값이 없으면
+ * 그 칸만 뺀다(요약은 덤이라 실패를 화면 오류로 올리지 않는다). 적립금 기능이 꺼진 쇼핑몰은 적립금 칸을 그리지 않는다.
+ */
+const IN_PROGRESS_ORDER_STATES = ['pending_payment', 'payment_complete', 'preparing', 'shipping'];
+const SUMMARY_SOURCES: { key: string; href: string; url: string; pick: (body: any) => unknown }[] = [
+  {
+    key: 'orders',
+    href: '/mypage/orders',
+    url: '/api/modules/sirsoft-ecommerce/user/orders?per_page=1',
+    pick: (body) => {
+      const statistics = body?.data?.statistics;
+      return statistics ? IN_PROGRESS_ORDER_STATES.reduce((sum, state) => sum + (Number(statistics[state]) || 0), 0) : null;
+    },
+  },
+  {
+    key: 'coupons',
+    href: '/mypage/coupons',
+    url: '/api/modules/sirsoft-ecommerce/user/coupons?status=available&per_page=1',
+    pick: (body) => body?.data?.coupons?.pagination?.total,
+  },
+  {
+    key: 'mileage',
+    href: '/mypage/mileage',
+    url: '/api/modules/sirsoft-ecommerce/user/mileage',
+    pick: (body) => (body?.data?.mileage?.enabled === false ? null : body?.data?.mileage?.available),
+  },
+  {
+    key: 'wishlist',
+    href: '/mypage/wishlist',
+    url: '/api/modules/sirsoft-ecommerce/wishlist?per_page=1',
+    pick: (body) => body?.data?.pagination?.total,
+  },
+];
+
+interface SummaryStat {
+  key: string;
+  href: string;
+  value: number;
+}
+
+/** 로그인한 회원의 이름(보이는 이름 → 이름) — 비회원이면 빈 글자 */
+const memberName = (): string => {
+  const user = (window as any).G7Core?.state?.get?.()?.currentUser;
+  return user?.uuid ? String(user.display_name || user.name || '') : '';
+};
+
+/** 마이페이지에서만 요약 숫자를 가져온다. 화면을 옮기면(찜 해제 뒤 등) 다시 가져온다 */
+const useMypageSummary = (active: boolean, path: string): SummaryStat[] => {
+  const [stats, setStats] = useState<SummaryStat[]>([]);
+
+  useEffect(() => {
+    const api = (window as any).G7Core?.api;
+    if (!active || typeof api?.get !== 'function') {
+      setStats([]);
+      return undefined;
+    }
+    let alive = true;
+    Promise.all(
+      SUMMARY_SOURCES.map(async (source) => {
+        try {
+          const picked = source.pick(await api.get(source.url));
+          const value = Number(picked);
+          return picked !== null && picked !== undefined && Number.isFinite(value) ? { key: source.key, href: source.href, value } : null;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((rows) => {
+      if (alive) setStats(rows.filter((row): row is SummaryStat => row !== null));
+    });
+
+    return () => {
+      alive = false;
+    };
+  }, [active, path]);
+
+  return stats;
 };
 
 export interface SubPageHeaderProps {
@@ -152,6 +233,10 @@ const SubPageHeader: React.FC<SubPageHeaderProps> = ({ menu, boards = [], boardE
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [path, section?.title]);
 
+  // 마이페이지 요약 줄 — 쇼핑몰이 켜져 있고 로그인한 회원일 때만
+  const name = memberName();
+  const summary = useMypageSummary(shopEnabled && name !== '' && section?.key === 'mypage', path);
+
   if (!section) return null;
 
   const crumbs = [t('nav.home'), section.title, section.crumb].filter(Boolean);
@@ -177,6 +262,33 @@ const SubPageHeader: React.FC<SubPageHeaderProps> = ({ menu, boards = [], boardE
             <P className="mt-3 text-3xl font-bold tracking-tight text-gray-900 dark:text-white break-keep" data-testid="sub-page-title">{section.title}</P>
             {section.description && <P className="mt-3 max-w-2xl text-sm leading-6 text-gray-600 dark:text-gray-400 break-keep">{section.description}</P>}
           </>
+        )}
+        {summary.length > 0 && (
+          <Div
+            role="group"
+            aria-label={t('mypage.summary.label')}
+            data-testid="mypage-summary"
+            className="mt-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-lg border border-blue-100 dark:border-gray-700 bg-white/80 dark:bg-gray-800/60 px-5 py-4"
+          >
+            <P className="text-base font-semibold text-gray-900 dark:text-white break-keep" data-testid="mypage-summary-greeting">
+              {t('mypage.summary.greeting', { name })}
+            </P>
+            <ul className="flex w-full sm:w-auto divide-x divide-blue-100 dark:divide-gray-700">
+              {summary.map((stat) => (
+                <li key={stat.key} className="flex-1 sm:flex-none">
+                  <LinkButton
+                    href={stat.href}
+                    onNavigate={() => navigate(stat.href)}
+                    data-testid="mypage-summary-stat"
+                    className="flex flex-col items-center px-3 sm:px-6 py-1 rounded-md hover:bg-blue-50 dark:hover:bg-gray-700/60 transition-colors"
+                  >
+                    <Span className="text-xs text-gray-600 dark:text-gray-400 whitespace-nowrap">{t(`mypage.summary.${stat.key}`)}</Span>
+                    <Span className="mt-1 text-lg font-bold tabular-nums text-gray-900 dark:text-white">{stat.value.toLocaleString()}</Span>
+                  </LinkButton>
+                </li>
+              ))}
+            </ul>
+          </Div>
         )}
         {section.tabs.length > 0 && (
           <nav aria-label={section.title} className={`${compact ? 'mt-3' : 'mt-8'} -mb-px flex gap-1 overflow-x-auto scrollbar-hide`} data-testid="sub-page-tabs">

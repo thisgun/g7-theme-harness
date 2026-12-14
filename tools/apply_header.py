@@ -43,6 +43,7 @@ TEST_DIR = COMPONENT_DIR / "__tests__"
 # {자산 파일 이름: 템플릿 안에서 놓일 폴더}
 NEW_TESTS = {
     "headerMenuModel.test.ts": TEST_DIR,
+    "SubPageHeader.test.tsx": TEST_DIR,
     "HeaderMenu.test.tsx": TEST_DIR,
     "HeaderPropRender.test.tsx": TEST_DIR,
     "HeaderIconNames.test.tsx": TEST_DIR,
@@ -63,6 +64,9 @@ STYLE_FILE = Path("src/styles/main.css")
 # 서브 비주얼(SubPageHeader) — 레이아웃 태그로 쓰려면 components.json 과 composite/index.ts 에 등록해야 한다
 COMPONENTS_FILE = Path("components.json")
 COMPOSITE_INDEX = COMPONENT_DIR / "index.ts"
+# 편집기·굽기 검사가 보는 부모-자식 허용 목록 — 서브 비주얼은 본문 영역 div 안에 놓이므로 Div 가 받아야 한다
+# (없으면 굽기가 nesting_violation 경고를 낸다. 머리·꼬리처럼 Div 의 accepts 에 이름을 더한다)
+NESTING_FILE = Path("editor-spec/nesting.json")
 SUB_HEADER = "SubPageHeader"
 INDEX_EXPORT_AFTER = "export { default as Header } from './Header';\n"
 INDEX_LOADER_AFTER = "  Header: () => import('./Header'),\n"
@@ -236,13 +240,31 @@ def register_export(source: str) -> str:
     return text[:position] + f"  {SUB_HEADER}: () => import('./{SUB_HEADER}'),\n" + text[position:]
 
 
+def allow_in_div(source: str) -> str:
+    """nesting.json 에서 Div 가 서브 비주얼을 자식으로 받게 한다(머리 바로 뒤에, 이미 있으면 그대로)."""
+    data = json.loads(source)
+    accepts = ((data.get("containers") or {}).get("Div") or {}).get("accepts")
+    if not isinstance(accepts, list):
+        raise ApplyError(f"{NESTING_FILE.as_posix()}: containers.Div.accepts 목록이 없습니다")
+    if SUB_HEADER in accepts:
+        return source
+    accepts.insert(accepts.index("Header") + 1 if "Header" in accepts else len(accepts), SUB_HEADER)
+    return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+
+
 def plan_sub_header(template: Path, layout: str) -> dict:
-    """서브 비주얼에 필요한 세 파일(레이아웃, 등록 두 곳)의 새 내용."""
-    return {
+    """서브 비주얼에 필요한 파일(레이아웃, 등록 두 곳, 편집기의 자식 허용 목록)의 새 내용.
+
+    자식 허용 목록은 그 파일이 있는 템플릿에서만 고친다(옛 템플릿에는 없다).
+    """
+    planned = {
         LAYOUT_FILE: add_sub_header(layout),
         COMPONENTS_FILE: register_component(read_required(template, COMPONENTS_FILE)),
         COMPOSITE_INDEX: register_export(read_required(template, COMPOSITE_INDEX)),
     }
+    if (template / NESTING_FILE).is_file():
+        planned[NESTING_FILE] = allow_in_div(read_required(template, NESTING_FILE))
+    return planned
 
 
 def marked(name: str, body: str) -> str:
@@ -289,10 +311,55 @@ def read_required(folder: Path, relative: Path) -> str:
     return target.read_text(encoding="utf-8")
 
 
+# 서브 비주얼(마이페이지 요약 줄)이 쓰는 문구 — 테마에 이미 있는 키는 건드리지 않는다
+LANG_FILE = "lang/partial/{lang}/mypage.json"
+LANG_KEYS = {
+    "ko": {
+        "summary": {
+            "label": "내 쇼핑 요약",
+            "greeting": "{{name}}님, 반가워요",
+            "orders": "진행 중 주문",
+            "coupons": "쿠폰",
+            "mileage": "적립금",
+            "wishlist": "찜",
+        }
+    },
+    "en": {
+        "summary": {
+            "label": "My shopping summary",
+            "greeting": "Hello, {{name}}",
+            "orders": "Orders in progress",
+            "coupons": "Coupons",
+            "mileage": "Points",
+            "wishlist": "Wishlist",
+        }
+    },
+}
+
+
+def merge_lang(source: str, additions: dict) -> str:
+    """번역 파일에 없는 키만 더한다. 테마가 이미 옮긴 문구는 그대로 둔다."""
+    data = json.loads(source)
+    missing = {key: value for key, value in additions.items() if key not in data}
+    if not missing:
+        return source
+    return json.dumps({**data, **missing}, ensure_ascii=False, indent=2) + "\n"
+
+
+def plan_lang(template: Path) -> dict:
+    """번역 파일이 있는 언어만 고친다(옛 템플릿에 en 이 없을 수 있다)."""
+    planned = {}
+    for lang, additions in LANG_KEYS.items():
+        relative = Path(LANG_FILE.format(lang=lang))
+        if (template / relative).is_file():
+            planned[relative] = merge_lang(read_required(template, relative), additions)
+    return planned
+
+
 def plan(template: Path, fragments: dict) -> dict:
     """처음 적용할 때 고칠 파일의 새 내용을 모두 만든다. 하나라도 만들 수 없으면 아무것도 쓰기 전에 멈춘다."""
     planned = {relative: rewrite(read_required(template, relative), fragments) for relative, rewrite in REWRITES}
-    return {**planned, **plan_sub_header(template, planned[LAYOUT_FILE])}
+    return {**planned, **plan_sub_header(template, planned[LAYOUT_FILE]), **plan_lang(template)}
 
 
 def plan_update(template: Path, base: Path, fragments: dict) -> dict:
@@ -305,7 +372,7 @@ def plan_update(template: Path, base: Path, fragments: dict) -> dict:
     layout = read_required(template, LAYOUT_FILE)
     if fragments["LAYOUT_ATTRS"].strip() not in layout:
         layout = rewrite_layout(layout, fragments)
-    return {**planned, **plan_sub_header(template, layout)}
+    return {**planned, **plan_sub_header(template, layout), **plan_lang(template)}
 
 
 def differs(target: Path, content: bytes) -> bool:

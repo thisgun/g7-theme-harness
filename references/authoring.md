@@ -221,7 +221,7 @@
 | 원인 | 건수 | 어느 시험 | 할 일 |
 | --- | --- | --- | --- |
 | 기본 템플릿에서도 실패 | 12 | `popular-searches-widget`, `multilingualFieldRender`, `assetOrigin.directAsset`, `ImageGalleryDownloadHeaders` | 없음(원본의 것) |
-| 일본어 언어팩이 없음 | 36 | `control-accessible-names`, `user-base-mobile-header-a11y`, `AccessibleNameI18n`, `IconOnlyControlNames`, `layout-translation-keys`, `layout-meta-title-i18n` 등 ko·en·ja 세 언어를 함께 보는 시험 | 없음. 언어팩은 복제 범위 밖이다 |
+| 일본어 언어팩이 없음 | 36 | ko·en·ja 세 언어를 함께 보는 시험 11개 파일: `control-accessible-names`, `user-base-mobile-header-a11y`, `AccessibleNameI18n`, `IconOnlyControlNames`, `layout-translation-keys`, `layout-meta-title-i18n`, `fileUploaderSizeHint`, `mypage-board-comments-blinded`, `mypage-inquiries-toggle-name-i18n`, `board-search-placeholder`, `error-default-layout`(이것은 시험 0건에 파일째 실패로 나온다). 메시지는 `lang-packs/_bundled/g7-template-<식별자>-ja` 의 ENOENT 이거나 ja 쪽 키가 비었다는 것 | 없음. 언어팩은 복제 범위 밖이다 |
 | 한 줄 머리로 구조가 달라짐 | 10 | `HeaderFooterModuleFlags`(탭의 쇼핑·게시판), `currencySelector`(머리의 통화·언어), `header-menu-coupons-auto-item`과 `hero-extension-points`(`Header.tsx` 안의 문장을 찾음), `shop-reviews-feed`(탭 줄의 리뷰 링크), `NavigationLinks`(탭 메뉴), `LongTextOverflowGuards`(로고·탭의 폭 클래스) | 없음. 같은 동작은 `apply_header.py`가 넣는 시험(`HeaderMenu`, `HeaderPropRender`, `HeaderRecentSearch`, `FooterLanguage…`, `headerMenuModel`)이 본다 |
 | 홈 구역과 메뉴 기본값을 바꿈 | 2 | `home-page-placements`(맨 위 자리 뒤에 새 조각이 들어감), `template-settings-bindings`(메뉴 기본값 개수) | 없음(의도한 변경) |
 
@@ -266,15 +266,16 @@
 
 | 화면 | 바뀌는 것 | 방식 |
 | --- | --- | --- |
-| 상품 카드(목록·신상품·인기·최근 본·관련·찜·검색·홈 상품 줄) | 상자를 걷고 사진을 먼저. 브랜드, 두 줄 이름, 「할인율 + 판매가」(할인율은 붉게, 내림한 정수), 줄 그은 정가, 리뷰가 있을 때만 「★ 평균 · 리뷰 수」, 라벨. 찜·담기는 사진 오른쪽 아래. 할인율 0 일 때 가격 옆에 숫자 0 이 찍히던 원본 결함도 고친다 | 원본에서 다시 만듦(`ProductCard.tsx`, `--base` 기본값은 옆 폴더의 `sirsoft-basic`) |
+| 상품 카드(목록·신상품·인기·최근 본·관련·찜·검색·홈 상품 줄) | 상자를 걷고 사진을 먼저. 브랜드, 두 줄 이름, 「할인율 + 판매가」(할인율은 테마의 포인트 색, 내림한 정수), 줄 그은 정가, 리뷰가 있을 때만 「★ 평균 · 리뷰 수」, 라벨. 찜·담기는 사진 오른쪽 아래. 할인율 0 일 때 가격 옆에 숫자 0 이 찍히던 원본 결함도 고친다 | 원본에서 다시 만듦(`ProductCard.tsx`, `--base` 기본값은 옆 폴더의 `sirsoft-basic`) |
 | 게시판 일반형 목록 | 굵은 윗선의 표, 「전체 N건 · 쪽」 줄, 분류 탭(분류가 있는 게시판만), 목록 아래 가운데 검색 | 통째로 복사(`board-list.g7.html`) |
 | 게시판 갤러리형 목록 | 일반형과 같은 머리·탭·건수·검색에 사진 격자. 글은 사진 아래(두 줄 제목, 「작성자 · 날짜 · 조회」). 휴대폰 두 칸, 태블릿 세 칸, 넓은 화면 네 칸 | 통째로 복사(일반형 자산의 표 자리에 `board-gallery-grid.g7.html`) |
 | 게시판 카드형 목록 | 웹진형 줄. 줄마다 왼쪽 사진, 오른쪽 분류·제목·요약 두 줄(640px 이상)·「작성자 · 날짜 · 조회」 | 통째로 복사(일반형 자산의 표 자리에 `board-card-rows.g7.html`) |
 | 글 보기(본문, 원글 인용, 댓글, 답글, 아래 목록) | 둥근 상자와 그림자를 굵은 윗선의 평면으로, 상자 안 여백을 줄임. 바깥 칸 폭을 목록과 같게(원본은 `max-w-4xl`) | 자리만 바꿈(`RESTYLES` 표) |
 | 글쓰기 | 상자를 걷고 폼 위에 굵은 윗선. 768px 이상에서 「이름표는 왼쪽 회색 칸, 입력칸은 오른쪽」 줄, 단추는 가운데. 바깥 칸 폭을 목록과 같게 | 자리만 바꿈 + CSS 구간(필드 칸에 클래스가 없어 줄 모양은 CSS가 맡는다) |
 | 상품 상세 | 탭 줄(상품 정보·리뷰·문의)을 폭 전체의 같은 칸으로, 위에 굵은 선, 지금 탭 굵게. 스크롤해도 머리 바로 아래에 붙는다. 1024px 미만은 탭 부품이 펼침 목록이라 붙는 높이만 맞춘다 | 자리만 바꿈(탭 노드에 `data-ref="productDetailTabs"`) + CSS 구간 |
+| 할인율 색(상품 상세·휴대폰 가격·장바구니·주문서) | 원본의 빨강을 테마의 포인트 색(`text-blue-600`, 어두운 테마 `blue-400`)으로. 상품 카드와 같은 색이 되고, 테마마다 다른 색이 된다. 재고 부족·배송 불가 같은 오류 문구의 빨강은 그대로 | 자리만 바꿈(할인율 식이 든 줄만) |
 | 장바구니·주문서·주문 완료 | 주문 단계(01 장바구니 › 02 주문서 작성 › 03 주문 완료, 지금 단계만 짙게·`aria-current`)와 굵은 선. 장바구니 상품 목록의 그림자를 걷음. 요약 상자는 원본 그대로(원본 시험이 넓은 화면과 휴대폰의 상자 모양이 같은지 잰다) | 자리만 바꿈 |
-| 마이페이지(탭이 있는 열세 화면) | 1024px 이상에서 「왼쪽 메뉴(제목과 세로 탭, 지금 메뉴는 왼쪽 선과 바탕), 오른쪽 본문」. 탭 줄이 없는 상세 화면(주문 상세, 정보 수정 등)은 그대로 | CSS 구간(열여섯 레이아웃이 모두 「제목 → 탭 줄 `#mypageTabNavigation` → 본문」이라 파일을 고치지 않는다) |
+| 마이페이지(탭이 있는 열세 화면) | 위 서브 비주얼 띠에 회원 요약 줄(인사, 진행 중 주문·쿠폰·적립금·찜 숫자 — `apply_header.py`의 `SubPageHeader`가 그린다). 1024px 이상에서 「왼쪽 메뉴(제목과 세로 탭, 지금 메뉴는 왼쪽 선과 바탕), 오른쪽 본문」. 탭 줄이 없는 상세 화면(주문 상세, 정보 수정 등)은 그대로 | CSS 구간(열여섯 레이아웃이 모두 「제목 → 탭 줄 `#mypageTabNavigation` → 본문」이라 파일을 고치지 않는다) |
 
 아직 기본 템플릿 그대로인 곳: 주문서의 입력 칸들, 마이페이지 각 화면의 본문 안쪽.
 
@@ -282,12 +283,13 @@
 
 - 번역 키: `board.list_total`, `board.list_page`(ko·en, 영어는 `_one` 단수형도), `shop.order_steps.label`. 테마에 이미 있는 키는 건드리지 않는다.
 - `src/styles/safelist.txt`: 이 템플릿은 폭 분기(`<responsive>`) 클래스를 safelist 에 적기로 약속한다. 자산의 폭 분기 클래스 가운데 빠진 것을 표식 구간에 넣는다.
-- 원본 시험 세 곳: 기본 구조로 자리를 찾던 줄을 새 자리로 바꾼다. 재는 내용은 그대로다.
+- 원본 시험 네 곳: 기본 구조로 자리를 찾던 줄을 새 자리로 바꾼다. 재는 내용은 그대로다.
 
 | 시험 | 원본이 찾던 자리 | 바꾼 자리 |
 | --- | --- | --- |
 | `ProductCard.test.tsx` | 별 다섯 개 줄 | 리뷰가 있을 때만 보이는 별점, 내림한 할인율, 할인율 0 결함 |
 | `board-list-search-field.test.tsx` | 검색을 오른쪽으로 미는 `ml-auto` | 아래 가운데 검색칸의 폭 분기 `w-64` |
+| `listPriceDisplay.test.tsx` | 장바구니·주문서 할인율 칩의 빨강 `text-red` | 테마 포인트 색 `text-blue-600` |
 | `thumbnail-preset-layouts.test.tsx` | 카드형 썸네일 칸의 높이 `h-48` | 웹진형 사진 칸의 비율 `aspect-[4/3]` |
 
 ### 돌린 뒤

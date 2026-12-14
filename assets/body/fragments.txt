@@ -8,7 +8,7 @@
     <Div data-card-actions="" className="absolute inset-x-0 top-0 aspect-square z-10 flex items-end justify-end gap-1.5 p-2 pointer-events-none [&>*]:pointer-events-auto">
 @@@@ CARD_BODY
   // 한국형 상품 카드(g7-product-card) — 상자 없이 사진이 먼저 서고, 그 아래 브랜드·두 줄 이름·「할인율 + 판매가」·정가·리뷰·라벨 순.
-  // 할인율은 사진 위가 아니라 가격 앞에 붉게 둔다. 품절·판매중지는 사진을 흐리게 하고 왼쪽 아래 작은 띠로 알린다.
+  // 할인율은 사진 위가 아니라 가격 앞에 테마의 포인트 색으로 둔다. 품절·판매중지는 사진을 흐리게 하고 왼쪽 아래 작은 띠로 알린다.
   const cardClassName = `g7-product-card block w-full h-full text-left group cursor-pointer ${className}`;
   // 할인율은 내림한 정수로 보인다(25.6 → 25%) — 실제보다 크게 말하지 않는다. 1% 가 안 되면 숨긴다
   const rate = Math.floor(product.discount_rate ?? 0);
@@ -56,7 +56,7 @@
         )}
 
         <Div className="mt-2 flex items-baseline gap-1.5 flex-wrap">
-          {showRate && <Span className="text-base font-bold text-red-600 dark:text-red-400 tabular-nums">{rate}%</Span>}
+          {showRate && <Span className="text-base font-bold text-blue-600 dark:text-blue-400 tabular-nums">{rate}%</Span>}
           <Span className="text-base font-bold text-gray-900 dark:text-white tabular-nums">{sellingPrice}</Span>
         </Div>
         {listPrice && hasDiscount && <Span className="block text-xs text-gray-500 dark:text-gray-400 line-through tabular-nums">{listPrice}</Span>}

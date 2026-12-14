@@ -110,6 +110,7 @@ LAYOUT = (
     '<footer data-ref="footer" documentAvailability="{{pageAvailability?.data?.items ?? null}}">\n</footer>\n'
 )
 COMPONENTS = '{"components": {"basic": [], "composite": [{"name": "Header", "type": "composite"}, {"name": "Footer", "type": "composite"}]}}'
+NESTING = '{"draggable": ["Div"], "containers": {"Div": {"accepts": ["Div", "Footer", "Header", "SlotContainer"]}, "Nav": {"accepts": ["A"]}}}'
 INDEX = "export { default as Header } from './Header';\n\nexport const compositeComponents = {\n  Header: () => import('./Header'),\n};\n"
 STYLE = ".g7-site-header {\n  transition: none;\n}\n"
 
@@ -124,6 +125,7 @@ def template(tmp_path: Path) -> Path:
         (ah.STYLE_FILE, STYLE),
         (ah.COMPONENTS_FILE, COMPONENTS),
         (ah.COMPOSITE_INDEX, INDEX),
+        (ah.NESTING_FILE, NESTING),
         (Path("template.json"), "{}"),
     ):
         (root / relative).parent.mkdir(parents=True, exist_ok=True)
@@ -190,7 +192,23 @@ def test_style_and_new_components_are_added(template):
         assert (template / ah.COMPONENT_DIR / name).is_file()
     for name, directory in ah.NEW_TESTS.items():
         assert (template / directory / name).is_file()
-    assert len(changed) == 6 + len(ah.NEW_COMPONENTS) + len(ah.NEW_TESTS)
+    assert len(changed) == 7 + len(ah.NEW_COMPONENTS) + len(ah.NEW_TESTS)
+
+
+def test_mypage_summary_keys_are_added_but_theme_keys_kept(template):
+    ko = template / "lang" / "partial" / "ko" / "mypage.json"
+    en = template / "lang" / "partial" / "en" / "mypage.json"
+    ko.parent.mkdir(parents=True, exist_ok=True)
+    en.parent.mkdir(parents=True, exist_ok=True)
+    ko.write_text(json.dumps({"title": "마이페이지"}, ensure_ascii=False), encoding="utf-8")
+    en.write_text(json.dumps({"summary": {"greeting": "Hi, {{name}}"}}), encoding="utf-8")
+
+    changed = ah.apply_one_row_header(template)
+
+    assert "lang/partial/ko/mypage.json" in changed and "lang/partial/en/mypage.json" not in changed
+    ko_data = json.loads(ko.read_text(encoding="utf-8"))
+    assert ko_data["title"] == "마이페이지" and ko_data["summary"]["greeting"] == "{{name}}님, 반가워요"
+    assert json.loads(en.read_text(encoding="utf-8"))["summary"] == {"greeting": "Hi, {{name}}"}
 
 
 def test_second_run_changes_nothing(template):
@@ -204,7 +222,7 @@ def test_second_run_changes_nothing(template):
 def test_dry_run_writes_nothing(template):
     changed = ah.apply_one_row_header(template, dry_run=True)
 
-    assert len(changed) == 6 + len(ah.NEW_COMPONENTS) + len(ah.NEW_TESTS)
+    assert len(changed) == 7 + len(ah.NEW_COMPONENTS) + len(ah.NEW_TESTS)
     assert read(template, ah.HEADER_FILE) == HEADER
     assert not (template / ah.COMPONENT_DIR / "HeaderMegaMenu.tsx").exists()
 
@@ -281,6 +299,29 @@ def test_sub_page_header_is_registered_once_for_layout_tags(template, base):
     assert read(template, ah.LAYOUT_FILE).count('data-ref="sub_page_header"') == 1
     assert [item["name"] for item in json.loads(read(template, ah.COMPONENTS_FILE))["components"]["composite"]].count("SubPageHeader") == 1
     assert read(template, ah.COMPOSITE_INDEX).count("SubPageHeader: () =>") == 1
+
+
+def div_accepts(template: Path) -> list:
+    return json.loads(read(template, ah.NESTING_FILE))["containers"]["Div"]["accepts"]
+
+
+def test_sub_page_header_may_sit_in_a_div_so_baking_does_not_warn(template, base):
+    ah.apply_one_row_header(template)
+
+    assert div_accepts(template) == ["Div", "Footer", "Header", "SubPageHeader", "SlotContainer"]
+    assert json.loads(read(template, ah.NESTING_FILE))["containers"]["Nav"]["accepts"] == ["A"]
+
+    ah.apply_one_row_header(template, update=True, base=base)
+    assert div_accepts(template).count("SubPageHeader") == 1
+
+
+def test_template_without_editor_nesting_rules_is_left_alone(template):
+    (template / ah.NESTING_FILE).unlink()
+
+    changed = ah.apply_one_row_header(template)
+
+    assert ah.NESTING_FILE.as_posix() not in changed
+    assert not (template / ah.NESTING_FILE).exists()
 
 
 def test_missing_marker_stops_before_any_file_is_written(template):

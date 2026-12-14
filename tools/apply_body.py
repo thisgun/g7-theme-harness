@@ -43,6 +43,7 @@ from apply_header import (
     ApplyError,
     append_marked,
     find_once,
+    merge_lang,
     read_required,
     replace_marked,
     replace_span,
@@ -202,6 +203,12 @@ SEARCH_TEST_FILE = Path("__tests__/layouts/board-list-search-field.test.tsx")
 # 목록 아래 가운데로 옮겨 그 자리가 없으므로, 같은 뜻(검색칸의 폭 분기가 모집단에 있다)을 새 자리로 잰다.
 THUMB_TEST_FILE = Path("__tests__/layouts/thumbnail-preset-layouts.test.tsx")
 TEST_SWAPS = (
+    # 장바구니·주문서의 할인율 칩이 빨강인지 재던 줄 — 테마 포인트 색으로 바꿨으므로 그 색을 잰다
+    (
+        Path("__tests__/layouts/listPriceDisplay.test.tsx"),
+        "    expect(chip!.props?.className).toContain('text-red');",
+        "    expect(chip!.props?.className).toContain('text-blue-600');",
+    ),
     # 카드형 목록의 썸네일 시험이 원본 카드의 높이(h-48)로 썸네일 칸을 찾는다. 웹진형 사진 칸은 비율(aspect-[4/3])로 잡는다.
     # 재는 것(md 규격·지연 불러오기·서명 주소 보존)은 그대로다
     (
@@ -215,6 +222,18 @@ TEST_SWAPS = (
         "        // 목록 아래 가운데 검색칸의 폭 분기가 모집단에 들어 있다(한국형 목록, apply_body.py).\n        expect(tokens).toContain('w-64');",
     ),
 )
+
+# 할인율 색 — 원본은 늘 빨강이라 테마마다 같은 색이다. 테마의 포인트 색(이 템플릿에서 blue 단계가 곧 포인트 색)으로 바꿔
+# 상품 카드와 같은 색으로 맞춘다. 오류 문구(재고 부족·배송 불가)의 빨강은 뜻이 있어 그대로 둔다 — 할인율 식이 든 줄만 고른다
+RED_RATE = "text-red-600 dark:text-red-400"
+ACCENT_RATE = "text-blue-600 dark:text-blue-400"
+DISCOUNT_SWAPS = (
+    (Path("layouts/partials/shop/detail/_info_summary.g7.html"), f'<span class="text-lg font-bold {RED_RATE}">{{{{product.data?.discount_rate}}}}%</span>'),
+    (Path("layouts/partials/shop/detail/_price_mobile.g7.html"), f'<span class="text-lg font-bold {RED_RATE}">{{{{product.data?.discount_rate}}}}%</span>'),
+    (Path("layouts/partials/shop/_cart_item.g7.html"), f'<span class="text-xs font-bold {RED_RATE}">{{{{item.product_option?.discount_rate}}}}%</span>'),
+    (Path("layouts/partials/shop/_checkout_items.g7.html"), f'<span class="text-xs font-bold {RED_RATE}">{{{{item.product_option?.discount_rate}}}}%</span>'),
+)
+RESTYLES = (*RESTYLES, *((path, old, old.replace(RED_RATE, ACCENT_RATE)) for path, old in DISCOUNT_SWAPS))
 
 STYLE_FILE = Path("src/styles/main.css")
 STYLE_MARK = "korean-body"
@@ -312,15 +331,6 @@ def rewrite_style(source: str, css: str) -> str:
     if MARK_BEGIN.format(name=STYLE_MARK) in source:
         return replace_marked(source, STYLE_MARK, css, STYLE_FILE.name)
     return append_marked(source, STYLE_MARK, css)
-
-
-def merge_lang(source: str, additions: dict) -> str:
-    """번역 파일에 없는 키만 더한다. 테마가 이미 옮긴 문구는 그대로 둔다."""
-    data = json.loads(source)
-    missing = {key: value for key, value in additions.items() if key not in data}
-    if not missing:
-        return source
-    return json.dumps({**data, **missing}, ensure_ascii=False, indent=2) + "\n"
 
 
 def resolve_base(template: Path, base: Path | None) -> Path:
