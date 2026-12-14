@@ -58,7 +58,17 @@ def make_template(folder: Path) -> Path:
     write(folder, ab.BOARD_LIST_FILE, "<partial>old list</partial>\n")
     for lang in ("ko", "en"):
         write(folder, ab.LANG_FILE.format(lang=lang), json.dumps({"write": "글쓰기"}, ensure_ascii=False))
+    for relative, text in show_files().items():
+        write(folder, relative, text)
     return folder
+
+
+def show_files() -> dict:
+    """글 보기 조각의 본보기 — 바꿀 옛 글을 줄마다 하나씩 담는다."""
+    files: dict = {}
+    for relative, old, _ in ab.RESTYLES:
+        files[relative] = files.get(relative, "<partial>\n") + f"  {old}\n"
+    return {relative: text + "</partial>\n" for relative, text in files.items()}
 
 
 @pytest.fixture
@@ -145,6 +155,28 @@ def test_refuses_missing_base(tmp_path):
     template = make_template(tmp_path / "lonely")
     with pytest.raises(ab.ApplyError, match="기본 템플릿의 상품 카드가 없습니다"):
         ab.apply_body(template)
+
+
+def test_post_view_boxes_become_flat_and_other_edits_stay(folders):
+    template, _ = folders
+    show = template / ab.SHOW_FILE
+    show.write_text(show.read_text(encoding="utf-8") + "  <p>테마가 고친 줄</p>\n", encoding="utf-8")
+    changed = ab.apply_body(template)
+    text = read(template, ab.SHOW_FILE)
+    assert ab.SHOW_FILE.as_posix() in changed
+    assert 'data-post-view="korean"' in text
+    assert "rounded-lg shadow" not in text
+    assert "테마가 고친 줄" in text
+    assert ab.FLAT_TOP in read(template, ab.COMMENT_FILE)
+    assert ab.FLAT_TOP in read(template, ab.SIBLING_FILE)
+
+
+def test_post_view_stops_when_a_spot_is_gone(folders):
+    template, _ = folders
+    write(template, ab.REPLY_FILE, "<partial>달라진 답글 조각</partial>\n")
+    with pytest.raises(ab.ApplyError, match="바꿀 자리를 찾지 못했습니다"):
+        ab.apply_body(template)
+    assert read(template, ab.CARD_FILE) == CARD
 
 
 def test_main_reports_failure_with_exit_code(tmp_path, capsys):

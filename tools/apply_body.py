@@ -9,7 +9,9 @@
        카드 시험(ProductCard.test.tsx)의 「별 다섯 개」 묶음도 새 카드의 시험으로 바꾼다.
     2. 게시판 일반형 목록(layouts/partials/board/types/basic/index.g7.html) — 굵은 윗선의 표, 건수 줄,
        분류 탭, 목록 아래 가운데 검색(assets/body/board-list.g7.html 을 통째로 복사).
-    3. 건수 줄의 번역 키(board.list_total, board.list_page)를 ko/en 에 없을 때만 더한다.
+    3. 글 보기(types/basic/show, 댓글·답글·아래 목록 조각) — 동작은 두고 겉모양만. 둥근 상자와 그림자를 굵은 윗선의
+       평면으로 바꾸고 상자 안쪽 여백을 줄인다(RESTYLES 표). 테마의 지금 파일에서 그 자리만 바꾼다.
+    4. 건수 줄의 번역 키(board.list_total, board.list_page)를 ko/en 에 없을 때만 더한다.
 
 상품 카드는 늘 기본 템플릿의 원본에서 다시 만든다(--base, 기본값은 템플릿 폴더 옆의 sirsoft-basic).
 그래서 처음 적용과 갱신이 같은 명령이고 몇 번 돌려도 결과가 같다. 두 파일을 손으로 고친 내용은 사라진다.
@@ -49,6 +51,29 @@ CARD_TEST_STARS = ("  describe('별점 (rating_avg / review_count)', () => {", "
 BOARD_LIST_FILE = Path("layouts/partials/board/types/basic/index.g7.html")
 BOARD_LIST_ASSET = "board-list.g7.html"
 
+SHOW_FILE = Path("layouts/partials/board/types/basic/show.g7.html")
+COMMENT_FILE = Path("layouts/partials/board/show/_comment_section.g7.html")
+REPLY_FILE = Path("layouts/partials/board/show/_reply_section.g7.html")
+SIBLING_FILE = Path("layouts/partials/board/show/_sibling_list.g7.html")
+FLAT_TOP = "border-t-2 border-gray-900 dark:border-gray-300"
+CARD_BOX = 'class="bg-white dark:bg-gray-800 rounded-lg shadow"'
+# 글 보기의 겉모양만 바꾸는 자리 — (파일, 옛 글, 새 글). 글 보기 조각에는 비밀글·반응·신고 같은 동작이 촘촘해
+# 통째로 갈아 끼우지 않고, 상자(둥근 모서리·그림자)를 굵은 윗선의 평면으로 바꾸고 상자 안쪽 여백만 줄인다.
+# 테마의 지금 파일에서 바꾸므로 다른 곳을 고친 내용은 남는다. 새 글이 이미 있으면 바꾼 것으로 본다.
+RESTYLES = (
+    (SHOW_FILE, f"<div {CARD_BOX}>", f'<div data-post-view="korean" class="{FLAT_TOP} border-b border-b-gray-200 dark:border-b-gray-700">'),
+    (SHOW_FILE, 'class="p-6 pb-2 border-b border-gray-200 dark:border-gray-700"', 'class="px-1 pt-6 pb-4 border-b border-gray-200 dark:border-gray-700"'),
+    (SHOW_FILE, '<div class="p-6">', '<div class="px-1 py-8">'),
+    (SHOW_FILE, 'class="mx-6 mt-4 p-4 bg-gray-50', 'class="mx-1 mt-4 p-4 bg-gray-50'),
+    (SHOW_FILE, 'gap-2 px-6 py-4 border-t border-gray-200 dark:border-gray-700"', 'gap-2 px-1 py-4 border-t border-gray-200 dark:border-gray-700"'),
+    (SHOW_FILE, 'class="mt-6 bg-white dark:bg-gray-800 rounded-lg shadow"', f'class="mt-10 {FLAT_TOP}"'),
+    (COMMENT_FILE, f"<div {CARD_BOX}>", f'<div data-comment-section="korean" class="mt-4 {FLAT_TOP}">'),
+    (COMMENT_FILE, "justify-between px-6 pt-6 pb-4", "justify-between px-1 pt-5 pb-4"),
+    (REPLY_FILE, f"<div {CARD_BOX}>", f'<div class="mt-4 {FLAT_TOP}">'),
+    (REPLY_FILE, '<div class="px-6 pt-6 pb-4 border-b', '<div class="px-1 pt-5 pb-4 border-b'),
+    (SIBLING_FILE, 'class="mt-6 bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden"', f'class="mt-10 {FLAT_TOP}"'),
+)
+
 LANG_FILE = "lang/partial/{lang}/board.json"
 LANG_KEYS = {
     "ko": {"list_total": "전체 {{count}}건", "list_page": "{{current}} / {{last}} 쪽"},
@@ -86,6 +111,24 @@ def rewrite_card_test(source: str, fragments: dict) -> str:
     return replace_span(source, CARD_TEST_STARS, fragments["CARD_TEST"], "ProductCard.test.tsx")
 
 
+def restyle(source: str, swaps: list, label: str) -> str:
+    """겉모양 자리를 바꾼다. 옛 글이 있으면 모두 바꾸고, 새 글만 있으면 이미 바꾼 것이다. 둘 다 없으면 멈춘다."""
+    text = source
+    for old, new in swaps:
+        if old in text:
+            text = text.replace(old, new)
+        elif new not in text:
+            raise ApplyError(f"{label}: 바꿀 자리를 찾지 못했습니다(기본 템플릿이 달라졌습니다): {old!r}")
+    return text
+
+
+def plan_restyles(template: Path) -> dict:
+    files: dict = {}
+    for relative, old, new in RESTYLES:
+        files.setdefault(relative, []).append((old, new))
+    return {relative: restyle(read_required(template, relative), swaps, relative.name) for relative, swaps in files.items()}
+
+
 def merge_lang(source: str, additions: dict) -> str:
     """번역 파일에 없는 키만 더한다. 테마가 이미 옮긴 문구는 그대로 둔다."""
     data = json.loads(source)
@@ -113,6 +156,7 @@ def plan(template: Path, base: Path, asset_dir: Path = ASSET_DIR) -> dict:
         CARD_FILE: rewrite_card(read_required(base, CARD_FILE), fragments),
         CARD_TEST_FILE: rewrite_card_test(read_required(base, CARD_TEST_FILE), fragments),
         BOARD_LIST_FILE: (asset_dir / BOARD_LIST_ASSET).read_text(encoding="utf-8"),
+        **plan_restyles(template),
     }
     for lang, additions in LANG_KEYS.items():
         relative = Path(LANG_FILE.format(lang=lang))
@@ -154,8 +198,9 @@ def main(argv: list | None = None) -> int:
     print("바뀔 파일:" if args.dry_run else "바꾼 파일:")
     for name in changed:
         print(f"  {name}")
-    if not args.dry_run and BOARD_LIST_FILE.as_posix() in changed:
-        print(f"다음: 게시판 목록 조각을 굽고(layout:decompile <템플릿>/{BOARD_LIST_FILE.as_posix()} --sync) 빌드한다.")
+    layouts = [name for name in changed if name.endswith(".g7.html")]
+    if not args.dry_run and layouts:
+        print("다음: 위의 레이아웃 조각을 하나씩 굽고(layout:decompile <템플릿>/<조각> --sync) 빌드한다.")
     return 0
 
 
