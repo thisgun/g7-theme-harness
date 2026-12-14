@@ -142,6 +142,23 @@ CHECKOUT_TITLE = (
     "          $t:shop.checkout.title\n"
     "        </h1>\n"
 )
+RAIL_FILE = Path("src/components/composite/ProductRail.tsx")
+RAIL_HEAD_OLD = (
+    '      <Div className="flex justify-between items-center mb-4">\n'
+    '        <H2 id={headingId} className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">\n'
+    "          {icon ? <Icon name={icon} className={iconClassName} /> : null}\n"
+    "          <Span>{title}</Span>\n"
+    "        </H2>\n"
+)
+RAIL_HEAD_NEW = (
+    "      <Div className={title ? 'flex justify-between items-center mb-4' : 'flex justify-end items-center mb-4'}>\n"
+    "        {title ? (\n"
+    '          <H2 id={headingId} className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">\n'
+    "            {icon ? <Icon name={icon} className={iconClassName} /> : null}\n"
+    "            <Span>{title}</Span>\n"
+    "          </H2>\n"
+    "        ) : null}\n"
+)
 # 글 보기의 겉모양만 바꾸는 자리 — (파일, 옛 글, 새 글). 글 보기 조각에는 비밀글·반응·신고 같은 동작이 촘촘해
 # 통째로 갈아 끼우지 않고, 상자(둥근 모서리·그림자)를 굵은 윗선의 평면으로 바꾸고 상자 안쪽 여백만 줄인다.
 # 테마의 지금 파일에서 바꾸므로 다른 곳을 고친 내용은 남는다. 새 글이 이미 있으면 바꾼 것으로 본다.
@@ -196,6 +213,9 @@ RESTYLES = (
     ),
     (CART_LIST, 'class="bg-gray-100 dark:bg-gray-700 rounded-lg shadow p-4"', 'class="bg-gray-50 dark:bg-gray-800/60 rounded-lg px-4 py-3"'),
     (CART_LIST, 'class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden"', 'class="border-y border-gray-200 dark:border-gray-700 overflow-hidden"'),
+    # 상품 줄 — 홈의 새 구역은 머리글을 조각이 가지고 줄에는 제목을 주지 않는다(authoring 7절). 원본은 제목이 없어도
+    # 빈 <h2> 를 그려 화면 읽기 프로그램이 빈 제목을 읽으므로, 제목이 있을 때만 그리고 없으면 넘김 단추만 오른쪽에 둔다
+    (RAIL_FILE, RAIL_HEAD_OLD, RAIL_HEAD_NEW),
 )
 
 SEARCH_TEST_FILE = Path("__tests__/layouts/board-list-search-field.test.tsx")

@@ -104,6 +104,16 @@ def read(folder: Path, relative) -> str:
     return (folder / relative).read_text(encoding="utf-8")
 
 
+def test_product_rail_draws_no_heading_without_a_title(folders):
+    template, _ = folders
+    ab.apply_body(template)
+
+    rail = read(template, ab.RAIL_FILE)
+    assert "{title ? (" in rail
+    assert "justify-end" in rail
+    assert ab.apply_body(template) == []
+
+
 def test_discount_rates_take_the_point_color_but_error_messages_keep_theirs(folders):
     template, _ = folders
     ab.apply_body(template)

@@ -87,6 +87,15 @@ def test_reports_text_touching_panel_edges_and_faint_text():
     assert "2.69" in found[1].message
 
 
+def test_reports_headings_with_nothing_to_read():
+    survey = {**CLEAN, "emptyHeadings": ["h2 · 상품 줄"]}
+
+    found = cs.judge_page("/", 1440, survey, [])
+
+    assert keys(found) == ["b-empty-heading"]
+    assert "h2 · 상품 줄" in found[0].message
+
+
 def test_empty_page_is_reported_alone_because_other_measurements_mean_nothing():
     survey = {**CLEAN, "textLength": 3, "scrollWidth": 999}
 
