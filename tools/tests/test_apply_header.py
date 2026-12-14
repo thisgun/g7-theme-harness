@@ -27,9 +27,11 @@ export interface HeaderMenuItem { kind: string }
 
 interface HeaderProps {
   menu?: unknown;
+  boards?: Board[];
 }
 
 const Header = ({
+  boards = [],
   maxVisibleBoards = 5,
   availableLocales = [],
   currentLocale = 'ko',
@@ -104,7 +106,12 @@ const Footer = ({
 """
 
 LAYOUT = (
-    '    <div data-ref="main_content_area" class="flex-1">\n'
+    "  <!-- 로그인 사용자 — initGlobal 로 _global.currentUser 에 올라간다 -->\n"
+    '  <data-source id="current_user"/>\n'
+    '    <header data-type="composite" data-ref="desktop_header" boards="{{boards.data ?? []}}" maxVisibleBoards="5"/>\n'
+    + ah.DRAWER_SHOP_OLD
+    + "          <a data-if=\"{{item.kind === 'coupons' &amp;&amp; true}}\" href=\"/shop/coupons\"></a>\n"
+    + '    <div data-ref="main_content_area" class="flex-1">\n'
     '      <container data-type="layout" data-ref="page_top" data-slot="page_top" class="g7-page-top w-full"/>\n'
     "    </div>\n"
     '<footer data-ref="footer" documentAvailability="{{pageAvailability?.data?.items ?? null}}">\n</footer>\n'
@@ -299,6 +306,48 @@ def test_sub_page_header_is_registered_once_for_layout_tags(template, base):
     assert read(template, ah.LAYOUT_FILE).count('data-ref="sub_page_header"') == 1
     assert [item["name"] for item in json.loads(read(template, ah.COMPONENTS_FILE))["components"]["composite"]].count("SubPageHeader") == 1
     assert read(template, ah.COMPOSITE_INDEX).count("SubPageHeader: () =>") == 1
+
+
+def test_header_passes_shop_categories_to_the_menu(template):
+    ah.apply_one_row_header(template)
+
+    header = read(template, ah.HEADER_FILE)
+    assert "  shopCategories?: MenuCategory[];\n" in header
+    assert "  boards = [],\n  shopCategories = [],\n" in header
+    assert "categories: shopCategories," in header
+    assert "type MenuCategory" in header
+
+
+def test_layout_loads_shop_categories_once_and_the_drawer_unfolds_them(template, base):
+    ah.apply_one_row_header(template)
+
+    layout = read(template, ah.LAYOUT_FILE)
+    assert layout.index('id="menu_categories"') < layout.index('<data-source id="current_user"/>')
+    assert 'boards="{{boards.data ?? []}}" shopCategories="' in layout
+    assert 'data-ref="mobile_drawer_shop_group_{{itemIndex}}"' in layout
+    assert ah.DRAWER_SHOP_OLD not in layout
+
+    ah.apply_one_row_header(template, update=True, base=base)
+    again = read(template, ah.LAYOUT_FILE)
+    assert again.count('id="menu_categories"') == 1
+    assert again.count("shopCategories=") == 1
+    assert again.count("mobile_drawer_shop_group_") == 1
+    assert again == layout
+
+
+def test_update_brings_an_older_category_menu_up_to_the_current_fragments(template, base):
+    ah.apply_one_row_header(template)
+    current = read(template, ah.LAYOUT_FILE)
+    older = (
+        current.replace("!((menu_categories?.data ?? []).length &gt; 0)", "(menu_categories?.data ?? []).length === 0")
+        .replace('label_key="$t:editor.data_source.categories"', 'label_key="old"')
+        .replace("name: c.name_localized", "name: c.name")
+    )
+    (template / ah.LAYOUT_FILE).write_text(older, encoding="utf-8")
+
+    ah.apply_one_row_header(template, update=True, base=base)
+
+    assert read(template, ah.LAYOUT_FILE) == current
 
 
 def div_accepts(template: Path) -> list:

@@ -36,6 +36,28 @@ describe('buildHeaderMenu', () => {
     expect(shop.children.map((child) => child.href)).toEqual(['/shop/products', '/shop/reviews']);
   });
 
+  it('쇼핑몰 분류가 있으면 전체 상품과 리뷰 사이에 1단계 분류를 차례대로 펼친다', () => {
+    const categories = [
+      { id: 3, name: '주방' },
+      { id: 7, name: '청소·세탁' },
+    ];
+    const [shop] = buildHeaderMenu([{ kind: 'shop' }], ctx({ categories }));
+
+    expect(shop.children.map((child) => [child.label, child.href])).toEqual([
+      ['shop.all_products', '/shop/products'],
+      ['주방', '/shop/products?category=3'],
+      ['청소·세탁', '/shop/products?category=7'],
+      ['nav.reviews', '/shop/reviews'],
+    ]);
+    expect(isLeafActive(shop.children[1], '/shop/products')).toBe(false);
+  });
+
+  it('이름이 빈 분류는 빼고, 분류가 없으면 전체 상품과 리뷰만 둔다', () => {
+    const [shop] = buildHeaderMenu([{ kind: 'shop' }], ctx({ categories: [{ id: 1, name: '' }] }));
+
+    expect(shop.children.map((child) => child.href)).toEqual(['/shop/products', '/shop/reviews']);
+  });
+
   it('쇼핑몰 기본 경로가 뿌리면 주소 앞에 빗금이 겹치지 않는다', () => {
     const [shop] = buildHeaderMenu([{ kind: 'shop' }], ctx({ shopBase: '/' }));
 

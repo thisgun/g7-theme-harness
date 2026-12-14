@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -108,6 +109,38 @@ HEAD_LANGUAGE = ("  // 언어 메뉴가 열린 뒤", HEAD_RETURN)
 HEAD_ACTIONS = ("            {/* 다크모드 전환", "            {/* 언어 선택 —")
 HEAD_MEMBER = ("            {/* 사용자 메뉴 —", '            ) : (\n              <Div className="flex items-center gap-1.5 whitespace-nowrap">')
 HEAD_DROPPED_ARGS = ("  maxVisibleBoards = 5,\n", "  availableLocales = [],\n")
+# 메가 메뉴의 「쇼핑」 단에 펼칠 쇼핑몰 분류 — 게시판 목록(boards) 바로 뒤에 속성과 기본값을 둔다
+HEAD_PROPS_AFTER = "  boards?: Board[];\n"
+HEAD_PROPS_ADD = "  /** 쇼핑몰 1단계 분류 — 메가 메뉴의 「쇼핑」 단에 펼친다(레이아웃의 menu_categories) */\n  shopCategories?: MenuCategory[];\n"
+HEAD_ARGS_AFTER = "  boards = [],\n"
+HEAD_ARGS_ADD = "  shopCategories = [],\n"
+
+# 베이스 레이아웃의 쇼핑몰 분류 — 데이터 소스(로그인 사용자 앞), 머리 태그의 값, 모바일 서랍의 펼침 묶음
+LAYOUT_SOURCE_BEFORE = "  <!-- 로그인 사용자 — initGlobal"
+CATEGORY_SOURCE_SIGN = 'id="menu_categories"'
+CATEGORY_SOURCE_START = "  <!-- 머리 메뉴의 쇼핑몰 분류"
+# 머리 태그의 게시판 값 — 서브 비주얼 태그에도 같은 값이 있어 뒤따르는 maxVisibleBoards 까지 찾고, 게시판 값 바로 뒤에 넣는다
+LAYOUT_HEADER_BOARDS_ATTR = 'boards="{{boards.data ?? []}}"'
+LAYOUT_HEADER_BOARDS = LAYOUT_HEADER_BOARDS_ATTR + " maxVisibleBoards="
+HEADER_CATEGORIES_ATTR = ' shopCategories="{{(menu_categories?.data ?? []).map(c => ({ id: c.id, name: c.name_localized }))}}"'
+HEADER_CATEGORIES_PATTERN = re.compile(r' shopCategories="[^"]*"')
+# 서랍의 「쇼핑」 항목 자리 — 그 링크(또는 앞서 넣은 묶음)의 첫 줄부터 「쿠폰」 항목 바로 앞까지
+DRAWER_SHOP_START = "          <a data-if=\"{{item.kind === 'shop' &amp;&amp;"
+DRAWER_SHOP_END = "          <a data-if=\"{{item.kind === 'coupons'"
+# 원본 서랍의 「쇼핑」 링크 — 분류가 있으면 펼침 묶음으로, 없으면 이 링크 그대로 그리게 갈아 끼운다
+DRAWER_SHOP_OLD = (
+    "          <a data-if=\"{{item.kind === 'shop' &amp;&amp; (_global.activeModules?.includes('sirsoft-ecommerce') ?? true)}}\" href=\"{{_global.shopBase}}/products\" class=\"w-full flex items-center justify-start gap-3 px-3 py-2.5 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg cursor-pointer\">\n"
+    '            <on type="click">\n'
+    "              <!-- 상품 목록으로 — 앞머리(shopBase)는 이커머스 설정에서 온다. 쇼핑을 루트에 붙이는 설정이면 빈 문자열이라 그냥 /products 가 된다. -->\n"
+    "              <sequence>\n"
+    '                <set-state target="global" :mobileMenuOpen="false"/>\n'
+    '                <navigate path="{{_global.shopBase}}/products"/>\n'
+    "              </sequence>\n"
+    "            </on>\n"
+    '            <icon name="shopping-bag" size="md"/>\n'
+    "            <span>{{$localized(item.label) || $t('user.nav.shop')}}</span>\n"
+    "          </a>\n"
+)
 
 FOOT_IMPORT_AFTER = "import { Span } from '../basic/Span';\n"
 FOOT_PROPS_BEFORE = "  /** 추가 CSS 클래스 */\n  className?: string;\n  /** 레이아웃 편집기 식별 속성(data-editor-*) — 시각적 루트에 spread */\n  editorAttrs?: Record<string, unknown>;\n}\n\n/** 푸터에 싣는 사업자 정보"
@@ -167,6 +200,11 @@ def insert_before(text: str, marker: str, addition: str, label: str) -> str:
     return text[:position] + addition + text[position:]
 
 
+def insert_after(text: str, marker: str, addition: str, label: str) -> str:
+    position = find_once(text, marker, label) + len(marker)
+    return text[:position] + addition + text[position:]
+
+
 def rewrite_header(source: str, fragments: dict) -> str:
     """Header.tsx 를 한 줄 배치로 바꾼 글을 돌려준다."""
     label = "Header.tsx"
@@ -185,6 +223,8 @@ def rewrite_header(source: str, fragments: dict) -> str:
     for argument in HEAD_DROPPED_ARGS:
         find_once(setup, argument, label)
         setup = setup.replace(argument, "")
+    setup = insert_after(setup, HEAD_PROPS_AFTER, HEAD_PROPS_ADD, label)
+    setup = insert_after(setup, HEAD_ARGS_AFTER, HEAD_ARGS_ADD, label)
 
     render = fragments["RENDER_HEAD"] + actions + "\n\n" + member + "\n" + fragments["GUEST"].rstrip("\n") + "\n" + fragments["RENDER_TAIL"]
     return setup + render
@@ -206,6 +246,26 @@ def rewrite_layout(source: str, fragments: dict) -> str:
     """베이스 레이아웃의 꼬리에 언어·쇼핑몰·로그인 값을 넘긴다."""
     position = find_once(source, LAYOUT_FOOTER_ATTR, "_user_base.g7.html") + len(LAYOUT_FOOTER_ATTR)
     return source[:position] + fragments["LAYOUT_ATTRS"].rstrip("\n") + source[position:]
+
+
+def add_category_menu(source: str, fragments: dict) -> str:
+    """베이스 레이아웃에 쇼핑몰 분류를 들인다 — 데이터 소스, 머리 태그의 값, 모바일 서랍의 펼침 묶음.
+
+    이미 들어 있으면 지금의 조각으로 갈아 끼운다(갱신 때 조각을 고친 것이 따라온다). 서랍은 「쇼핑」 항목부터
+    「쿠폰」 항목 앞까지를 통째로 바꾸므로, 처음이면 원본 링크가, 갱신이면 앞서 넣은 묶음이 바뀐다.
+    """
+    label = "_user_base.g7.html"
+    text = source
+    if CATEGORY_SOURCE_SIGN in text:
+        text = replace_span(text, (CATEGORY_SOURCE_START, LAYOUT_SOURCE_BEFORE), fragments["CATEGORY_SOURCE"], label)
+    else:
+        text = insert_before(text, LAYOUT_SOURCE_BEFORE, fragments["CATEGORY_SOURCE"], label)
+    if HEADER_CATEGORIES_PATTERN.search(text):
+        text = HEADER_CATEGORIES_PATTERN.sub(lambda _: HEADER_CATEGORIES_ATTR, text, count=1)
+    else:
+        position = find_once(text, LAYOUT_HEADER_BOARDS, label) + len(LAYOUT_HEADER_BOARDS_ATTR)
+        text = text[:position] + HEADER_CATEGORIES_ATTR + text[position:]
+    return replace_span(text, (DRAWER_SHOP_START, DRAWER_SHOP_END), fragments["DRAWER_SHOP"], label)
 
 
 def add_sub_header(source: str) -> str:
@@ -359,7 +419,8 @@ def plan_lang(template: Path) -> dict:
 def plan(template: Path, fragments: dict) -> dict:
     """처음 적용할 때 고칠 파일의 새 내용을 모두 만든다. 하나라도 만들 수 없으면 아무것도 쓰기 전에 멈춘다."""
     planned = {relative: rewrite(read_required(template, relative), fragments) for relative, rewrite in REWRITES}
-    return {**planned, **plan_sub_header(template, planned[LAYOUT_FILE]), **plan_lang(template)}
+    layout = add_category_menu(planned[LAYOUT_FILE], fragments)
+    return {**planned, **plan_sub_header(template, layout), **plan_lang(template)}
 
 
 def plan_update(template: Path, base: Path, fragments: dict) -> dict:
@@ -372,6 +433,7 @@ def plan_update(template: Path, base: Path, fragments: dict) -> dict:
     layout = read_required(template, LAYOUT_FILE)
     if fragments["LAYOUT_ATTRS"].strip() not in layout:
         layout = rewrite_layout(layout, fragments)
+    layout = add_category_menu(layout, fragments)
     return {**planned, **plan_sub_header(template, layout), **plan_lang(template)}
 
 

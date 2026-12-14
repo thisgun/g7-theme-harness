@@ -2,7 +2,7 @@
  * 머리 메뉴의 자료 모양 — 템플릿 설정 `header.menu` 를 「한 줄 메뉴 + 메가 메뉴」가 그릴 수 있는 목록으로 바꾼다.
  *
  * 상위 항목(MenuEntry) 하나는 머리 한 줄의 낱말 하나이고, 그 `children` 이 메가 메뉴의 한 단이다.
- * 자동 항목은 여기서 링크로 풀린다: 「쇼핑」은 상품·리뷰를, 「게시판」은 게시판 전체를 하위로 가진다.
+ * 자동 항목은 여기서 링크로 풀린다: 「쇼핑」은 전체 상품·1단계 분류·리뷰를, 「게시판」은 게시판 전체를 하위로 가진다.
  * 화면을 그리지 않는 순수 함수라 브라우저 없이 시험한다.
  */
 
@@ -58,9 +58,17 @@ export interface MenuEntry extends MenuLeaf {
   children: MenuLeaf[];
 }
 
+/** 쇼핑몰 1단계 분류 — 레이아웃이 분류 응답의 id·이름(현재 언어)만 골라 넘긴다 */
+export interface MenuCategory {
+  id: number | string;
+  name: string;
+}
+
 export interface MenuContext {
   locale: string;
   boards: MenuBoard[];
+  /** 「쇼핑」 단에 전체 상품과 리뷰 사이로 펼칠 분류. 없으면 전체 상품과 리뷰만 */
+  categories?: MenuCategory[];
   boardEnabled: boolean;
   shopEnabled: boolean;
   /** 쇼핑몰 기본 경로 (예: "/shop", "/") */
@@ -111,6 +119,14 @@ const productsLeaf = (key: string, label: string, ctx: MenuContext): MenuLeaf =>
 const reviewsLeaf = (key: string, ctx: MenuContext): MenuLeaf =>
   leaf(key, ctx.t('nav.reviews'), shopPath(ctx, 'reviews'), 'nav-reviews');
 
+// 분류 링크는 주소에 분류 번호가 붙어 경로만으로는 현재 화면이 되지 않는다(상품 목록에서는 「전체 상품」이 현재다)
+const categoryLeaves = (key: string, ctx: MenuContext): MenuLeaf[] =>
+  (ctx.categories ?? [])
+    .filter((category) => String(category?.name ?? '').trim() !== '')
+    .map((category) =>
+      leaf(`${key}-category-${category.id}`, category.name, `${shopPath(ctx, 'products')}?category=${encodeURIComponent(String(category.id))}`, 'nav-shop-category'),
+    );
+
 const boardLeaves = (key: string, ctx: MenuContext): MenuLeaf[] =>
   ctx.boardEnabled
     ? ctx.boards.map((board) => leaf(`${key}-${board.id}`, board.name, `/board/${board.slug}`, 'nav-board', { icon: board.icon }))
@@ -155,7 +171,10 @@ const toEntry = (item: HeaderMenuItem, key: string, ctx: MenuContext): MenuEntry
     if (!ctx.shopEnabled) return null;
     const label = pickLocalizedLabel(item.label, ctx.locale) || ctx.t('nav.shop');
 
-    return { ...productsLeaf(key, label, ctx), children: [productsLeaf(`${key}-products`, ctx.t('shop.all_products'), ctx), reviewsLeaf(`${key}-reviews`, ctx)] };
+    return {
+      ...productsLeaf(key, label, ctx),
+      children: [productsLeaf(`${key}-products`, ctx.t('shop.all_products'), ctx), ...categoryLeaves(key, ctx), reviewsLeaf(`${key}-reviews`, ctx)],
+    };
   }
 
   if (item.kind === 'boards') {

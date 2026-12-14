@@ -33,7 +33,7 @@ import type { PopularSearchTerm } from './PopularSearches';
 
 import { NotificationCenter, type NotificationItem } from './NotificationCenter';
 import HeaderMegaMenu from './HeaderMegaMenu';
-import { buildHeaderMenu, type HeaderMenuItem } from './headerMenuModel';
+import { buildHeaderMenu, type HeaderMenuItem, type MenuCategory } from './headerMenuModel';
 import { useHeaderOverlayController } from '../../support/headerOverlay';
 import { BREAKPOINTS, containerPaddingClass, useViewportWidth } from '../layout/viewportWidth';
 
@@ -84,6 +84,7 @@ export type { HeaderMenuItem } from './headerMenuModel';
   const menuEntries = buildHeaderMenu(menu, {
     locale: currentLocale,
     boards,
+    categories: shopCategories,
     boardEnabled,
     shopEnabled,
     shopBase,
@@ -339,3 +340,65 @@ html.dark[data-header-overlay-active] .g7-site-header.g7-header-open {
 }
 @@@@ LAYOUT_ATTRS
  availableLocales="{{$locales}}" currentLocale="{{$locale}}" shopEnabled="{{_global.activeModules?.includes('sirsoft-ecommerce') ?? true}}" loggedIn="{{!!_global.currentUser?.uuid}}"
+@@@@ CATEGORY_SOURCE
+  <!-- 머리 메뉴의 쇼핑몰 분류 — 메가 메뉴와 모바일 서랍의 「상품」 아래에 1단계 분류를 펼친다. 쇼핑몰 모듈이 꺼져 있으면 부르지 않고, 실패하면 빈 배열이라 「상품」은 분류 없이 전처럼 그린다(토스트 없음) -->
+  <data-source id="menu_categories" label_key="$t:editor.data_source.categories" type="api" endpoint="/api/modules/sirsoft-ecommerce/categories" method="GET" :auto_fetch="true" loading_strategy="background" if="{{_global.activeModules?.includes('sirsoft-ecommerce') ?? true}}">
+    <fallback>
+      <field name="data" :value="[]"/>
+    </fallback>
+    <error-handling>
+      <on-code code="404">
+        <suppress/>
+      </on-code>
+      <default>
+        <suppress/>
+      </default>
+    </error-handling>
+  </data-source>
+@@@@ DRAWER_SHOP
+          <a data-if="{{item.kind === 'shop' &amp;&amp; (_global.activeModules?.includes('sirsoft-ecommerce') ?? true) &amp;&amp; !((menu_categories?.data ?? []).length &gt; 0)}}" href="{{_global.shopBase}}/products" class="w-full flex items-center justify-start gap-3 px-3 py-2.5 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg cursor-pointer">
+            <on type="click">
+              <!-- 상품 목록으로 — 분류가 없으면(쇼핑몰에 분류가 없거나 아직 받는 중) 펼치지 않고 바로 간다. 앞머리(shopBase)는 이커머스 설정에서 온다 -->
+              <sequence>
+                <set-state target="global" :mobileMenuOpen="false"/>
+                <navigate path="{{_global.shopBase}}/products"/>
+              </sequence>
+            </on>
+            <icon name="shopping-bag" size="md"/>
+            <span>{{$localized(item.label) || $t('user.nav.shop')}}</span>
+          </a>
+          <div data-if="{{item.kind === 'shop' &amp;&amp; (_global.activeModules?.includes('sirsoft-ecommerce') ?? true) &amp;&amp; (menu_categories?.data ?? []).length &gt; 0}}" data-ref="mobile_drawer_shop_group_{{itemIndex}}">
+            <button type="button" aria-expanded="{{_global.mobileMenuExpandedId === 'shop-' + itemIndex}}" class="w-full flex items-center justify-start gap-3 px-3 py-2.5 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg cursor-pointer">
+              <on type="click">
+                <!-- 분류 펼치기·접기 — 운영자 메뉴 묶음과 같은 상태값이라 다른 묶음이 열려 있으면 그것을 닫고 이것을 연다 -->
+                <set-state target="global" mobileMenuExpandedId="{{_global.mobileMenuExpandedId === 'shop-' + itemIndex ? null : 'shop-' + itemIndex}}"/>
+              </on>
+              <icon name="shopping-bag" size="md"/>
+              <span class="min-w-0 flex-1 truncate text-left">{{$localized(item.label) || $t('user.nav.shop')}}</span>
+              <icon name="{{_global.mobileMenuExpandedId === 'shop-' + itemIndex ? 'chevron-up' : 'chevron-down'}}" class="text-xs shrink-0"/>
+            </button>
+            <div data-if="{{_global.mobileMenuExpandedId === 'shop-' + itemIndex}}" class="pb-1">
+              <a href="{{_global.shopBase}}/products" class="w-full flex items-center justify-between gap-2 pl-9 pr-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg cursor-pointer">
+                <on type="click">
+                  <!-- 전체 상품 — 서랍을 닫고 상품 목록으로 -->
+                  <sequence>
+                    <set-state target="global" :mobileMenuOpen="false"/>
+                    <navigate/>
+                  </sequence>
+                </on>
+                <span class="min-w-0 truncate">$t:shop.all_products</span>
+              </a>
+              <div data-each="category in {{menu_categories?.data ?? []}}">
+                <a href="{{_global.shopBase}}/products?category={{category.id}}" class="w-full flex items-center justify-between gap-2 pl-9 pr-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg cursor-pointer">
+                  <on type="click">
+                    <!-- 분류 하나 — 서랍을 닫고 그 분류의 상품 목록으로 -->
+                    <sequence>
+                      <set-state target="global" :mobileMenuOpen="false"/>
+                      <navigate/>
+                    </sequence>
+                  </on>
+                  <span class="min-w-0 truncate">{{category.name_localized}}</span>
+                </a>
+              </div>
+            </div>
+          </div>
