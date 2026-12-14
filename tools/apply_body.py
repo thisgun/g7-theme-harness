@@ -90,10 +90,52 @@ SHOW_FILE = Path("layouts/partials/board/types/basic/show.g7.html")
 COMMENT_FILE = Path("layouts/partials/board/show/_comment_section.g7.html")
 REPLY_FILE = Path("layouts/partials/board/show/_reply_section.g7.html")
 SIBLING_FILE = Path("layouts/partials/board/show/_sibling_list.g7.html")
+CART_LAYOUT = Path("layouts/shop/cart.g7.html")
+CHECKOUT_LAYOUT = Path("layouts/shop/checkout.g7.html")
+CART_LIST = Path("layouts/partials/shop/_cart_list.g7.html")
+ORDER_STEP_TITLES = ("$t:shop.cart.title", "$t:shop.checkout.title", "$t:shop.order_complete.title")
 FORM_FILE = Path("layouts/partials/board/types/basic/form.g7.html")
 POST_FORM_FILE = Path("layouts/partials/board/form/_post_form.g7.html")
 FLAT_TOP = "border-t-2 border-gray-900 dark:border-gray-300"
 CARD_BOX = 'class="bg-white dark:bg-gray-800 rounded-lg shadow"'
+
+
+def order_steps(active: int, indent: str) -> str:
+    """주문 단계 표시(01 장바구니 › 02 주문서 작성 › 03 주문 완료) — 지금 단계만 짙게 칠하고 aria-current 로 알린다."""
+    items = []
+    for number, title in enumerate(ORDER_STEP_TITLES, start=1):
+        on = number == active
+        tone = "font-bold text-gray-900 dark:text-white" if on else "text-gray-600 dark:text-gray-400"
+        dot = (
+            "bg-gray-900 text-white dark:bg-white dark:text-gray-900"
+            if on
+            else "border border-gray-300 text-gray-600 dark:border-gray-600 dark:text-gray-400"
+        )
+        current = ' aria-current="step"' if on else ""
+        if number > 1:
+            items.append(f'{indent}  <li aria-hidden="true" class="text-gray-400 dark:text-gray-500"><icon name="chevron-right" size="xs"/></li>')
+        items.append(
+            f'{indent}  <li{current} class="flex items-center gap-1.5 whitespace-nowrap {tone}">'
+            f'<span class="inline-flex items-center justify-center w-6 h-6 rounded-full text-[0.6875rem] font-bold tabular-nums {dot}">0{number}</span>'
+            f"<span>{title}</span></li>"
+        )
+    body = "\n".join(items)
+    return f'{indent}<ul aria-label="$t:shop.order_steps.label" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">\n{body}\n{indent}</ul>\n'
+
+
+STEPS_ROW = "flex flex-wrap items-end justify-between gap-x-6 gap-y-3 pb-4 border-b-2 border-gray-900 dark:border-gray-300"
+CART_TITLE = (
+    '      <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-6 flex items-center gap-2">\n'
+    '        <icon name="shopping-cart" class="text-2xl"/>\n'
+    "        <span>$t:shop.cart.title</span>\n"
+    "      </h1>\n"
+)
+CHECKOUT_TITLE = (
+    '        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">\n'
+    '          <responsive on="portable" class="text-xl font-bold text-gray-900 dark:text-white"/>\n'
+    "          $t:shop.checkout.title\n"
+    "        </h1>\n"
+)
 # 글 보기의 겉모양만 바꾸는 자리 — (파일, 옛 글, 새 글). 글 보기 조각에는 비밀글·반응·신고 같은 동작이 촘촘해
 # 통째로 갈아 끼우지 않고, 상자(둥근 모서리·그림자)를 굵은 윗선의 평면으로 바꾸고 상자 안쪽 여백만 줄인다.
 # 테마의 지금 파일에서 바꾸므로 다른 곳을 고친 내용은 남는다. 새 글이 이미 있으면 바꾼 것으로 본다.
@@ -111,6 +153,26 @@ RESTYLES = (
     (SIBLING_FILE, 'class="mt-6 bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden"', f'class="mt-10 {FLAT_TOP}"'),
     (FORM_FILE, '<div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">', '<div data-post-form="korean">'),
     (POST_FORM_FILE, 'class="flex justify-end gap-3 pt-4 border-t', 'class="flex justify-center gap-3 pt-6 border-t'),
+    # 장바구니·주문서 — 제목 옆에 주문 단계, 그 아래 굵은 선. 상품 목록은 그림자를 걷어 평면으로.
+    # 요약 상자는 그대로 둔다 — 원본 시험이 넓은 화면과 휴대폰의 상자 모양(바탕·모서리·그림자)이 같은지 잰다
+    (
+        CART_LAYOUT,
+        CART_TITLE,
+        f'      <!-- 제목과 주문 단계 — 한국 쇼핑몰의 주문 흐름 표시. 굵은 아랫선이 아래 목록과 나눈다 -->\n      <div data-order-steps="1" class="{STEPS_ROW} mb-6">\n'
+        + CART_TITLE.replace(" mb-6 flex", " flex").replace("\n      ", "\n        ").replace("      <h1", "        <h1", 1)
+        + order_steps(1, "        ")
+        + "      </div>\n",
+    ),
+    (
+        CHECKOUT_LAYOUT,
+        CHECKOUT_TITLE,
+        f'        <!-- 제목과 주문 단계 — 한국 쇼핑몰의 주문 흐름 표시 -->\n        <div data-order-steps="2" class="{STEPS_ROW}">\n'
+        + CHECKOUT_TITLE.replace("\n        ", "\n          ").replace("        <h1", "          <h1", 1)
+        + order_steps(2, "          ")
+        + "        </div>\n",
+    ),
+    (CART_LIST, 'class="bg-gray-100 dark:bg-gray-700 rounded-lg shadow p-4"', 'class="bg-gray-50 dark:bg-gray-800/60 rounded-lg px-4 py-3"'),
+    (CART_LIST, 'class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden"', 'class="border-y border-gray-200 dark:border-gray-700 overflow-hidden"'),
 )
 
 SEARCH_TEST_FILE = Path("__tests__/layouts/board-list-search-field.test.tsx")
@@ -131,6 +193,8 @@ SAFELIST_FILE = Path("src/styles/safelist.txt")
 RESPONSIVE_CLASS = re.compile(r'<responsive\b[^>]*?\bclass(?:-merge)?="([^"]*)"')
 
 LANG_FILE = "lang/partial/{lang}/board.json"
+SHOP_LANG_FILE = "lang/partial/{lang}/shop.json"
+SHOP_LANG_KEYS = {"ko": {"order_steps": {"label": "주문 단계"}}, "en": {"order_steps": {"label": "Order steps"}}}
 LANG_KEYS = {
     "ko": {"list_total": "전체 {{count}}건", "list_page": "{{current}} / {{last}} 쪽"},
     "en": {"list_total": "{{count}} posts", "list_total_one": "{{count}} post", "list_page": "Page {{current}} of {{last}}"},
@@ -257,9 +321,10 @@ def plan(template: Path, base: Path, asset_dir: Path = ASSET_DIR) -> dict:
     }
     layouts = [planned[BOARD_LIST_FILE], *(planned[relative] for relative, _, _ in LIST_TYPES)]
     planned[SAFELIST_FILE] = rewrite_safelist(read_required(template, SAFELIST_FILE), responsive_tokens(layouts))
-    for lang, additions in LANG_KEYS.items():
-        relative = Path(LANG_FILE.format(lang=lang))
-        planned[relative] = merge_lang(read_required(template, relative), additions)
+    for pattern, keys in ((LANG_FILE, LANG_KEYS), (SHOP_LANG_FILE, SHOP_LANG_KEYS)):
+        for lang, additions in keys.items():
+            relative = Path(pattern.format(lang=lang))
+            planned[relative] = merge_lang(read_required(template, relative), additions)
     return planned
 
 

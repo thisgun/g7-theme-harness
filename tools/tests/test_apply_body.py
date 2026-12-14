@@ -60,6 +60,7 @@ def make_template(folder: Path) -> Path:
     write(folder, ab.WEBZINE_FILE, "<partial>old cards</partial>\n")
     for lang in ("ko", "en"):
         write(folder, ab.LANG_FILE.format(lang=lang), json.dumps({"write": "글쓰기"}, ensure_ascii=False))
+        write(folder, ab.SHOP_LANG_FILE.format(lang=lang), json.dumps({"cart": {"title": "장바구니"}}, ensure_ascii=False))
     for relative, text in show_files().items():
         write(folder, relative, text)
     write(folder, ab.STYLE_FILE, "@import 'tailwindcss';\n")
@@ -153,6 +154,18 @@ def test_search_field_test_measures_the_new_search_spot(folders):
     ab.apply_body(template)
     text = read(template, ab.SEARCH_TEST_FILE)
     assert "toContain('w-64')" in text and "'ml-auto'" not in text
+
+
+def test_cart_and_checkout_get_order_steps_with_current_step(folders):
+    template, _ = folders
+    ab.apply_body(template)
+    cart = read(template, ab.CART_LAYOUT)
+    checkout = read(template, ab.CHECKOUT_LAYOUT)
+    assert 'data-order-steps="1"' in cart and 'data-order-steps="2"' in checkout
+    assert cart.index('aria-current="step"') < cart.index(">02<")
+    assert checkout.index(">01<") < checkout.index('aria-current="step"') < checkout.index(">03<")
+    assert json.loads(read(template, ab.SHOP_LANG_FILE.format(lang="ko")))["order_steps"]["label"] == "주문 단계"
+    assert ab.apply_body(template) == []
 
 
 def test_lang_keys_are_added_but_existing_ones_kept(folders):
