@@ -142,6 +142,43 @@ CHECKOUT_TITLE = (
     "          $t:shop.checkout.title\n"
     "        </h1>\n"
 )
+# 마이페이지 메뉴의 묶음 — 탭 조각의 탭 목록을 통째로 갈아 끼우고(순서와 group), 탭 부품은 묶음 이름을 그릴 수 있게 고친다
+MYPAGE_TABS_FILE = Path("layouts/partials/mypage/_tab_navigation.g7.html")
+MYPAGE_TABS_SPAN = ('    <prop name="tabs">\n', "    </prop>\n")
+TAB_FILE = Path("src/components/composite/TabNavigation.tsx")
+TAB_SWAPS = (
+    (
+        "  href?: string;\n}\n\nexport interface TabNavigationProps {",
+        "  href?: string;\n"
+        "  /** 묶음 이름 — 앞 탭과 다르면 그 탭 앞에 이름을 한 번 그린다(넓은 화면의 세로 메뉴에서만 보인다) */\n"
+        "  group?: string;\n}\n\nexport interface TabNavigationProps {",
+    ),
+    (
+        "    const active = activeIndex >= 0 ? (nav?.children[activeIndex] as HTMLElement | undefined) : undefined;",
+        "    const tabsOnly = nav ? [...nav.children].filter((child) => !child.hasAttribute('data-tab-group')) : [];\n"
+        "    const active = activeIndex >= 0 ? (tabsOnly[activeIndex] as HTMLElement | undefined) : undefined;",
+    ),
+    (
+        "        {visibleTabs.map((tab) => {\n          const tabContent = (",
+        "        {visibleTabs.map((tab, index) => {\n"
+        "          // 묶음 이름 — 앞 탭과 묶음이 다를 때 그 첫 탭 앞에 한 번. 기본은 숨기고 넓은 화면의 세로 메뉴(main.css)에서만 보인다.\n"
+        "          // 탭 목록 안의 글이라 화면 읽기에서는 감춘다(탭 이름만 차례로 읽힌다)\n"
+        "          const groupLabel =\n"
+        "            tab.group && tab.group !== visibleTabs[index - 1]?.group ? (\n"
+        '              <span key={`group-${tab.id}`} data-tab-group="" aria-hidden="true" className="hidden">\n'
+        "                {tab.group}\n"
+        "              </span>\n"
+        "            ) : null;\n"
+        "          const tabContent = (",
+    ),
+    (
+        "          if (link && !link.external) {\n            return (\n              <a\n",
+        "          if (link && !link.external) {\n            return [\n              groupLabel,\n              <a\n",
+    ),
+    ("              </a>\n            );\n          }\n", "              </a>,\n            ];\n          }\n"),
+    ("          return (\n            <Button\n", "          return [\n            groupLabel,\n            <Button\n"),
+    ("            </Button>\n          );\n        })}", "            </Button>,\n          ];\n        })}"),
+)
 RAIL_FILE = Path("src/components/composite/ProductRail.tsx")
 RAIL_HEAD_OLD = (
     '      <Div className="flex justify-between items-center mb-4">\n'
@@ -216,6 +253,7 @@ RESTYLES = (
     # 상품 줄 — 홈의 새 구역은 머리글을 조각이 가지고 줄에는 제목을 주지 않는다(authoring 7절). 원본은 제목이 없어도
     # 빈 <h2> 를 그려 화면 읽기 프로그램이 빈 제목을 읽으므로, 제목이 있을 때만 그리고 없으면 넘김 단추만 오른쪽에 둔다
     (RAIL_FILE, RAIL_HEAD_OLD, RAIL_HEAD_NEW),
+    *((TAB_FILE, old, new) for old, new in TAB_SWAPS),
 )
 
 SEARCH_TEST_FILE = Path("__tests__/layouts/board-list-search-field.test.tsx")
@@ -223,11 +261,21 @@ SEARCH_TEST_FILE = Path("__tests__/layouts/board-list-search-field.test.tsx")
 # 목록 아래 가운데로 옮겨 그 자리가 없으므로, 같은 뜻(검색칸의 폭 분기가 모집단에 있다)을 새 자리로 잰다.
 THUMB_TEST_FILE = Path("__tests__/layouts/thumbnail-preset-layouts.test.tsx")
 TEST_SWAPS = (
+    # 마이페이지 메뉴를 쇼핑·활동·회원 정보로 묶어 순서가 바뀌었다. 원본의 다른 순서 규칙(취소는 주문 바로 뒤, 적립금은
+    # 주문과 찜 사이, 스크랩은 게시판 바로 뒤)은 새 순서에서도 지킨다
+    (
+        Path("__tests__/layouts/mypage-tab-navigation.test.tsx"),
+        "            'profile', 'board', 'scrap', 'orders', 'claims', 'mileage', 'coupons', 'reviews', 'activity', 'wishlist', 'addresses', 'notifications', 'inquiries',",
+        "            'orders', 'claims', 'mileage', 'coupons', 'wishlist', 'reviews', 'inquiries', 'board', 'scrap', 'activity', 'profile', 'addresses', 'notifications',",
+    ),
     # 장바구니·주문서의 할인율 칩이 빨강인지 재던 줄 — 테마 포인트 색으로 바꿨으므로 그 색을 잰다
     (
         Path("__tests__/layouts/listPriceDisplay.test.tsx"),
-        "    expect(chip!.props?.className).toContain('text-red');",
-        "    expect(chip!.props?.className).toContain('text-blue-600');",
+        (
+            "    expect(chip!.props?.className).toContain('text-red');",
+            "    expect(chip!.props?.className).toContain('text-blue-600');",
+        ),
+        "    expect(chip!.props?.className).toContain('text-sale-600');",
     ),
     # 카드형 목록의 썸네일 시험이 원본 카드의 높이(h-48)로 썸네일 칸을 찾는다. 웹진형 사진 칸은 비율(aspect-[4/3])로 잡는다.
     # 재는 것(md 규격·지연 불러오기·서명 주소 보존)은 그대로다
@@ -247,7 +295,9 @@ TEST_SWAPS = (
 # 상품 카드와 같은 색으로 맞춘다. 카드는 도구가 늘 원본에서 다시 만들므로, 다섯 곳의 할인율 색은 도구가 함께 맡는다.
 # 옛 글을 통째로 찾지 않고 할인율 식이 글자 전부인 요소를 찾아 글자색 클래스만 갈아 끼운다 — 테마가 색을 바꿔 둔
 # 곳에서도 멈추지 않고, 같은 색을 쓰는 오류 문구(재고 부족·배송 불가)는 건드리지 않는다
-ACCENT_RATE = "text-blue-600 dark:text-blue-400"
+# 색은 테마의 세일 색(sale 단계)이다. 테마가 @theme 에 --color-sale-600·400 을 정하지 않으면 main.css 표식 구간의
+# @theme default 가 포인트 색(blue 단계)으로 채운다 — 할인·배지를 포인트와 다른 색으로 두는 시안(세일 레드 + 브라운 포인트)을 따르려고
+SALE_RATE = "text-sale-600 dark:text-sale-400"
 DISCOUNT_RATES = (
     (Path("layouts/partials/shop/detail/_info_summary.g7.html"), "{{product.data?.discount_rate}}%"),
     (Path("layouts/partials/shop/detail/_price_mobile.g7.html"), "{{product.data?.discount_rate}}%"),
@@ -263,6 +313,11 @@ BODY_CSS = "body.css"
 SAFELIST_FILE = Path("src/styles/safelist.txt")
 RESPONSIVE_CLASS = re.compile(r'<responsive\b[^>]*?\bclass(?:-merge)?="([^"]*)"')
 
+MYPAGE_LANG_FILE = "lang/partial/{lang}/mypage.json"
+MYPAGE_LANG_KEYS = {
+    "ko": {"groups": {"shopping": "쇼핑", "activity": "활동", "account": "회원 정보"}},
+    "en": {"groups": {"shopping": "Shopping", "activity": "Activity", "account": "Account"}},
+}
 LANG_FILE = "lang/partial/{lang}/board.json"
 SHOP_LANG_FILE = "lang/partial/{lang}/shop.json"
 SHOP_LANG_KEYS = {"ko": {"order_steps": {"label": "주문 단계"}}, "en": {"order_steps": {"label": "Order steps"}}}
@@ -308,14 +363,23 @@ def rewrite_card_test(source: str, fragments: dict) -> str:
     return replace_span(source, CARD_TEST_STARS, fragments["CARD_TEST"], "ProductCard.test.tsx")
 
 
+def originals(old) -> tuple:
+    """옛 글 — 원본의 글 하나이거나, (원본의 글, 예전 도구가 넣었던 글…) 묶음이다."""
+    return old if isinstance(old, tuple) else (old,)
+
+
 def restyle(source: str, swaps: list, label: str) -> str:
-    """겉모양 자리를 바꾼다. 옛 글이 있으면 모두 바꾸고, 새 글만 있으면 이미 바꾼 것이다. 둘 다 없으면 멈춘다."""
+    """겉모양 자리를 바꾼다. 옛 글이 있으면 모두 바꾸고, 새 글만 있으면 이미 바꾼 것이다. 둘 다 없으면 멈춘다.
+
+    옛 글에 예전 도구가 넣었던 글을 함께 적어 두면, 그 판으로 적용한 테마도 다시 돌릴 때 지금의 글로 맞춰진다.
+    """
     text = source
     for old, new in swaps:
-        if old in text:
-            text = text.replace(old, new)
-        elif new not in text:
-            raise ApplyError(f"{label}: 바꿀 자리를 찾지 못했습니다(기본 템플릿이 달라졌거나 테마가 그 자리를 고쳤습니다): {old!r}")
+        found = [candidate for candidate in originals(old) if candidate in text]
+        for candidate in found:
+            text = text.replace(candidate, new)
+        if not found and new not in text:
+            raise ApplyError(f"{label}: 바꿀 자리를 찾지 못했습니다(기본 템플릿이 달라졌거나 테마가 그 자리를 고쳤습니다): {originals(old)[0]!r}")
     return text
 
 
@@ -348,9 +412,9 @@ def accent_classes(classes: str) -> str:
         if not TEXT_COLOR.fullmatch(token):
             kept.append(token)
         elif not placed:
-            kept.extend(ACCENT_RATE.split())
+            kept.extend(SALE_RATE.split())
             placed = True
-    return " ".join(kept if placed else [*kept, *ACCENT_RATE.split()])
+    return " ".join(kept if placed else [*kept, *SALE_RATE.split()])
 
 
 def recolor_discount(source: str, expression: str, label: str) -> str:
@@ -407,7 +471,8 @@ def plan(template: Path, base: Path, asset_dir: Path = ASSET_DIR) -> dict:
     }
     layouts = [planned[BOARD_LIST_FILE], *(planned[relative] for relative, _, _ in LIST_TYPES)]
     planned[SAFELIST_FILE] = rewrite_safelist(read_required(template, SAFELIST_FILE), responsive_tokens(layouts))
-    for pattern, keys in ((LANG_FILE, LANG_KEYS), (SHOP_LANG_FILE, SHOP_LANG_KEYS)):
+    planned[MYPAGE_TABS_FILE] = replace_span(read_required(template, MYPAGE_TABS_FILE), MYPAGE_TABS_SPAN, fragments["MYPAGE_TABS"], MYPAGE_TABS_FILE.name)
+    for pattern, keys in ((LANG_FILE, LANG_KEYS), (SHOP_LANG_FILE, SHOP_LANG_KEYS), (MYPAGE_LANG_FILE, MYPAGE_LANG_KEYS)):
         for lang, additions in keys.items():
             relative = Path(pattern.format(lang=lang))
             planned[relative] = merge_lang(read_required(template, relative), additions)

@@ -86,6 +86,28 @@ def test_reports_layout_edited_after_baking(pair):
     assert keys(ck.check_baked(root)) == ["not-baked"]
 
 
+def test_layout_newer_than_its_bake_but_compiling_to_the_same_json_is_not_reported(pair):
+    root, _ = pair
+    source = root / "layouts" / "home.g7.html"
+    stale = source.stat().st_mtime - 60
+    os.utime(root / "layouts" / "home.json", (stale, stale))
+    asked = []
+
+    def same_json(_root, paths):
+        asked.extend(paths)
+        return []
+
+    assert ck.check_baked(root, confirm=same_json) == []
+    assert asked == [source]
+
+
+def test_stale_layouts_are_not_confirmed_outside_a_g7_install(pair):
+    root, _ = pair
+    source = root / "layouts" / "home.g7.html"
+
+    assert ck.still_stale(root, [source]) == [source]
+
+
 def test_reports_tailwind_responsive_prefix_but_not_dark_variant(pair):
     root, _ = pair
     write(root / "layouts" / "home.g7.html", HOME.replace('class="text-sm"', 'class="text-sm dark:text-white md:text-lg"'))

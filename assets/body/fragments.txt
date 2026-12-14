@@ -56,7 +56,7 @@
         )}
 
         <Div className="mt-2 flex items-baseline gap-1.5 flex-wrap">
-          {showRate && <Span className="text-base font-bold text-blue-600 dark:text-blue-400 tabular-nums">{rate}%</Span>}
+          {showRate && <Span className="text-base font-bold text-sale-600 dark:text-sale-400 tabular-nums">{rate}%</Span>}
           <Span className="text-base font-bold text-gray-900 dark:text-white tabular-nums">{sellingPrice}</Span>
         </Div>
         {listPrice && hasDiscount && <Span className="block text-xs text-gray-500 dark:text-gray-400 line-through tabular-nums">{listPrice}</Span>}
@@ -139,3 +139,18 @@
     });
   });
 
+@@@@ MYPAGE_TABS
+    <prop name="tabs">
+      <item comment="쇼핑 묶음 — 주문내역이 첫 칸. 취소·반품·교환은 주문에서 파생된 신청 내역이라 주문 바로 뒤" id="orders" href="/mypage/orders" label="$t:mypage.tabs.orders" iconName="package" group="$t:mypage.groups.shopping"/>
+      <item id="claims" href="/mypage/claims" label="$t:mypage.tabs.claims" iconName="rotate-left" group="$t:mypage.groups.shopping"/>
+      <item comment="적립금은 주문과 찜 사이(원본 규칙). 마일리지 기능이 꺼지면 숨긴다" id="mileage" href="/mypage/mileage" label="$t:mypage.tabs.mileage" iconName="coins" group="$t:mypage.groups.shopping"/>
+      <item id="coupons" href="/mypage/coupons" label="$t:mypage.tabs.coupons" iconName="ticket" group="$t:mypage.groups.shopping"/>
+      <item id="wishlist" href="/mypage/wishlist" label="$t:mypage.tabs.wishlist" iconName="heart" group="$t:mypage.groups.shopping"/>
+      <item id="reviews" href="/mypage/reviews" label="$t:mypage.tabs.reviews" iconName="star" group="$t:mypage.groups.shopping"/>
+      <item comment="상품 문의 — 연결된 문의 게시판이 있어야 보인다" id="inquiries" href="/mypage/inquiries" label="$t:mypage.tabs.inquiries" iconName="comment" group="$t:mypage.groups.shopping"/>
+      <item comment="활동 묶음 — 스크랩은 게시판 활동 바로 뒤(원본 규칙)" id="board" href="/mypage/board" label="$t:mypage.tabs.board" iconName="message-square" group="$t:mypage.groups.activity"/>
+      <item id="scrap" href="/mypage/scrap" label="$t:mypage.tabs.scrap" iconName="bookmark" group="$t:mypage.groups.activity"/>
+      <item id="activity" href="/mypage/activity" label="$t:mypage.tabs.activity" iconName="clock-rotate-left" group="$t:mypage.groups.activity"/>
+      <item comment="회원 정보 묶음" id="profile" href="/mypage/profile" label="$t:mypage.tabs.profile" iconName="user" group="$t:mypage.groups.account"/>
+      <item id="addresses" href="/mypage/addresses" label="$t:mypage.tabs.addresses" iconName="map-pin" group="$t:mypage.groups.account"/>
+      <item id="notifications" href="/mypage/notifications" label="$t:mypage.tabs.notifications" iconName="bell" group="$t:mypage.groups.account"/>

@@ -15,6 +15,8 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
+import subprocess
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -22,6 +24,8 @@ from pathlib import Path
 ERROR = "오류"
 WARNING = "주의"
 MIN_CONTRAST = 4.5
+# 시각만 늦은 레이아웃을 그누보드7 굽기 대조로 다시 물을 때 한 파일에 기다리는 시간
+BAKE_CHECK_TIMEOUT_S = 60
 ANCHOR_REFS = (
     "register_extension_fields",
     "register_privacy_agreement",
@@ -178,15 +182,52 @@ def check_error_layouts(root: Path) -> list:
     ]
 
 
-def check_baked(root: Path) -> list:
+def g7_root(root: Path) -> Path | None:
+    """테마가 <그누보드7>/templates/_bundled/<식별자> 에 있으면 그누보드7 뿌리. 아니면 None."""
+    if root.parent.name == "_bundled" and root.parent.parent.name == "templates":
+        candidate = root.parents[2]
+        if (candidate / "artisan").is_file():
+            return candidate
+    return None
+
+
+def still_stale(root: Path, paths: list) -> list:
+    """짝 .json 보다 늦게 고친 원본 가운데 굽기 대조(layout:decompile --check)가 다르다고 하는 것만 돌려준다.
+
+    굽기는 결과가 같으면 짝을 다시 쓰지 않아서, 공백만 바뀐 원본은 시각만 늦고 내용은 최신이다.
+    그누보드7 안이 아니거나 php 가 없거나 대조를 못 하면 모두 오래된 것으로 본다(모르면 다시 굽게).
+    """
+    g7 = g7_root(root)
+    if g7 is None or shutil.which("php") is None:
+        return list(paths)
+    stale = []
+    for path in paths:
+        try:
+            result = subprocess.run(
+                ["php", "artisan", "layout:decompile", path.relative_to(g7).as_posix(), "--check"],
+                cwd=g7,
+                capture_output=True,
+                timeout=BAKE_CHECK_TIMEOUT_S,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            stale.append(path)
+            continue
+        if result.returncode != 0:
+            stale.append(path)
+    return stale
+
+
+def check_baked(root: Path, confirm=still_stale) -> list:
     found = []
+    newer = []
     for path in layout_files(root):
         pair = path.with_name(path.name.replace(".g7.html", ".json"))
-        name = path.relative_to(root).as_posix()
         if not pair.is_file():
-            found.append(Finding(ERROR, "not-baked", f"짝 .json 이 없습니다(굽지 않음): {name}"))
+            found.append(Finding(ERROR, "not-baked", f"짝 .json 이 없습니다(굽지 않음): {path.relative_to(root).as_posix()}"))
         elif pair.stat().st_mtime < path.stat().st_mtime:
-            found.append(Finding(ERROR, "not-baked", f"짝 .json 이 원본보다 오래됐습니다(다시 굽기): {name}"))
+            newer.append(path)
+    for path in confirm(root, newer) if newer else []:
+        found.append(Finding(ERROR, "not-baked", f"짝 .json 이 원본보다 오래됐습니다(다시 굽기): {path.relative_to(root).as_posix()}"))
     return found
 
 

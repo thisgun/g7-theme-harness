@@ -1,6 +1,7 @@
 """apply_body 시험 — 기본 템플릿의 표식 문장만 가진 작은 본보기 두 벌(기본, 복제)로 본다."""
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -58,6 +59,18 @@ def discount_file(expression: str, color: str = "text-red-600 dark:text-red-400"
     )
 
 
+MYPAGE_TABS = (
+    "<partial>\n"
+    '  <tab-navigation data-type="composite" data-ref="mypageTabNavigation" hiddenTabIds="{{[]}}">\n'
+    '    <prop name="tabs">\n'
+    + "".join(f'      <item id="{tab}" href="/mypage/{tab}" label="$t:mypage.tabs.{tab}"/>\n' for tab in (
+        "profile", "board", "scrap", "orders", "claims", "mileage", "coupons", "reviews", "activity", "wishlist", "addresses", "notifications", "inquiries"))
+    + "    </prop>\n"
+    "  </tab-navigation>\n"
+    "</partial>\n"
+)
+
+
 def write(folder: Path, relative: Path | str, text: str) -> None:
     target = folder / relative
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -74,6 +87,8 @@ def make_template(folder: Path) -> Path:
     for lang in ("ko", "en"):
         write(folder, ab.LANG_FILE.format(lang=lang), json.dumps({"write": "글쓰기"}, ensure_ascii=False))
         write(folder, ab.SHOP_LANG_FILE.format(lang=lang), json.dumps({"cart": {"title": "장바구니"}}, ensure_ascii=False))
+        write(folder, ab.MYPAGE_LANG_FILE.format(lang=lang), json.dumps({"tabs": {"profile": "내 정보"}}, ensure_ascii=False))
+    write(folder, ab.MYPAGE_TABS_FILE, MYPAGE_TABS)
     for relative, text in show_files().items():
         write(folder, relative, text)
     for relative, expression in ab.DISCOUNT_RATES:
@@ -81,7 +96,7 @@ def make_template(folder: Path) -> Path:
     write(folder, ab.STYLE_FILE, "@import 'tailwindcss';\n")
     write(folder, ab.SAFELIST_FILE, "/* safelist */\nw-64 hidden\n")
     for relative, old, _ in ab.TEST_SWAPS:
-        write(folder, relative, f"{old}\n")
+        write(folder, relative, f"{ab.originals(old)[0]}\n")
     return folder
 
 
@@ -89,7 +104,7 @@ def show_files() -> dict:
     """글 보기 조각의 본보기 — 바꿀 옛 글을 줄마다 하나씩 담는다."""
     files: dict = {}
     for relative, old, _ in ab.RESTYLES:
-        files[relative] = files.get(relative, "<partial>\n") + f"  {old}\n"
+        files[relative] = files.get(relative, "<partial>\n") + f"  {ab.originals(old)[0]}\n"
     return {relative: text + "</partial>\n" for relative, text in files.items()}
 
 
@@ -102,6 +117,31 @@ def folders(tmp_path: Path) -> tuple:
 
 def read(folder: Path, relative) -> str:
     return (folder / relative).read_text(encoding="utf-8")
+
+
+def mypage_tabs(template: Path) -> list:
+    return re.findall(r'<item[^>]*\bid="(\w+)"[^>]*\bgroup="\$t:mypage\.groups\.(\w+)"', read(template, ab.MYPAGE_TABS_FILE))
+
+
+def test_mypage_menu_is_grouped_into_shopping_activity_and_account(folders):
+    template, _ = folders
+    ab.apply_body(template)
+
+    tabs = mypage_tabs(template)
+    ids = [tab for tab, _ in tabs]
+    assert tabs == [
+        ("orders", "shopping"), ("claims", "shopping"), ("mileage", "shopping"), ("coupons", "shopping"),
+        ("wishlist", "shopping"), ("reviews", "shopping"), ("inquiries", "shopping"),
+        ("board", "activity"), ("scrap", "activity"), ("activity", "activity"),
+        ("profile", "account"), ("addresses", "account"), ("notifications", "account"),
+    ]
+    assert ids.index("claims") == ids.index("orders") + 1
+    assert ids.index("orders") < ids.index("mileage") < ids.index("wishlist")
+    assert ids.index("scrap") == ids.index("board") + 1
+    assert 'hiddenTabIds="{{[]}}"' in read(template, ab.MYPAGE_TABS_FILE)
+    assert json.loads(read(template, ab.MYPAGE_LANG_FILE.format(lang="ko")))["groups"]["account"] == "회원 정보"
+    assert "group?: string;" in read(template, ab.TAB_FILE)
+    assert ab.apply_body(template) == []
 
 
 def test_product_rail_draws_no_heading_without_a_title(folders):
@@ -120,7 +160,7 @@ def test_discount_rates_take_the_point_color_but_error_messages_keep_theirs(fold
 
     for relative, expression in ab.DISCOUNT_RATES:
         text = read(template, relative)
-        assert f'<span class="text-lg font-bold {ab.ACCENT_RATE}">{expression}</span>' in text
+        assert f'<span class="text-lg font-bold text-sale-600 dark:text-sale-400">{expression}</span>' in text
         assert ERROR_LINE.format(color="text-red-600 dark:text-red-400") in text
 
 
@@ -132,9 +172,21 @@ def test_discount_rate_recolored_by_the_theme_is_brought_to_the_point_color(fold
     ab.apply_body(template)
 
     text = read(template, relative)
-    assert f'<span class="text-lg font-bold {ab.ACCENT_RATE}">{expression}</span>' in text
+    assert f'<span class="text-lg font-bold text-sale-600 dark:text-sale-400">{expression}</span>' in text
     assert ERROR_LINE.format(color="text-sale-600 dark:text-red-400") in text
     assert ab.apply_body(template) == []
+
+
+def test_sale_color_falls_back_to_the_point_color_unless_the_theme_sets_it(folders):
+    template, _ = folders
+    ab.apply_body(template)
+
+    style = read(template, ab.STYLE_FILE)
+    default = style[style.index("@theme default {") :]
+    default = default[: default.index("}")]
+    assert "--color-sale-600: var(--color-blue-600);" in default
+    assert "--color-sale-400: var(--color-blue-400);" in default
+    assert "text-sale-600 dark:text-sale-400" in read(template, ab.CARD_FILE)
 
 
 def test_missing_discount_rate_stops_before_any_file_is_written(folders):
@@ -290,6 +342,16 @@ def test_post_view_boxes_become_flat_and_other_edits_stay(folders):
     assert "테마가 고친 줄" in text
     assert ab.FLAT_TOP in read(template, ab.COMMENT_FILE)
     assert ab.FLAT_TOP in read(template, ab.SIBLING_FILE)
+
+
+def test_a_spot_an_earlier_tool_already_swapped_is_brought_to_the_current_text(folders):
+    template, _ = folders
+    relative, olds, new = next(swap for swap in ab.TEST_SWAPS if isinstance(swap[1], tuple))
+    write(template, relative, f"{olds[-1]}\n")
+
+    ab.apply_body(template)
+
+    assert read(template, relative) == f"{new}\n"
 
 
 def test_post_view_stops_when_a_spot_is_gone(folders):
