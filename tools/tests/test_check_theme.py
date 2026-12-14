@@ -95,6 +95,20 @@ def test_reports_tailwind_responsive_prefix_but_not_dark_variant(pair):
     assert ck.check_responsive_prefix(root) == []
 
 
+def test_reports_page_narrower_than_its_section_siblings(pair):
+    root, _ = pair
+    board = root / "layouts" / "board"
+    write(board / "index.g7.html", '<layout name="board/index"><container data-type="layout" class="py-8"/></layout>\n')
+    write(board / "show.g7.html", '<layout name="board/show"><container data-type="layout" class="py-8 max-w-4xl mx-auto"/></layout>\n')
+    write(root / "layouts" / "auth" / "login.g7.html", '<layout name="auth/login"><container data-type="layout" class="max-w-md mx-auto"/></layout>\n')
+
+    found = ck.check_page_width(root)
+    assert keys(found) == ["page-width"]
+    assert "board/show.g7.html" in found[0].message and "max-w-4xl" in found[0].message
+    write(board / "show.g7.html", '<layout name="board/show"><container data-type="layout" class="py-8 max-w-full"/></layout>\n')
+    assert ck.check_page_width(root) == []
+
+
 def test_reports_hero_markup_and_literal_korean_only_in_new_layouts(pair):
     root, base = pair
     write(root / "layouts" / "partials" / "new.g7.html", '<partial><div class="hs-slider"><p>직접 쓴 문구</p></div></partial>\n')

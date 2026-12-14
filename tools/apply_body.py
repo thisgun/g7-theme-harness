@@ -90,6 +90,8 @@ SHOW_FILE = Path("layouts/partials/board/types/basic/show.g7.html")
 COMMENT_FILE = Path("layouts/partials/board/show/_comment_section.g7.html")
 REPLY_FILE = Path("layouts/partials/board/show/_reply_section.g7.html")
 SIBLING_FILE = Path("layouts/partials/board/show/_sibling_list.g7.html")
+BOARD_SHOW_PAGE = Path("layouts/board/show.g7.html")
+BOARD_FORM_PAGE = Path("layouts/board/form.g7.html")
 CART_LAYOUT = Path("layouts/shop/cart.g7.html")
 CHECKOUT_LAYOUT = Path("layouts/shop/checkout.g7.html")
 CART_LIST = Path("layouts/partials/shop/_cart_list.g7.html")
@@ -151,6 +153,9 @@ RESTYLES = (
     (REPLY_FILE, f"<div {CARD_BOX}>", f'<div class="mt-4 {FLAT_TOP}">'),
     (REPLY_FILE, '<div class="px-6 pt-6 pb-4 border-b', '<div class="px-1 pt-5 pb-4 border-b'),
     (SIBLING_FILE, 'class="mt-6 bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden"', f'class="mt-10 {FLAT_TOP}"'),
+    # 글 보기·글쓰기의 바깥 칸 폭 — 원본은 max-w-4xl 이라 목록(폭 전체)에서 글을 열면 본문 칸이 줄어든다. 목록과 같은 폭으로
+    (BOARD_SHOW_PAGE, 'class="py-8 max-w-4xl mx-auto">', 'class="py-8">'),
+    (BOARD_FORM_PAGE, 'class="py-8 max-w-4xl mx-auto">', 'class="py-8">'),
     (FORM_FILE, '<div class="bg-white dark:bg-gray-800 rounded-lg shadow p-6">', '<div data-post-form="korean">'),
     (POST_FORM_FILE, 'class="flex justify-end gap-3 pt-4 border-t', 'class="flex justify-center gap-3 pt-6 border-t'),
     # 장바구니·주문서 — 제목 옆에 주문 단계, 그 아래 굵은 선. 상품 목록은 그림자를 걷어 평면으로.

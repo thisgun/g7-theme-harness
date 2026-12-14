@@ -98,6 +98,8 @@ MOTION_WITH_VARIANTS = re.compile(
 )
 MOTION_ENTRY = Path("src/index.ts")
 MOTION_CALL = "startScrollReveal"
+PAGE_CONTAINER = re.compile(r'<container\b[^>]*?\bdata-type="layout"[^>]*?\bclass="([^"]*)"')
+PAGE_MAX_WIDTH = re.compile(r"(?<![\w:-])max-w-(?!none\b|full\b|screen\b)[\w\[\]./-]+")
 
 
 @dataclass(frozen=True)
@@ -197,6 +199,38 @@ def check_responsive_prefix(root: Path) -> list:
             found.append(
                 Finding(ERROR, "responsive-prefix", f"Tailwind 반응형 접두를 썼습니다(<responsive on> 으로 바꾸기): {name}")
             )
+    return found
+
+
+def check_page_width(root: Path) -> list:
+    """같은 구역(layouts/<폴더>)의 화면 가운데 일부만 바깥 칸에 폭 상한을 둔 곳.
+
+    목록은 화면 폭을 다 쓰는데 글 보기·글쓰기만 좁으면, 목록에서 글을 열 때마다 본문 칸이 줄었다 늘었다 한다
+    (원본의 게시판 글 보기·글쓰기가 max-w-4xl 이었다). 같은 구역에 폭 전체를 쓰는 화면이 하나도 없으면 묻지 않는다.
+    """
+    folders: dict = {}
+    for path in layout_files(root):
+        relative = path.relative_to(root / "layouts")
+        if relative.parts[0] == "partials" or len(relative.parts) < 2:
+            continue
+        match = PAGE_CONTAINER.search(strip_comments(read(path)))
+        if match:
+            folders.setdefault(relative.parts[0], []).append((relative.as_posix(), PAGE_MAX_WIDTH.search(match.group(1))))
+    found = []
+    for pages in folders.values():
+        full = [name for name, limit in pages if limit is None]
+        if not full:
+            continue
+        for name, limit in pages:
+            if limit is not None:
+                found.append(
+                    Finding(
+                        ERROR,
+                        "page-width",
+                        f"같은 구역의 {full[0]} 은 폭 전체를 쓰는데 {name} 의 바깥 칸만 {limit.group(0)} 입니다"
+                        "(화면을 옮길 때 본문 폭이 바뀐다. apply_body.py 가 게시판 글 보기·글쓰기는 맞춘다)",
+                    )
+                )
     return found
 
 
@@ -661,6 +695,7 @@ def run_checks(root: Path, base: Path) -> list:
         *check_error_layouts(root),
         *check_baked(root),
         *check_responsive_prefix(root),
+        *check_page_width(root),
         *check_hero_not_hardcoded(root),
         *check_new_layout_text(root, base),
         *check_translation_keys(root),
