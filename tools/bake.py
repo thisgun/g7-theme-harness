@@ -34,6 +34,7 @@ REASON = re.compile(r"\.g7\.html (\(\d+행 \d+열\): .*\[[a-z_]+\])\s*$")
 FAIL_COUNT = re.compile(r"실패 (\d+)개")
 WARN_COUNT = re.compile(r"경고 있는 파일 (\d+)개")
 UNCHANGED_COUNT = re.compile(r"무변경 (\d+)개")
+COLOR = re.compile(r"\x1b\[[0-9;]*m")  # 굽기 명령이 줄마다 붙이는 색 코드
 TIMEOUT_S = 120
 
 
@@ -69,6 +70,7 @@ def run_decompile(g7: Path, relative: str) -> tuple:
 
 def judge(code: int, output: str) -> tuple:
     """굽기 명령의 결과를 (상태, 이유 줄들)로 나눈다."""
+    output = COLOR.sub("", output)
     reasons = [match.group(1) for line in output.splitlines() if (match := REASON.search(line.strip()))]
     if code != 0 or any(int(count) > 0 for count in FAIL_COUNT.findall(output)):
         lines = [line.strip() for line in output.splitlines() if line.strip()]

@@ -22,6 +22,14 @@ FAILED = (
     "x.g7.html (3행 3열): 한 태그 앞에 주석을 둘 이상 쓸 수 없습니다. 하나의 <!-- --> 안에 줄바꿈으로 쓰세요. [consecutive_comments]\n\n"
     "완료 — 파일 1개, 실패 1개, 경고 있는 파일 0개.\n굽기 — 생성 0개, 갱신 0개, 무변경 0개.\n"
 )
+MIX = "(135행 5열): portable 프리셋과 mobile/tablet 프리셋을 함께 썼습니다 — 범위가 겹쳐 예측이 어렵습니다. [responsive_breakpoint_mix]"
+# 실제 명령은 줄마다 색 코드를 붙인다
+COLORED_WARNED = (
+    f"\x1b[33mC:\\g7\\templates/_bundled/acme-shop/layouts/home.g7.html {MIX}\x1b[39m\n"
+    "\x1b[32m✓\x1b[39m C:\\g7\\templates/_bundled/acme-shop/layouts/home.g7.html \x1b[33m(경고 1건)\x1b[39m\n\n"
+    "\x1b[32m완료 — 파일 1개, 실패 0개, 경고 있는 파일 1개.\x1b[39m\n"
+    "\x1b[32m굽기 — 생성 0개, 갱신 0개, 무변경 1개.\x1b[39m\n"
+)
 
 
 def write(path: Path, text: str = "<partial/>\n") -> Path:
@@ -76,6 +84,10 @@ def test_bakes_every_layout_newer_than_its_pair_and_sorts_the_results(theme):
     }
     failed = next(result for result in results if result.state == bake.FAILED)
     assert failed.reasons == ["(3행 3열): 한 태그 앞에 주석을 둘 이상 쓸 수 없습니다. 하나의 <!-- --> 안에 줄바꿈으로 쓰세요. [consecutive_comments]"]
+
+
+def test_reasons_are_read_from_the_coloured_output_of_the_real_command():
+    assert bake.judge(0, COLORED_WARNED) == (bake.WARNED, [MIX])
 
 
 def test_unchanged_layout_gets_its_pair_time_refreshed_so_it_is_not_asked_again(theme):

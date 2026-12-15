@@ -8,6 +8,8 @@
     python tools/hero_banner.py <명세.json> --dry-run            요청 본문만 출력(보내지 않음)
     python tools/hero_banner.py <명세.json> --update <번호>      그 배너의 문구·위치·색을 명세대로 고침(이미지는 그대로)
     python tools/hero_banner.py <명세.json> --update <번호> --with-image   이미지도 다시 올려 바꿈
+    python tools/hero_banner.py --off <번호>                     그 배너를 끔(지우지 않음)
+    python tools/hero_banner.py --on <번호>                      끈 배너를 다시 켬
     python tools/hero_banner.py --delete <번호>                  그 배너를 지움(되돌릴 수 없음)
     python tools/hero_banner.py --list                           등록된 배너의 번호, 위치, 상태, 제목
 
