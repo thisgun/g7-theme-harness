@@ -443,6 +443,20 @@ div:has(> #order_summary_steps) {
   }
 }
 
+/* 마이페이지 검색 줄(apply_body.py) — 스크랩·게시판 활동은 「검색 대상 선택 + 검색칸 + 검색 + 초기화」가 한 줄이라 휴대폰 폭에서
+   검색칸이 80px 남짓으로 줄어 안내 글이 잘렸다(「검색어 입」). 휴대폰에서는 줄을 감싸 내리고 검색칸을 맨 위 한 줄로 올린다.
+   선택 칸에는 원본 이름(…_search_field_select → 화면의 id)이 있어 레이아웃은 고치지 않는다. */
+@media (max-width: 767.98px) {
+  div.flex:has(> [id$="_search_field_select"]) {
+    flex-wrap: wrap;
+  }
+
+  div.flex:has(> [id$="_search_field_select"]) > input {
+    flex: 1 1 100%;
+    order: -1;
+  }
+}
+
 /* 한국형 마이페이지(apply_body.py) — 넓은 화면에서 「왼쪽 메뉴(제목 + 세로 탭) | 오른쪽 본문」. 마이페이지 화면은 열여섯
    레이아웃이 모두 「제목 → 탭 줄(#mypageTabNavigation) → 본문」 세 칸이라, 파일을 고치지 않고 탭 줄을 품은 칸만 고른다.
    본문이 두 줄에 걸치므로 둘째 줄이 남는 높이를 다 받아야(auto 1fr) 메뉴가 제목 바로 아래에 붙는다.

@@ -422,6 +422,7 @@ def test_order_history_list_gets_the_korean_marker_and_css(folders):
     css = read(template, ab.STYLE_FILE)
     assert '[data-order-list="korean"]' in css and "[data-summary-count]::before" in css
     assert "#coupon_card_list" in css and "word-break: keep-all" in css[css.index("#coupon_card_list"):]
+    assert '[id$="_search_field_select"]' in css  # 마이페이지 검색 줄 — 휴대폰에서 검색칸을 맨 위 한 줄로
     assert ab.apply_body(template) == []
 
 
