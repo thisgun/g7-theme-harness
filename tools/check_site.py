@@ -15,6 +15,7 @@
     b-empty-heading  읽을 것이 없는 제목(h1~h6). 크기가 0 이어도 화면 읽기 프로그램은 빈 제목으로 읽는다
     b-word-break     keep-all 이 걸린 낱말이 두 줄에 걸쳐 끊김(칸이 낱말보다 좁다. 「무료 / 배송」, 「38,00 / 0원」)
     b-korean-break   keep-all 이 안 걸린 한국어가 낱말 가운데서 끊김(「확인하 / 세요」. main.css 의 body 규칙이 없다)
+    b-placeholder    입력칸이 안내 글보다 좁아 안내 글이 잘림(한 줄에 칸이 여럿인 검색 줄이 휴대폰에서 줄 때. 「검색어 입」)
 
 사용법:
     python tools/check_site.py <사이트 주소> [--path . --path boards --path login ...] [--json]
@@ -163,6 +164,19 @@ SURVEY_JS = """([keyRoots]) => {
       }
     }
   }
+  // 안내 글이 잘린 입력칸 — 값이 비어 안내 글이 보이는 칸마다 안내 글을 그 글꼴로 그린 폭과 칸 안쪽 폭(여백 뺀)을 잰다.
+  // 한 줄에 여러 칸이 들어간 검색 줄이 휴대폰에서 줄면 「검색어 입」처럼 잘리는데, 글 조각이 아니라 다른 검사는 못 본다
+  const clippedPlaceholders = [...document.querySelectorAll('input[placeholder]')]
+    .filter((el) => !el.value && !/^(checkbox|radio|hidden|file|range|color|submit|button|image)$/.test(el.type) && shown(el, 8))
+    .map((el) => { const s = getComputedStyle(el, '::placeholder'); const box = getComputedStyle(el);
+      paint.font = s.font || box.font;
+      const need = paint.measureText(el.placeholder.trim()).width;
+      const room = el.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight);
+      if (need <= room + 1) return null;
+      const near = el.closest('[id]');
+      return el.placeholder.trim().slice(0, 16) + ' · ' + Math.round(need) + '/' + Math.round(room) + 'px ('
+        + ((el.id || (near && near.id)) || el.className.toString().split(' ')[0] || 'input') + ')'; })
+    .filter(Boolean);
   const text = document.body.innerText || '';
   const keyPattern = new RegExp('(?:\\\\$t:[\\\\w.-]+|\\\\b(?:' + keyRoots.join('|') + ')\\\\.[a-z0-9_]+(?:\\\\.[a-z0-9_]+)*\\\\b)', 'g');
   style.remove();
@@ -170,7 +184,8 @@ SURVEY_JS = """([keyRoots]) => {
     textLength: text.replace(/\\s+/g, '').length, squeezed: [...new Set(squeezed)], overlaps: [...new Set(overlaps)],
     rawKeys: [...new Set(text.match(keyPattern) || [])].slice(0, 10), edges: [...new Set(edges)].slice(0, 6),
     faint: [...new Set(faint)].slice(0, 6), emptyHeadings: [...new Set(emptyHeadings)].slice(0, 6),
-    brokenWords: [...new Set(brokenWords)].slice(0, 6), looseWords: [...new Set(looseWords)].slice(0, 6) };
+    brokenWords: [...new Set(brokenWords)].slice(0, 6), looseWords: [...new Set(looseWords)].slice(0, 6),
+    clippedPlaceholders: [...new Set(clippedPlaceholders)].slice(0, 6) };
 }"""
 
 
@@ -249,6 +264,10 @@ def judge_page(path: str, width: int, survey: dict, console_errors: list) -> lis
     found.extend(
         Finding("b-korean-break", path, width, f"한국어가 낱말 가운데서 끊김(keep-all 이 안 걸림 — main.css 의 body 규칙): {text}")
         for text in survey.get("looseWords", [])
+    )
+    found.extend(
+        Finding("b-placeholder", path, width, f"입력칸이 안내 글보다 좁아 안내 글이 잘림(안내 글/칸 안쪽 폭): {text}")
+        for text in survey.get("clippedPlaceholders", [])
     )
     return found
 

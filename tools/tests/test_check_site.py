@@ -124,6 +124,15 @@ def test_korean_split_inside_a_word_without_keep_all_is_its_own_finding():
     assert "keep-all" in found[0].message
 
 
+def test_reports_input_placeholders_cut_off_by_a_narrow_box():
+    survey = {**CLEAN, "clippedPlaceholders": ["검색어 입력 · 96/78px (scrap_search_input)"]}
+
+    found = cs.judge_page("/mypage/scrap", 375, survey, [])
+
+    assert keys(found) == ["b-placeholder"]
+    assert "96/78px" in found[0].message
+
+
 def test_reports_headings_with_nothing_to_read():
     survey = {**CLEAN, "emptyHeadings": ["h2 · 상품 줄"]}
 
