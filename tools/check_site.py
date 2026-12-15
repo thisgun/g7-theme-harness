@@ -20,7 +20,7 @@
     python tools/check_site.py <사이트 주소> [--path . --path boards --path login ...] [--json]
     G7_EMAIL=<관리자> G7_PASSWORD=<비밀번호> python tools/check_site.py <사이트 주소> --tour --login
 
---tour 는 서브 화면을 스스로 찾아 둘러본다: 홈, 게시판 모음, 첫 게시판의 목록과 글 하나, 통합검색, 로그인, 가입,
+--tour 는 서브 화면을 스스로 찾아 둘러본다: 홈, 게시판 모음, 첫 게시판의 목록과 글 하나, 다른 게시판 셋의 목록, 통합검색, 로그인, 가입,
 상품 목록과 상품 하나, 장바구니. --login 을 함께 주면 글쓰기와 마이페이지(내 정보, 주문, 찜, 내 글)도 본다.
 로그인한 계정의 장바구니에 상품이 있으면 「주문하기」를 눌러 주문서도 본다(임시 주문이 생기고 결제는 하지 않는다).
 들어가지 못하면 「주문서: 보지 못함」으로 알린다.
@@ -194,6 +194,9 @@ TOUR_PUBLIC = ("/", "/boards", "/search?q=test", "/login", "/register")
 TOUR_MEMBER = ("/mypage/profile", "/mypage/orders", "/mypage/wishlist", "/mypage/board")
 SHOP_BASE = "/shop"
 BOARD_LIST_PATH = re.compile(r"^/board/[^/?#]+$")
+# 둘러볼 게시판 목록의 수 — 첫 게시판은 목록·글·글쓰기를, 나머지는 목록만. 게시판마다 유형(일반·갤러리·웹진)이 달라
+# 첫 게시판 하나만 보면 쇼핑몰이 아닌 사이트의 핵심 게시판(시공 사례 같은 갤러리형)이 빠진다
+BOARD_LIST_LIMIT = 4
 PRODUCT_PATH = re.compile(r"^(?:/[^/?#]+)*/products/[^/?#]+$")
 SIGN_IN_TIMEOUT_MS = 15000
 ORDER_BUTTON = "#cart_order_button"  # 장바구니 요약 칸의 「주문하기」(레이아웃의 data-ref)
@@ -312,6 +315,7 @@ def build_tour(board_index: list, board_list: list, shop_list: list, signed_in: 
     """둘러볼 경로를 만든다(브라우저 없이 시험할 수 있게 순수 함수로 둔다).
 
     인자는 각각 게시판 모음(/boards), 첫 게시판의 목록, 상품 목록 화면에서 모은 링크 경로다.
+    첫 게시판은 목록·글 하나·글쓰기를, 게시판 모음의 다른 게시판은 목록만 BOARD_LIST_LIMIT 개까지 본다.
     게시판이나 상품이 없으면 그 화면들은 빠진다. 로그인하지 않았으면 회원 화면은 넣지 않는다.
     """
     paths = list(TOUR_PUBLIC)
@@ -321,6 +325,8 @@ def build_tour(board_index: list, board_list: list, shop_list: list, signed_in: 
         post = first_match(board_list, re.compile(rf"^{re.escape(board)}/\d+$"))
         paths.extend([post] if post else [])
         paths.extend([f"{board}/write"] if signed_in else [])
+        others = dict.fromkeys(link for link in board_index if BOARD_LIST_PATH.match(link) and link != board)
+        paths.extend(list(others)[: BOARD_LIST_LIMIT - 1])
     product = first_match(shop_list, PRODUCT_PATH)
     if product:
         shop_base = product[: product.index("/products/")]

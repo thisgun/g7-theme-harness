@@ -46,7 +46,16 @@ SHOP = ["/shop/products", "/shop/products/ABC-1", "/shop/cart"]
 def test_tour_for_a_guest_covers_board_and_shop_pages_but_no_member_pages():
     paths = cs.build_tour(BOARDS, NOTICE, SHOP, signed_in=False)
 
-    assert paths == [*cs.TOUR_PUBLIC, "/board/notice", "/board/notice/12", "/shop/products", "/shop/products/ABC-1", "/shop/cart"]
+    assert paths == [*cs.TOUR_PUBLIC, "/board/notice", "/board/notice/12", "/board/free", "/shop/products", "/shop/products/ABC-1", "/shop/cart"]
+
+
+def test_tour_opens_the_lists_of_a_few_more_boards_because_their_types_differ():
+    index = ["/boards", *[f"/board/b{n}" for n in range(8)], "/board/b1"]
+
+    paths = cs.build_tour(index, [], [], signed_in=False)
+
+    boards = [path for path in paths if path.startswith("/board/")]
+    assert boards == [f"/board/b{n}" for n in range(cs.BOARD_LIST_LIMIT)]
 
 
 def test_tour_for_a_member_adds_the_write_form_and_mypage():

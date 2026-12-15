@@ -11,7 +11,7 @@
 4. 히어로 슬라이더의 모양(덮기 CSS)
 5. 움직임(스크롤 등장, 카드 떠오름)
 6. 템플릿 자체 시험에서 통과하지 않는 것
-7. 상품 줄을 새 구역 안에 그리기
+7. 상품 줄·게시판 글을 새 구역 안에 그리기
 8. 서브 화면 본문 짜임(`apply_body.py`)
 
 ## 1. 홈 조각의 뼈대와 표·그림 자리
@@ -51,6 +51,8 @@
   <icon name="fa-couch" class="text-[2.5rem] text-blue-500 dark:text-blue-300"/>
 </div>
 ```
+
+  실제 자료의 사진(게시판 글의 `post.thumbnail` 등)을 그릴 때는 `<img data-if="{{post?.thumbnail}}" src="{{post?.thumbnail}}" …>` 바로 옆에 `<div data-if="{{!post?.thumbnail}}"><icon …/></div>`를 둔다(사진 없는 글은 색 면과 아이콘). 원본 시험 `productThumbnailFallback`이 레이아웃 전체에서 `thumbnail`을 `src`로 쓰는 `<img>`마다 「같은 식에 `!`를 붙인 `data-if` 요소 바로 안의 `<icon>`」을 찾는다. 아이콘을 그 요소로 감싸지 않으면 실패한다.
 
   인물은 `w-24 h-24 shrink-0 rounded-xl`, 약도는 `h-64 rounded-xl bg-gray-100 dark:bg-gray-800`처럼 크기만 바꾼다. 아이콘 크기의 대괄호 값은 `text-[2rem]`, `text-[2.5rem]`, `text-[4rem]`만 쓸 수 있다(원본 CSS가 이 셋만 등록해 둔다).
 - **인용문과 약력**: 인용문은 왼쪽 선(`border-l-2 border-blue-600 dark:border-blue-400 pl-3`), 약력은 `<ul class="space-y-1 text-sm …">`로 둔다.
@@ -226,10 +228,11 @@
 | 홈 구역과 메뉴 기본값을 바꿈 | 2~4 | `home-page-placements`(맨 위 자리 뒤에 새 조각이 들어감), `template-settings-bindings`(메뉴 기본값 개수). 상품 구역을 시안 순서대로 앞으로 옮겼으면(7절) 원본 순서를 재는 `home-page-placements`의 「본문 섹션 넷의 순서」와 `home-shop-sections`의 「게시판 요약 줄 아래」도 | 없음(의도한 변경) |
 
 - 한 파일의 실패 건수는 테마마다 조금 다르다(메뉴 기본값, 새 조각 수).
+- 새 조각이 걸리는 시험: `productThumbnailFallback`은 실제 자료의 사진을 그리는 새 조각에 대체 아이콘 짝이 없으면 실패한다. 위 목록의 원인이 아니라 고칠 결함이다(1절의 그림 자리 모양).
 - `apply_body.py`까지 적용한 쇼핑몰 테마에서도 위 네 원인만 남았다(2026-12-14, 전체 5,055건 가운데 22개 파일 58건). 본문 짜임이 원본 시험과 부딪치는 곳은 도구가 시험을 바꿔 넣으므로(8절) 여기 목록에 더하지 않는다.
 - 시험을 돌리려면 그누보드7 뿌리에 `node_modules`가 있어야 한다(React와 시험 도구가 거기 있다). 템플릿 폴더에 `jsdom`을 따로 설치하지 않는다. 뿌리의 것과 버전이 어긋나 시험이 시작도 못 한다.
 
-## 7. 상품 줄을 새 구역 안에 그리기
+## 7. 상품 줄·게시판 글을 새 구역 안에 그리기
 
 시안의 상품 구역 머리글을 살리면서 실제 상품을 그리는 모양이다. 머리글은 새 조각이 가지고, 상품 줄(`product-rail`)에는 제목을 주지 않는다(원본 부품은 제목이 없어도 빈 `<h2>`를 그렸는데, `apply_body.py`가 제목이 있을 때만 그리게 고친다. 사이트 검사의 `b-empty-heading`). 홈의 `popularProducts`(많이 팔린 상품)와 `newProducts`(새 상품) 자료를 그대로 쓴다.
 
@@ -256,6 +259,29 @@
 - 넣는 자리는 `home_shop_sections` 덩어리 안이다. 그 덩어리가 쇼핑몰 모듈과 `show_shop_sections` 설정을 본다.
 - 그 덩어리는 원본에서 홈 맨 아래(게시판 요약 뒤, 인기검색어 앞)에 있다. 시안에서 상품 구역이 앞쪽이면 덩어리째 시안이 정한 자리로 옮긴다(시안 하네스의 쇼핑몰 기준 사례들은 분류 바로가기 바로 뒤, 또는 혜택 띠 한두 개 뒤에 베스트를 둔다). 조건(`data-if`)은 덩어리에 붙어 있으니 함께 옮긴다. 안 옮기면 새 홈 조각이 모두 상품 구역 위에 그려져, 쇼핑몰의 첫 화면에 상품이 맨 끝에 나온다. 7단계 대조에서 구역 순서를 시안과 맞춰 본다.
 - 상품 카드(`product-card`)의 모양은 컴포넌트가 정한다. 색과 모서리는 2단계의 값으로 따라온다.
+
+### 게시판 글을 새 구역 안에 그리기
+
+쇼핑몰이 아닌 사이트(시공 사례, 포트폴리오, 소식)에서 시안의 사례·공지 구역을 실제 글로 그리는 모양이다(인테리어 테마에서 확인). 원본 홈에는 게시판 하나의 최근 글을 받는 자료가 없으므로 `layouts/home.g7.html`에 자료를 더한다. 게시판 슬러그는 사이트에 있는 것만 쓴다(게시판 모음 `/boards` 화면이나 `/api/modules/sirsoft-board/boards`로 확인).
+
+```html
+<!-- 시공 사례 — 갤러리 게시판(슬러그 gallery)의 최근 글. 홈의 사례 구역이 쓴다 -->
+<data-source id="case_posts" type="api" endpoint="/api/modules/sirsoft-board/boards/gallery/posts?per_page=12" method="GET" :auto_fetch="true" auth_mode="optional" loading_strategy="progressive" if="{{_global.activeModules?.includes('sirsoft-board') ?? true}}">
+  <fallback>
+    <field name="data" :value="[]"/>
+  </fallback>
+  <error-handling>
+    <on-code code="404">
+      <suppress/>
+    </on-code>
+  </error-handling>
+</data-source>
+```
+
+- 글 목록은 `case_posts?.data?.data`다. 글마다 `id`, `title`, `thumbnail`, `created_at_formatted`, `is_notice`가 있다. 사례·사진 구역은 공지 글을 빼고(`.filter((p) => !p.is_notice)`), 공지 구역은 그대로 쓴다.
+- 글 주소는 `/board/<슬러그>/{{post.id}}`, 모두 보기는 `/board/<슬러그>`다. 조각의 뿌리에 `data-if`로 게시판 모듈과 글이 있는지(`… .length > 0`)를 함께 건다. 글이 없으면 구역째 그리지 않는다.
+- 사진은 1절의 그림 자리처럼 `post.thumbnail`이 없을 때의 아이콘을 짝으로 둔다(`productThumbnailFallback`).
+- 목록을 `<ul>`·`<li>`로 짤 때 `<li>`에는 제목 태그(`<h3>`)를 넣을 수 없다(`li`가 받는 것은 `span`·`a`·`img`·`icon`·`p`·`div`·`button`). 글 제목은 `<p>`나 `<div>`로 쓴다. 굽기가 `nesting_violation`으로 알린다.
 
 ## 8. 서브 화면 본문 짜임(`apply_body.py`)
 
