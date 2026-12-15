@@ -166,6 +166,110 @@
   }
 }
 
+/* 한국형 주문서(apply_body.py) — 왼쪽 칸(주문 상품·할인·적립금·주문자·배송지·결제)의 구획 상자를 걷어 굵은 윗선으로 나누고,
+   768px 이상에서는 입력칸을 「왼쪽 회색 이름표 칸, 오른쪽 입력칸」 줄로 펼친다(글쓰기와 같은 표). 두 칸으로 나란히 놓인
+   이름·연락처도 한 줄씩 쌓는다. 주소 줄처럼 한 칸 안에 제 이름표를 가진 칸(상세 주소)이 또 있으면 안쪽은 표가 아니라
+   작은 이름표로 둔다. 표식은 도구가 왼쪽 칸에 붙인 data-checkout-form 이다. 오른쪽 결제 금액 상자는 그대로다. */
+[data-checkout-form="korean"] {
+  row-gap: 2.5rem;
+}
+
+[data-checkout-form="korean"] > * + * {
+  margin-top: 0 !important;
+}
+
+[data-checkout-form="korean"] > .card-plain {
+  padding: 0;
+  border: 0;
+  border-top: 2px solid var(--color-gray-900);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+[data-checkout-form="korean"] > .card-plain > :first-child {
+  margin-bottom: 0;
+  padding-block: 1rem;
+}
+
+:where(.dark) [data-checkout-form="korean"] > .card-plain {
+  border-top-color: var(--color-gray-300);
+}
+
+[data-checkout-form="korean"] > .card-plain > :nth-child(2) {
+  margin-top: 1rem;
+}
+
+@media (min-width: 768px) {
+  [data-checkout-form="korean"] .grid:has(> div > .form-label) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin-block-end: 0 !important;
+  }
+
+  [data-checkout-form="korean"] div:has(> .form-label) {
+    display: grid;
+    grid-template-columns: 9rem minmax(0, 1fr);
+    align-items: center;
+    margin-block: 0 !important;
+    border-bottom: 1px solid var(--color-gray-200);
+  }
+
+  /* 이름표 안의 조각(이름·별표·「(4장)」)은 낱말 가운데서 꺾지 않고, 모자라면 조각 사이에서 줄을 바꾼다 */
+  [data-checkout-form="korean"] div:has(> .form-label) > .form-label {
+    grid-row: 1 / span 6;
+    align-self: stretch;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    align-items: center;
+    column-gap: 0.25rem;
+    margin: 0;
+    padding: 0.75rem 1rem;
+    background: var(--color-gray-100);
+  }
+
+  [data-checkout-form="korean"] div:has(> .form-label) > .form-label > * {
+    flex: none;
+  }
+
+  [data-checkout-form="korean"] div:has(> .form-label) > :not(.form-label) {
+    grid-column: 2;
+    margin: 0.625rem 0 0.625rem 1rem;
+    width: calc(100% - 1rem);
+  }
+
+  [data-checkout-form="korean"] div:has(> .form-label) > :not(.form-label) + :not(.form-label) {
+    margin-top: -0.25rem;
+  }
+
+  /* 한 칸 안의 칸(주소 줄 안의 상세 주소) — 표 줄이 아니라 작은 이름표 아래 입력칸으로 */
+  [data-checkout-form="korean"] div:has(> .form-label) div:has(> .form-label) {
+    display: block;
+    border-bottom: 0;
+  }
+
+  [data-checkout-form="korean"] div:has(> .form-label) div:has(> .form-label) > .form-label {
+    display: block;
+    padding: 0;
+    margin: 0 0 0.25rem;
+    background: transparent;
+  }
+
+  [data-checkout-form="korean"] div:has(> .form-label) div:has(> .form-label) > :not(.form-label) {
+    margin: 0;
+    width: 100%;
+  }
+
+  :where(.dark) [data-checkout-form="korean"] div:has(> .form-label) {
+    border-bottom-color: var(--color-gray-700);
+  }
+
+  :where(.dark) [data-checkout-form="korean"] div:has(> .form-label) > .form-label {
+    background: var(--color-gray-800);
+  }
+}
+
 /* 한국형 마이페이지(apply_body.py) — 넓은 화면에서 「왼쪽 메뉴(제목 + 세로 탭) | 오른쪽 본문」. 마이페이지 화면은 열여섯
    레이아웃이 모두 「제목 → 탭 줄(#mypageTabNavigation) → 본문」 세 칸이라, 파일을 고치지 않고 탭 줄을 품은 칸만 고른다.
    본문이 두 줄에 걸치므로 둘째 줄이 남는 높이를 다 받아야(auto 1fr) 메뉴가 제목 바로 아래에 붙는다.

@@ -406,6 +406,15 @@ def test_product_detail_photo_summary_and_purchase_box_get_korean_markers(folder
     assert ab.apply_body(template) == []
 
 
+def test_checkout_form_column_gets_the_korean_table_marker(folders):
+    template, _ = folders
+    ab.apply_body(template)
+    assert 'data-checkout-form="korean"' in read(template, ab.CHECKOUT_LAYOUT)
+    css = read(template, ab.STYLE_FILE)
+    assert '[data-checkout-form="korean"] > .card-plain' in css
+    assert ab.apply_body(template) == []
+
+
 def test_main_reports_failure_with_exit_code(tmp_path, capsys):
     assert ab.main([str(tmp_path / "nope")]) == 1
     assert "template.json" in capsys.readouterr().err

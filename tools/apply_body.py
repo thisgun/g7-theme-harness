@@ -284,6 +284,9 @@ RESTYLES = (
         "<div data-if=\"{{product.data?.sales_status === 'on_sale'}}\" class=\"card-plain p-5\">",
         "<div data-purchase-card=\"korean\" data-if=\"{{product.data?.sales_status === 'on_sale'}}\" class=\"card-plain p-5\">",
     ),
+    # 주문서의 왼쪽 칸(주문 상품·할인·적립금·주문자·배송지·결제) — 표식만 붙이고 main.css 표식 구간이 구획 상자를 걷어 굵은
+    # 윗선으로 나누고, 768px 이상에서 입력칸을 「왼쪽 회색 이름표 칸, 오른쪽 입력칸」 줄로 펼친다
+    (CHECKOUT_LAYOUT, '<div class="col-span-2 space-y-6">', '<div data-checkout-form="korean" class="col-span-2 space-y-6">'),
     (CART_LIST, 'class="bg-gray-100 dark:bg-gray-700 rounded-lg shadow p-4"', 'class="bg-gray-50 dark:bg-gray-800/60 rounded-lg px-4 py-3"'),
     (CART_LIST, 'class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden"', 'class="border-y border-gray-200 dark:border-gray-700 overflow-hidden"'),
     # 상품 줄 — 홈의 새 구역은 머리글을 조각이 가지고 줄에는 제목을 주지 않는다(authoring 7절). 원본은 제목이 없어도
