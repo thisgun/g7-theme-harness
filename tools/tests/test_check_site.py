@@ -62,6 +62,12 @@ def test_tour_skips_what_the_site_does_not_have_and_follows_a_shop_at_the_root()
     assert rooted[-3:] == ["/products", "/products/ABC-1", "/cart"]
 
 
+def test_checkout_is_the_order_form_of_the_shop_whose_cart_is_toured():
+    assert cs.checkout_path(cs.build_tour(BOARDS, NOTICE, SHOP, signed_in=True)) == "/shop/checkout"
+    assert cs.checkout_path(cs.build_tour([], [], ["/products/ABC-1"], signed_in=True)) == "/checkout"
+    assert cs.checkout_path(cs.build_tour(BOARDS, NOTICE, [], signed_in=True)) is None
+
+
 def test_only_links_with_conditions_are_added_from_the_home_and_only_a_few():
     links = ["/", "/shop/products", "/shop/products?sort=sales", "/shop/products?sort=sales", *[f"/shop/products?category={n}" for n in range(20)]]
 

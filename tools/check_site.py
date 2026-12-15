@@ -22,7 +22,8 @@
 
 --tour 는 서브 화면을 스스로 찾아 둘러본다: 홈, 게시판 모음, 첫 게시판의 목록과 글 하나, 통합검색, 로그인, 가입,
 상품 목록과 상품 하나, 장바구니. --login 을 함께 주면 글쓰기와 마이페이지(내 정보, 주문, 찜, 내 글)도 본다.
-결제 화면은 장바구니에 상품이 담겨 있어야 열려서 둘러보지 않는다.
+로그인한 계정의 장바구니에 상품이 있으면 「주문하기」를 눌러 주문서도 본다(임시 주문이 생기고 결제는 하지 않는다).
+들어가지 못하면 「주문서: 보지 못함」으로 알린다.
 로그인 정보는 환경 변수로만 받고 어디에도 저장하지 않는다.
 
 경로는 앞의 빗금 없이 쓴다(홈은 `.`). Git Bash 가 빗금으로 시작하는 인자를 Windows 경로로 바꾸기 때문이다.
@@ -195,6 +196,9 @@ SHOP_BASE = "/shop"
 BOARD_LIST_PATH = re.compile(r"^/board/[^/?#]+$")
 PRODUCT_PATH = re.compile(r"^(?:/[^/?#]+)*/products/[^/?#]+$")
 SIGN_IN_TIMEOUT_MS = 15000
+ORDER_BUTTON = "#cart_order_button"  # 장바구니 요약 칸의 「주문하기」(레이아웃의 data-ref)
+CHECKOUT_TIMEOUT_MS = 15000
+CHECKOUT_UNSEEN = "주문서: 보지 못함(장바구니가 비었거나 「주문하기」가 막혀 있다. 그 계정으로 상품을 하나 담고 다시 돌린다)"
 RATE_LIMIT_SIGN = "status of 429"
 QUERY_LINK_LIMIT = 8
 LINKS_JS = """(withQuery) => [...new Set([...document.querySelectorAll('a[href]')]
@@ -325,6 +329,37 @@ def build_tour(board_index: list, board_list: list, shop_list: list, signed_in: 
     return paths
 
 
+def checkout_path(paths: list):
+    """둘러볼 경로에 장바구니가 있으면 같은 상점의 주문서 경로를, 없으면 None 을 돌려준다."""
+    cart = next((path for path in paths if path.endswith("/cart")), None)
+    return cart[: -len("/cart")] + "/checkout" if cart else None
+
+
+def enter_checkout(browser, base_url: str, checkout: str, state: dict):
+    """같은 상점의 장바구니에서 「주문하기」를 눌러 주문서에 들어가고, 그 뒤의 저장 상태를 돌려준다. 들어가지 못하면 None.
+
+    주문서는 주소만으로는 열리지 않는다. 누르면 서버가 임시 주문을 만들고(결제는 하지 않는다), 그 뒤로는 주소로 열린다.
+    장바구니가 비었거나 주문할 수 없는 상품만 있으면 단추가 막혀 있어 들어가지 않는다.
+    """
+    context = browser.new_context(viewport={"width": 1440, "height": VIEW_HEIGHT}, user_agent=BROWSER_USER_AGENT, storage_state=state)
+    try:
+        page = context.new_page()
+        cart = checkout[: -len("/checkout")] + "/cart"
+        page.goto(base_url.rstrip("/") + cart, wait_until="networkidle", timeout=LOAD_TIMEOUT_MS)
+        page.wait_for_timeout(SETTLE_MS)
+        button = page.locator(ORDER_BUTTON)
+        if button.count() == 0 or not button.first.is_enabled():
+            return None
+        button.first.click()
+        page.wait_for_url(lambda url: url.rstrip("/").endswith("/checkout"), timeout=CHECKOUT_TIMEOUT_MS)
+        page.wait_for_timeout(SETTLE_MS)
+        return context.storage_state()
+    except Exception:
+        return None
+    finally:
+        context.close()
+
+
 def filtered_links(links: list) -> list:
     """조건(?…)이 붙은 주소만, 겹치지 않게, 정해 둔 개수까지 고른다."""
     return list(dict.fromkeys(link for link in links if "?" in link))[:QUERY_LINK_LIMIT]
@@ -388,6 +423,11 @@ def run(base_url: str, paths: list, tour: bool = False, credentials: tuple | Non
             state = sign_in(browser, base_url, *credentials) if credentials else None
             if tour:
                 paths = list(dict.fromkeys([*paths, *discover_tour(browser, base_url, state)]))
+                checkout = checkout_path(paths) if state else None
+                entered = enter_checkout(browser, base_url, checkout, state) if checkout else None
+                if entered:
+                    state = entered
+                    paths = list(dict.fromkeys([*paths, checkout]))
             for path in paths:
                 for width in WIDTHS:
                     try:
@@ -447,6 +487,8 @@ def main(argv: list | None = None) -> int:
     print(f"검사 대상: 경로 {len(paths)}개 × 폭 {len(WIDTHS)}개({'·'.join(str(w) for w in WIDTHS)}px)" + (", 로그인함" if credentials else ""))
     if args.tour:
         print("본 경로: " + "  ".join(paths))
+        if checkout_path(paths) and not any(path.endswith("/checkout") for path in paths):
+            print(CHECKOUT_UNSEEN if credentials else "주문서: 보지 못함(--login 으로 로그인해야 들어간다)")
     for line in lines:
         print(line)
     print(f"오류 {len(lines)}개")
