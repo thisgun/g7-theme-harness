@@ -173,6 +173,16 @@ FOOT_MARKS = (
     ),
     ("            <Div key={index}>", "            <Div key={index} data-footer-group={group.key ?? ''}>"),
     ("                  <Li key={linkIndex}>", "                  <Li key={linkIndex} data-footer-link={link.key ?? ''}>"),
+    # 업종 등록번호 한 줄(학원등록번호, 요양기관번호 등) — 이름표와 번호를 운영자가 정하고, 둘 다 있을 때만 그린다
+    (
+        "  hosting_provider?: string | null;\n}",
+        "  hosting_provider?: string | null;\n  registration_label?: string | null;\n  registration_number?: string | null;\n}",
+    ),
+    (
+        "    { key: 'hosting_provider', label: t('footer.business.hosting_provider'), value: text(info.hosting_provider) },\n",
+        "    { key: 'hosting_provider', label: t('footer.business.hosting_provider'), value: text(info.hosting_provider) },\n"
+        "    { key: 'registration', label: text(info.registration_label), value: text(info.registration_label) ? text(info.registration_number) : '' },\n",
+    ),
     (
         '        <Div\n          className="mt-8 pt-8 border-t border-gray-200 dark:border-gray-800 flex justify-between items-center gap-4"',
         '        <Div\n          data-footer-bottom=""\n          className="mt-8 pt-8 border-t border-gray-200 dark:border-gray-800 flex justify-between items-center gap-4"',
@@ -193,6 +203,11 @@ COMPANY_FIELDS = {
     "corp_number": ({"type": "string", "max_length": 20, "label": "$t:settings.footer.business.business_number"}, ""),
     "cs_phone": ({"type": "string", "max_length": 30, "label": "$t:settings.footer.business.phone"}, ""),
     "cs_email": ({"type": "email", "label": "$t:settings.footer.business.email"}, ""),
+    "corp_reg_label": (
+        {"type": "multilingual", "max_length": 40, "label": "$t:settings.footer.business.reg_label", "hint": "$t:settings.footer.business.reg_hint"},
+        {},
+    ),
+    "corp_reg_number": ({"type": "string", "max_length": 60, "label": "$t:settings.footer.business.reg_number"}, ""),
 }
 # 원본 시험 — 「푸터는 사업자 정보를 받지 않는다(쇼핑몰이 그린다)」. 뜻(같은 정보를 두 번 그리지 않는다)은 살려, 푸터의 회사 정보가
 # 모두 쇼핑몰이 그리는 조건에서 비워지고 쇼핑몰의 기본정보 값을 직접 읽지 않는지로 바꿔 잰다
@@ -215,11 +230,15 @@ SETTINGS_LANG_KEYS = {
         "hint": "쇼핑몰 모듈의 기본정보(상호나 사업자등록번호)가 채워져 있으면 쇼핑몰이 그 값을 꼬리 아래에 그리고, 여기 값은 쓰지 않습니다.",
         "company_name": "상호", "ceo_name": "대표자", "address": "주소", "business_number": "사업자등록번호",
         "phone": "고객센터 전화", "email": "이메일",
+        "reg_label": "등록번호 이름", "reg_number": "등록번호",
+        "reg_hint": "학원등록번호, 요양기관번호처럼 업종에 따라 꼬리에 적는 번호의 이름(예: 학원등록번호). 이름과 번호를 함께 넣어야 꼬리에 나옵니다.",
     }}},
     "en": {"footer": {"business": {
         "hint": "If the shop module's basic info (company name or business number) is filled in, the shop shows it below the footer and these values are not used.",
         "company_name": "Company name", "ceo_name": "Representative", "address": "Address", "business_number": "Business registration number",
         "phone": "Customer service phone", "email": "Email",
+        "reg_label": "Registration name", "reg_number": "Registration number",
+        "reg_hint": "Name of an industry registration shown in the footer (e.g. academy registration number). Both the name and the number are needed for it to appear.",
     }}},
 }
 

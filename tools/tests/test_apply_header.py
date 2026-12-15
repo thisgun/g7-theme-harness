@@ -197,6 +197,9 @@ def test_footer_marks_groups_links_brand_and_bottom_for_the_korean_layout(templa
         assert footer.count(new) == 1
     for mark in ("data-footer-group=", "data-footer-link=", "data-footer-brand", "data-footer-bottom", "return [{ key, label, href }];"):
         assert mark in footer
+    # 업종 등록번호 한 줄 — 이름표와 번호가 둘 다 있을 때만 그린다
+    assert "registration_label?: string | null;" in footer
+    assert "key: 'registration', label: text(info.registration_label), value: text(info.registration_label) ? text(info.registration_number) : ''" in footer
     assert "footer:has([data-footer-brand])" in read(template, ah.STYLE_FILE)
 
 
@@ -208,7 +211,7 @@ def test_layout_passes_company_info_from_settings_unless_the_shop_draws_its_own(
 
     assert layout.count('<prop name="businessInfo">') == 1
     assert block.index("</prop>") < block.index("</footer>")
-    for name in ("company_name", "ceo_name", "base_address", "business_number", "phone", "email"):
+    for name in ("company_name", "ceo_name", "base_address", "business_number", "phone", "email", "registration_label", "registration_number"):
         assert f'<field name="{name}"' in block
     assert "show_business_footer !== false" in block and "_global.templateSettings?.footer?.corp_number" in block
 
@@ -225,7 +228,7 @@ def test_settings_get_company_fields_and_labels_but_keep_what_the_theme_has(temp
     settings = json.loads(read(template, ah.SETTINGS_FILE))
     fields = settings["schema"]["footer"]
     assert list(fields)[0] == "copyright"
-    assert {"corp_name", "corp_ceo", "corp_address", "corp_number", "cs_phone", "cs_email"} <= set(fields)
+    assert {"corp_name", "corp_ceo", "corp_address", "corp_number", "cs_phone", "cs_email", "corp_reg_label", "corp_reg_number"} <= set(fields)
     assert fields["cs_email"]["type"] == "email" and fields["corp_name"]["type"] == "multilingual"
     assert settings["defaults"]["footer"]["cs_phone"] == "02-000-0000"
     labels = json.loads(ko.read_text(encoding="utf-8"))["footer"]
