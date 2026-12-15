@@ -168,7 +168,7 @@ def test_discount_rates_take_the_point_color_but_error_messages_keep_theirs(fold
 def test_discount_rate_recolored_by_the_theme_is_brought_to_the_point_color(folders):
     template, _ = folders
     relative, expression = ab.DISCOUNT_RATES[0]
-    write(template, relative, discount_file(expression, color="text-sale-600 dark:text-red-400"))
+    write(template, relative, show_files().get(relative, "") + discount_file(expression, color="text-sale-600 dark:text-red-400"))
 
     ab.apply_body(template)
 
@@ -391,6 +391,19 @@ def test_write_form_gets_marked_css_once_and_centered_buttons(folders):
     assert "justify-center gap-3 pt-6" in read(template, ab.POST_FORM_FILE)
     assert ab.apply_body(template) == []
     assert read(template, ab.STYLE_FILE).count(begin) == 1
+
+
+def test_product_detail_photo_summary_and_purchase_box_get_korean_markers(folders):
+    template, _ = folders
+    ab.apply_body(template)
+    page = read(template, ab.PRODUCT_PAGE)
+    assert 'data-product-detail="korean"' in page
+    assert "data-product-gallery" in page and "data-product-summary" in page
+    assert 'data-product-info="korean"' in read(template, ab.PRODUCT_INFO_FILE)
+    assert 'data-purchase-card="korean"' in read(template, ab.PURCHASE_CARD_FILE)
+    css = read(template, ab.STYLE_FILE)
+    assert '[data-purchase-card="korean"]' in css and "[data-product-gallery]" in css
+    assert ab.apply_body(template) == []
 
 
 def test_main_reports_failure_with_exit_code(tmp_path, capsys):

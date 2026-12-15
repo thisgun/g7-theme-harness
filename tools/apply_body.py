@@ -92,6 +92,8 @@ COMMENT_FILE = Path("layouts/partials/board/show/_comment_section.g7.html")
 REPLY_FILE = Path("layouts/partials/board/show/_reply_section.g7.html")
 SIBLING_FILE = Path("layouts/partials/board/show/_sibling_list.g7.html")
 PRODUCT_PAGE = Path("layouts/shop/show.g7.html")
+PRODUCT_INFO_FILE = Path("layouts/partials/shop/detail/_info_summary.g7.html")
+PURCHASE_CARD_FILE = Path("layouts/partials/shop/detail/_purchase_card.g7.html")
 ORDER_COMPLETE_PAGE = Path("layouts/shop/order_complete.g7.html")
 ORDER_COMPLETE_TOP = '      <div class="max-w-2xl mx-auto">\n        <!-- 무통장입금/가상계좌 결제 대기 헤더 -->\n'
 BOARD_SHOW_PAGE = Path("layouts/board/show.g7.html")
@@ -269,6 +271,18 @@ RESTYLES = (
         PRODUCT_PAGE,
         '<tab-navigation data-type="composite" :tabHrefMergeQuery="true"',
         '<tab-navigation data-type="composite" data-ref="productDetailTabs" :tabHrefMergeQuery="true"',
+    ),
+    # 상품 상세의 사진·구매 칸 — 표식만 붙이고 모양은 main.css 표식 구간이 맡는다(사진 칸을 넓게, 정보 줄의 이름표 폭을
+    # 하나로, 구매 상자를 걷고 굵은 윗선·「이름표 왼쪽, 선택 칸 오른쪽」 줄·큰 총액·높은 단추). 옵션 조각은 휴대폰의
+    # 선택 시트도 같이 쓰므로 표식은 넓은 화면의 구매 상자에만 단다
+    (PRODUCT_PAGE, '<div class="flex flex-col mb-8">', '<div data-product-detail="korean" class="flex flex-col mb-8">'),
+    (PRODUCT_PAGE, '<div class="w-full mb-4 transition-opacity', '<div data-product-gallery="" class="w-full mb-4 transition-opacity'),
+    (PRODUCT_PAGE, '<div class="w-full space-y-4">', '<div data-product-summary="" class="w-full space-y-4">'),
+    (PRODUCT_INFO_FILE, '<div class="space-y-4">', '<div data-product-info="korean" class="space-y-4">'),
+    (
+        PURCHASE_CARD_FILE,
+        "<div data-if=\"{{product.data?.sales_status === 'on_sale'}}\" class=\"card-plain p-5\">",
+        "<div data-purchase-card=\"korean\" data-if=\"{{product.data?.sales_status === 'on_sale'}}\" class=\"card-plain p-5\">",
     ),
     (CART_LIST, 'class="bg-gray-100 dark:bg-gray-700 rounded-lg shadow p-4"', 'class="bg-gray-50 dark:bg-gray-800/60 rounded-lg px-4 py-3"'),
     (CART_LIST, 'class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden"', 'class="border-y border-gray-200 dark:border-gray-700 overflow-hidden"'),

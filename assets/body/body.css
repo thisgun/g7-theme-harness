@@ -70,6 +70,102 @@
   color: var(--color-white);
 }
 
+/* 한국형 상품 상세의 사진·구매 칸(apply_body.py) — 표식은 도구가 레이아웃에 붙인 data-product-*, data-purchase-card 다.
+   넓은 화면에서 사진 칸을 넓게(55%) 두고 오른쪽 정보 칸이 남는 폭을 받는다. 정보 줄(옵션 값·브랜드·배송)은 이름표 폭을
+   하나로 맞춰 표처럼 읽히게 하고, 구매 상자는 상자를 걷어 굵은 윗선 아래에 「이름표 왼쪽, 선택 칸 오른쪽」 줄, 큰 총액,
+   높은 단추로 펼친다. 옵션 조각을 같이 쓰는 휴대폰의 선택 시트에는 표식이 없어 기본 그대로 쌓인다. */
+@media (min-width: 1024px) {
+  [data-product-detail="korean"] {
+    gap: 3.5rem;
+  }
+
+  [data-product-detail="korean"] > [data-product-gallery] {
+    flex: none;
+    width: 55%;
+  }
+
+  [data-product-detail="korean"] > [data-product-summary] {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+
+  [data-product-summary] h1 {
+    font-size: 1.625rem;
+    line-height: 1.35;
+  }
+
+  [data-product-info="korean"] .text-2xl {
+    font-size: 1.875rem;
+    font-weight: 800;
+  }
+
+  [data-product-info="korean"] .flex:has(> .text-2xl) > .text-lg {
+    font-size: 1.625rem;
+    font-weight: 800;
+  }
+}
+
+[data-product-info="korean"] > .border-t {
+  padding-inline: 0;
+}
+
+[data-product-info="korean"] .flex:has(> span.w-16, > span.w-20) {
+  column-gap: 0.75rem;
+}
+
+[data-product-info="korean"] :is(span.w-16, span.w-20) {
+  flex: none;
+  width: 5.5rem;
+}
+
+/* 「배송 정보」 머리글 — 줄마다 이름표(배송정책·배송비)가 있어 표 안의 작은 제목은 읽는 사람에게만 남긴다 */
+[data-product-info="korean"] h3 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+[data-purchase-card="korean"] {
+  padding: 1.25rem 0 0;
+  border: 0;
+  border-top: 2px solid var(--color-gray-900);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:where(.dark) [data-purchase-card="korean"] {
+  border-top-color: var(--color-gray-300);
+}
+
+[data-purchase-card="korean"] [data-testid="purchase-total"] {
+  font-size: 1.75rem;
+  font-weight: 800;
+}
+
+[data-purchase-card="korean"] :is([data-testid="buy-now"], [data-testid="add-to-cart"]) {
+  min-height: 3.5rem;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+@media (min-width: 768px) {
+  [data-purchase-card="korean"] [data-testid="option-select"] .mb-3:has(> label) {
+    display: grid;
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.75rem;
+  }
+
+  [data-purchase-card="korean"] [data-testid="option-select"] .mb-3 > label {
+    margin: 0;
+  }
+}
+
 /* 한국형 마이페이지(apply_body.py) — 넓은 화면에서 「왼쪽 메뉴(제목 + 세로 탭) | 오른쪽 본문」. 마이페이지 화면은 열여섯
    레이아웃이 모두 「제목 → 탭 줄(#mypageTabNavigation) → 본문」 세 칸이라, 파일을 고치지 않고 탭 줄을 품은 칸만 고른다.
    본문이 두 줄에 걸치므로 둘째 줄이 남는 높이를 다 받아야(auto 1fr) 메뉴가 제목 바로 아래에 붙는다.
