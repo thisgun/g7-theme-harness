@@ -7,9 +7,10 @@
 하는 일:
     1. 새 컴포넌트 세 개와 시험 하나를 템플릿에 복사한다(assets/one-row-header/).
     2. Header.tsx 의 탭 줄·언어 목록·검색칸을 걷어 내고 한 줄 배치를 끼운다.
-    3. Footer.tsx 에 주문조회·통화·언어를 넣는다.
-    4. 베이스 레이아웃의 꼬리에 필요한 값을 넘긴다.
-    5. main.css 에 판이 열렸을 때의 머리 바탕 규칙을 더한다.
+    3. Footer.tsx 에 주문조회·통화·언어를 넣고, 한국형 꼬리 배치를 위해 묶음·문서 링크·아래 줄에 이름 속성을 붙인다.
+    4. 베이스 레이아웃의 꼬리에 필요한 값(언어·쇼핑몰·로그인, 회사 정보)을 넘긴다.
+    5. main.css 에 판이 열렸을 때의 머리 바탕 규칙과 한국형 꼬리 배치를 더한다.
+    6. 템플릿 설정 「꼬리」에 회사 정보 칸과 이름표를 더하고, 그와 부딪치는 원본 시험 한 줄을 바꿔 넣는다.
 
 기본 템플릿의 코드에서 정해 둔 표식 문장을 찾아 그 사이를 갈아 끼운다. 표식이 없거나 둘 이상이면
 아무 파일도 고치지 않고 멈춘다(기본 템플릿이 달라졌다는 뜻이다). 이미 적용한 템플릿은 건드리지 않는다.
@@ -154,6 +155,74 @@ FOOT_POWERED_BY = (
 )
 LAYOUT_FOOTER_ATTR = 'documentAvailability="{{pageAvailability?.data?.items ?? null}}"'
 
+# 한국형 꼬리 — 원본 Footer.tsx 의 묶음·문서 링크·사이트 이름 칸·아래 줄에 이름 속성만 붙인다. 배치는 main.css 구간(CSS 조각)이
+# 맡는다. 원본은 묶음이 이름 없이 그려지고 게시판 모듈이 꺼지면 순서가 바뀌어, CSS 가 순서로 고르면 깨진다
+FOOT_MARKS = (
+    ("interface FooterLink {\n  label: string;", "interface FooterLink {\n  key?: string;\n  label: string;"),
+    ("interface FooterLinkGroup {\n  title: string;", "interface FooterLinkGroup {\n  key?: string;\n  title: string;"),
+    (
+        "  const communityGroup: FooterLinkGroup = {\n    title: t('footer.community'),",
+        "  const communityGroup: FooterLinkGroup = {\n    key: 'community',\n    title: t('footer.community'),",
+    ),
+    ("    {\n      title: t('footer.info'),", "    {\n      key: 'info',\n      title: t('footer.info'),"),
+    ("    {\n      title: t('footer.policy'),", "    {\n      key: 'policy',\n      title: t('footer.policy'),"),
+    ("    return [{ label, href }];", "    return [{ key, label, href }];"),
+    (
+        "          <Div style={isDesktop ? { gridColumn: 'span 2 / span 2' } : undefined}>",
+        "          <Div data-footer-brand=\"\" style={isDesktop ? { gridColumn: 'span 2 / span 2' } : undefined}>",
+    ),
+    ("            <Div key={index}>", "            <Div key={index} data-footer-group={group.key ?? ''}>"),
+    ("                  <Li key={linkIndex}>", "                  <Li key={linkIndex} data-footer-link={link.key ?? ''}>"),
+    (
+        '        <Div\n          className="mt-8 pt-8 border-t border-gray-200 dark:border-gray-800 flex justify-between items-center gap-4"',
+        '        <Div\n          data-footer-bottom=""\n          className="mt-8 pt-8 border-t border-gray-200 dark:border-gray-800 flex justify-between items-center gap-4"',
+    ),
+)
+# 꼬리에 넘기는 회사 정보 — 템플릿 설정 「꼬리」의 칸에서 오고(BUSINESS_INFO 조각), 쇼핑몰 모듈이 사업자 정보를 그리는 사이트에서는 비운다
+BUSINESS_INFO_PATTERN = re.compile(r'      <prop name="businessInfo">\n.*?      </prop>\n', re.S)
+FOOTER_CLOSE = "</footer>"
+# 회사 정보 칸 — 쇼핑몰이 아닌 사이트는 회사 정보를 넣을 곳이 없어(코어 설정에도 없다) 템플릿 설정에 더한다
+SETTINGS_FILE = Path("config/settings/defaults.json")
+COMPANY_FIELDS = {
+    "corp_name": (
+        {"type": "multilingual", "max_length": 100, "label": "$t:settings.footer.business.company_name", "hint": "$t:settings.footer.business.hint"},
+        {},
+    ),
+    "corp_ceo": ({"type": "multilingual", "max_length": 50, "label": "$t:settings.footer.business.ceo_name"}, {}),
+    "corp_address": ({"type": "multilingual", "max_length": 200, "label": "$t:settings.footer.business.address"}, {}),
+    "corp_number": ({"type": "string", "max_length": 20, "label": "$t:settings.footer.business.business_number"}, ""),
+    "cs_phone": ({"type": "string", "max_length": 30, "label": "$t:settings.footer.business.phone"}, ""),
+    "cs_email": ({"type": "email", "label": "$t:settings.footer.business.email"}, ""),
+}
+# 원본 시험 — 「푸터는 사업자 정보를 받지 않는다(쇼핑몰이 그린다)」. 뜻(같은 정보를 두 번 그리지 않는다)은 살려, 푸터의 회사 정보가
+# 모두 쇼핑몰이 그리는 조건에서 비워지고 쇼핑몰의 기본정보 값을 직접 읽지 않는지로 바꿔 잰다
+SETTINGS_TEST_FILE = Path("__tests__/layouts/public-settings-consumed-keys.test.ts")
+SETTINGS_TEST_OLD = (
+    "    expect(footers[0].node.props ?? {}).not.toHaveProperty('businessInfo');\n"
+    "    expect(base).not.toContain('show_business_footer');\n"
+)
+SETTINGS_TEST_NEW = (
+    "    // 한국형 꼬리(apply_header.py) — 푸터는 템플릿 설정의 회사 정보만 받고, 쇼핑몰이 사업자 정보를 그리는 사이트에서는 비운다\n"
+    "    const businessValues = Object.values(footers[0].node.props?.businessInfo ?? {}).map(String);\n"
+    "    expect(businessValues.length).toBeGreaterThan(0);\n"
+    "    expect(businessValues.every((value) => value.includes('show_business_footer !== false') && value.includes(\"? '' :\"))).toBe(true);\n"
+    "    expect(businessValues.every((value) => value.includes('_global.templateSettings?.footer?.'))).toBe(true);\n"
+    "    expect(businessValues.join(' ')).not.toMatch(/basic_info\\?\\.(ceo_name|base_address|phone|email|mail_order_number)/);\n"
+)
+SETTINGS_LANG_FILE = "lang/partial/{lang}/settings.json"
+SETTINGS_LANG_KEYS = {
+    "ko": {"footer": {"business": {
+        "hint": "쇼핑몰 모듈의 기본정보(상호나 사업자등록번호)가 채워져 있으면 쇼핑몰이 그 값을 꼬리 아래에 그리고, 여기 값은 쓰지 않습니다.",
+        "company_name": "상호", "ceo_name": "대표자", "address": "주소", "business_number": "사업자등록번호",
+        "phone": "고객센터 전화", "email": "이메일",
+    }}},
+    "en": {"footer": {"business": {
+        "hint": "If the shop module's basic info (company name or business number) is filled in, the shop shows it below the footer and these values are not used.",
+        "company_name": "Company name", "ceo_name": "Representative", "address": "Address", "business_number": "Business registration number",
+        "phone": "Customer service phone", "email": "Email",
+    }}},
+}
+
 
 class ApplyError(Exception):
     """적용할 수 없을 때 던진다."""
@@ -239,7 +308,74 @@ def rewrite_footer(source: str, fragments: dict) -> str:
     position = find_once(text, FOOT_ARGS_BEFORE, label)
     text = text[:position] + fragments["FOOTER_ARGS"] + FOOT_ARGS_BEFORE + fragments["FOOTER_SETUP"] + text[position + len(FOOT_ARGS_BEFORE):]
     position = find_once(text, FOOT_POWERED_BY, label)
-    return text[:position] + fragments["FOOTER_UTILITIES"] + text[position + len(FOOT_POWERED_BY):]
+    text = text[:position] + fragments["FOOTER_UTILITIES"] + text[position + len(FOOT_POWERED_BY):]
+    for old, new in FOOT_MARKS:
+        find_once(text, old, label)
+        text = text.replace(old, new)
+    return text
+
+
+def add_business_info(source: str, fragments: dict) -> str:
+    """베이스 레이아웃의 꼬리에 회사 정보 값을 넘긴다. 이미 있으면 지금의 조각으로 갈아 끼운다(꼬리 닫는 줄 바로 앞)."""
+    block = fragments["BUSINESS_INFO"]
+    if BUSINESS_INFO_PATTERN.search(source):
+        return BUSINESS_INFO_PATTERN.sub(lambda _: block, source, count=1)
+    position = find_once(source, FOOTER_CLOSE, "_user_base.g7.html")
+    line_start = source.rfind("\n", 0, position) + 1
+    return source[:line_start] + block + source[line_start:]
+
+
+def merge_settings(source: str) -> str:
+    """템플릿 설정의 「꼬리」 구획에 회사 정보 칸과 기본값을 더한다. 테마가 이미 가진 칸과 값은 그대로 둔다."""
+    data = json.loads(source)
+    schema = (data.get("schema") or {}).get("footer") or {}
+    defaults = (data.get("defaults") or {}).get("footer") or {}
+    new_fields = {key: field for key, (field, _) in COMPANY_FIELDS.items() if key not in schema}
+    new_defaults = {key: value for key, (_, value) in COMPANY_FIELDS.items() if key not in defaults}
+    if not new_fields and not new_defaults:
+        return source
+    merged = {
+        **data,
+        "schema": {**(data.get("schema") or {}), "footer": {**schema, **new_fields}},
+        "defaults": {**(data.get("defaults") or {}), "footer": {**defaults, **new_defaults}},
+    }
+    return json.dumps(merged, ensure_ascii=False, indent=4) + "\n"
+
+
+def merge_missing(data: dict, additions: dict) -> dict:
+    """없는 키만 더한 새 사전 — 둘 다 사전인 키는 안쪽까지 내려가 더한다."""
+    merged = dict(data)
+    for key, value in additions.items():
+        if key not in merged:
+            merged[key] = value
+        elif isinstance(merged[key], dict) and isinstance(value, dict):
+            merged[key] = merge_missing(merged[key], value)
+    return merged
+
+
+def swap_settings_test(source: str) -> str:
+    """원본 시험의 「푸터는 사업자 정보를 받지 않는다」 두 줄을 「두 번 그리지 않는다」 시험으로 바꾼다. 이미 바꿨으면 그대로."""
+    if SETTINGS_TEST_NEW in source:
+        return source
+    find_once(source, SETTINGS_TEST_OLD, SETTINGS_TEST_FILE.name)
+    return source.replace(SETTINGS_TEST_OLD, SETTINGS_TEST_NEW)
+
+
+def plan_settings(template: Path) -> dict:
+    """회사 정보 칸(템플릿 설정)과 그 이름표(번역), 그것과 부딪치는 원본 시험의 새 내용. 파일이 있는 것만 고친다."""
+    planned = {}
+    if (template / SETTINGS_TEST_FILE).is_file():
+        planned[SETTINGS_TEST_FILE] = swap_settings_test(read_required(template, SETTINGS_TEST_FILE))
+    if (template / SETTINGS_FILE).is_file():
+        planned[SETTINGS_FILE] = merge_settings(read_required(template, SETTINGS_FILE))
+    for lang, additions in SETTINGS_LANG_KEYS.items():
+        relative = Path(SETTINGS_LANG_FILE.format(lang=lang))
+        if (template / relative).is_file():
+            source = read_required(template, relative)
+            data = json.loads(source)
+            merged = merge_missing(data, additions)
+            planned[relative] = source if merged == data else json.dumps(merged, ensure_ascii=False, indent=2) + "\n"
+    return planned
 
 
 def rewrite_layout(source: str, fragments: dict) -> str:
@@ -419,8 +555,8 @@ def plan_lang(template: Path) -> dict:
 def plan(template: Path, fragments: dict) -> dict:
     """처음 적용할 때 고칠 파일의 새 내용을 모두 만든다. 하나라도 만들 수 없으면 아무것도 쓰기 전에 멈춘다."""
     planned = {relative: rewrite(read_required(template, relative), fragments) for relative, rewrite in REWRITES}
-    layout = add_category_menu(planned[LAYOUT_FILE], fragments)
-    return {**planned, **plan_sub_header(template, layout), **plan_lang(template)}
+    layout = add_business_info(add_category_menu(planned[LAYOUT_FILE], fragments), fragments)
+    return {**planned, **plan_sub_header(template, layout), **plan_lang(template), **plan_settings(template)}
 
 
 def plan_update(template: Path, base: Path, fragments: dict) -> dict:
@@ -433,8 +569,8 @@ def plan_update(template: Path, base: Path, fragments: dict) -> dict:
     layout = read_required(template, LAYOUT_FILE)
     if fragments["LAYOUT_ATTRS"].strip() not in layout:
         layout = rewrite_layout(layout, fragments)
-    layout = add_category_menu(layout, fragments)
-    return {**planned, **plan_sub_header(template, layout), **plan_lang(template)}
+    layout = add_business_info(add_category_menu(layout, fragments), fragments)
+    return {**planned, **plan_sub_header(template, layout), **plan_lang(template), **plan_settings(template)}
 
 
 def differs(target: Path, content: bytes) -> bool:

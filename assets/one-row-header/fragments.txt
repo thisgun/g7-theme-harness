@@ -338,6 +338,139 @@ html.dark[data-header-overlay-active] .g7-site-header.g7-header-open {
     animation: none;
   }
 }
+
+/* 한국형 꼬리 — 맨 위에 문서 링크 한 줄(정보·정책 묶음을 이어 붙이고 개인정보처리방침은 굵게), 그 아래 사이트 이름과
+   회사 정보 줄, 맨 아래 저작권 줄. 커뮤니티 묶음(홈·인기·게시판)은 머리 메뉴와 겹쳐 꼬리에서는 뺀다.
+   표식은 도구가 Footer.tsx 에 붙인 data-footer-* 다(원본은 묶음이 이름 없이 그려지고, 게시판 모듈이 꺼지면 순서가 바뀐다).
+   쇼핑몰 모듈의 사업자 정보는 꼬리 바로 아래 자리에 따로 그려지므로 같은 바탕으로 이어 붙인다. */
+footer:has([data-footer-brand]) .grid:has(> [data-footer-brand]) {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
+}
+
+footer [data-footer-group="community"] {
+  display: none;
+}
+
+footer [data-footer-group] {
+  order: -1;
+}
+
+footer [data-footer-group] > h4 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+footer [data-footer-group] > ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+}
+
+footer [data-footer-group] > ul > li {
+  display: flex;
+  align-items: center;
+  margin: 0 !important;
+}
+
+/* 링크 사이의 짧은 세로선 — 묶음이 바뀌는 자리(정보 → 정책)에도 긋는다 */
+footer [data-footer-group] > ul > li + li::before,
+footer [data-footer-group]:not([data-footer-group="community"]) ~ [data-footer-group] > ul > li:first-child::before {
+  content: "";
+  width: 1px;
+  height: 0.75rem;
+  margin-inline: 0.875rem;
+  background: var(--color-gray-300);
+}
+
+footer [data-footer-link="privacy"] a {
+  font-weight: 700;
+  color: var(--color-gray-900);
+}
+
+footer [data-footer-brand] {
+  flex: 1 1 100%;
+  margin-top: 1.25rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--color-gray-200);
+}
+
+footer [data-footer-business] {
+  margin-top: 0.75rem !important;
+  padding-top: 0 !important;
+  border-top: 0 !important;
+  column-gap: 0 !important;
+}
+
+footer [data-footer-business] > [data-footer-business-item] + [data-footer-business-item]::before {
+  content: "";
+  display: inline-block;
+  width: 1px;
+  height: 0.625rem;
+  margin-inline: 0.625rem;
+  background: var(--color-gray-300);
+}
+
+footer [data-footer-bottom] {
+  margin-top: 1.5rem !important;
+  padding-top: 1.5rem !important;
+}
+
+#user_global_footer_slot:has(#ecommerceFooterBusinessInfo) {
+  background: var(--color-gray-50);
+}
+
+/* 1024px 미만 — 줄이 바뀐 자리 맨 앞에 세로선이 남지 않게 선을 빼고 간격으로 나눈다. 휴대폰은 회사 정보를 한 줄에 하나씩 */
+@media (max-width: 1023.98px) {
+  footer:has([data-footer-brand]) .grid:has(> [data-footer-brand]) {
+    column-gap: 1rem;
+  }
+
+  footer [data-footer-group] > ul {
+    column-gap: 1rem;
+    row-gap: 0.375rem;
+  }
+
+  footer :is([data-footer-group] > ul > li, [data-footer-business] > [data-footer-business-item])::before {
+    display: none !important;
+  }
+
+  footer [data-footer-business] {
+    column-gap: 1.25rem !important;
+  }
+}
+
+@media (max-width: 767.98px) {
+  footer [data-footer-business] {
+    flex-direction: column;
+    row-gap: 0.25rem !important;
+  }
+}
+
+:where(.dark) footer [data-footer-group] > ul > li + li::before,
+:where(.dark) footer [data-footer-group]:not([data-footer-group="community"]) ~ [data-footer-group] > ul > li:first-child::before,
+:where(.dark) footer [data-footer-business] > [data-footer-business-item] + [data-footer-business-item]::before {
+  background: var(--color-gray-700);
+}
+
+:where(.dark) footer [data-footer-link="privacy"] a {
+  color: var(--color-white);
+}
+
+:where(.dark) footer [data-footer-brand] {
+  border-top-color: var(--color-gray-800);
+}
+
+:where(.dark) #user_global_footer_slot:has(#ecommerceFooterBusinessInfo) {
+  background: var(--color-gray-900);
+}
 @@@@ LAYOUT_ATTRS
  availableLocales="{{$locales}}" currentLocale="{{$locale}}" shopEnabled="{{_global.activeModules?.includes('sirsoft-ecommerce') ?? true}}" loggedIn="{{!!_global.currentUser?.uuid}}"
 @@@@ CATEGORY_SOURCE
@@ -402,3 +535,12 @@ html.dark[data-header-overlay-active] .g7-site-header.g7-header-open {
               </div>
             </div>
           </div>
+@@@@ BUSINESS_INFO
+      <prop name="businessInfo">
+        <field name="company_name" value="{{((_global.activeModules?.includes('sirsoft-ecommerce') ?? true) &amp;&amp; _global.modules?.['sirsoft-ecommerce']?.basic_info?.show_business_footer !== false &amp;&amp; !!(_global.modules?.['sirsoft-ecommerce']?.basic_info?.company_name || _global.modules?.['sirsoft-ecommerce']?.basic_info?.business_number)) ? '' : ($localized(_global.templateSettings?.footer?.corp_name ?? {}) ?? '')}}"/>
+        <field name="ceo_name" value="{{((_global.activeModules?.includes('sirsoft-ecommerce') ?? true) &amp;&amp; _global.modules?.['sirsoft-ecommerce']?.basic_info?.show_business_footer !== false &amp;&amp; !!(_global.modules?.['sirsoft-ecommerce']?.basic_info?.company_name || _global.modules?.['sirsoft-ecommerce']?.basic_info?.business_number)) ? '' : ($localized(_global.templateSettings?.footer?.corp_ceo ?? {}) ?? '')}}"/>
+        <field name="base_address" value="{{((_global.activeModules?.includes('sirsoft-ecommerce') ?? true) &amp;&amp; _global.modules?.['sirsoft-ecommerce']?.basic_info?.show_business_footer !== false &amp;&amp; !!(_global.modules?.['sirsoft-ecommerce']?.basic_info?.company_name || _global.modules?.['sirsoft-ecommerce']?.basic_info?.business_number)) ? '' : ($localized(_global.templateSettings?.footer?.corp_address ?? {}) ?? '')}}"/>
+        <field name="business_number" value="{{((_global.activeModules?.includes('sirsoft-ecommerce') ?? true) &amp;&amp; _global.modules?.['sirsoft-ecommerce']?.basic_info?.show_business_footer !== false &amp;&amp; !!(_global.modules?.['sirsoft-ecommerce']?.basic_info?.company_name || _global.modules?.['sirsoft-ecommerce']?.basic_info?.business_number)) ? '' : (_global.templateSettings?.footer?.corp_number ?? '')}}"/>
+        <field name="phone" value="{{((_global.activeModules?.includes('sirsoft-ecommerce') ?? true) &amp;&amp; _global.modules?.['sirsoft-ecommerce']?.basic_info?.show_business_footer !== false &amp;&amp; !!(_global.modules?.['sirsoft-ecommerce']?.basic_info?.company_name || _global.modules?.['sirsoft-ecommerce']?.basic_info?.business_number)) ? '' : (_global.templateSettings?.footer?.cs_phone ?? '')}}"/>
+        <field name="email" value="{{((_global.activeModules?.includes('sirsoft-ecommerce') ?? true) &amp;&amp; _global.modules?.['sirsoft-ecommerce']?.basic_info?.show_business_footer !== false &amp;&amp; !!(_global.modules?.['sirsoft-ecommerce']?.basic_info?.company_name || _global.modules?.['sirsoft-ecommerce']?.basic_info?.business_number)) ? '' : (_global.templateSettings?.footer?.cs_email ?? '')}}"/>
+      </prop>

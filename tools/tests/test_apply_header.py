@@ -103,7 +103,15 @@ const Footer = ({
         </Div>
   );
 };
-"""
+""" + "".join(f"{old}\n" for old, _ in ah.FOOT_MARKS)
+
+SETTINGS = json.dumps({
+    "_meta": {"version": "2.0.0", "categories": ["footer"]},
+    "sections": {"footer": {"label": "$t:settings.sections.footer.label"}},
+    "defaults": {"footer": {"copyright": {}, "cs_phone": "02-000-0000"}},
+    "schema": {"footer": {"copyright": {"type": "multilingual", "label": "$t:settings.footer.copyright.label"}}},
+    "frontend_schema": {"footer": {"expose": True}},
+}, ensure_ascii=False, indent=4)
 
 LAYOUT = (
     "  <!-- 로그인 사용자 — initGlobal 로 _global.currentUser 에 올라간다 -->\n"
@@ -178,6 +186,64 @@ def test_footer_gets_order_lookup_currency_and_language(template):
     assert footer.count('data-testid="footer-powered-by"') == 1
     for added in ("footer-order-lookup", "header_currency_slot_footer", "<LanguageMenu "):
         assert added in footer
+
+
+def test_footer_marks_groups_links_brand_and_bottom_for_the_korean_layout(template):
+    ah.apply_one_row_header(template)
+
+    footer = read(template, ah.FOOTER_FILE)
+
+    for _, new in ah.FOOT_MARKS:
+        assert footer.count(new) == 1
+    for mark in ("data-footer-group=", "data-footer-link=", "data-footer-brand", "data-footer-bottom", "return [{ key, label, href }];"):
+        assert mark in footer
+    assert "footer:has([data-footer-brand])" in read(template, ah.STYLE_FILE)
+
+
+def test_layout_passes_company_info_from_settings_unless_the_shop_draws_its_own(template):
+    ah.apply_one_row_header(template)
+
+    layout = read(template, ah.LAYOUT_FILE)
+    block = layout[layout.index('<prop name="businessInfo">'):]
+
+    assert layout.count('<prop name="businessInfo">') == 1
+    assert block.index("</prop>") < block.index("</footer>")
+    for name in ("company_name", "ceo_name", "base_address", "business_number", "phone", "email"):
+        assert f'<field name="{name}"' in block
+    assert "show_business_footer !== false" in block and "_global.templateSettings?.footer?.corp_number" in block
+
+
+def test_settings_get_company_fields_and_labels_but_keep_what_the_theme_has(template):
+    (template / ah.SETTINGS_FILE).parent.mkdir(parents=True, exist_ok=True)
+    (template / ah.SETTINGS_FILE).write_text(SETTINGS, encoding="utf-8")
+    ko = template / "lang" / "partial" / "ko" / "settings.json"
+    ko.parent.mkdir(parents=True, exist_ok=True)
+    ko.write_text(json.dumps({"footer": {"copyright": {"label": "저작권 문구"}}}, ensure_ascii=False), encoding="utf-8")
+
+    ah.apply_one_row_header(template)
+
+    settings = json.loads(read(template, ah.SETTINGS_FILE))
+    fields = settings["schema"]["footer"]
+    assert list(fields)[0] == "copyright"
+    assert {"corp_name", "corp_ceo", "corp_address", "corp_number", "cs_phone", "cs_email"} <= set(fields)
+    assert fields["cs_email"]["type"] == "email" and fields["corp_name"]["type"] == "multilingual"
+    assert settings["defaults"]["footer"]["cs_phone"] == "02-000-0000"
+    labels = json.loads(ko.read_text(encoding="utf-8"))["footer"]
+    assert labels["copyright"] == {"label": "저작권 문구"} and labels["business"]["company_name"] == "상호"
+    merged = read(template, ah.SETTINGS_FILE)
+    assert ah.merge_settings(merged) == merged
+
+
+def test_original_footer_test_now_checks_the_company_info_is_never_drawn_twice(template):
+    test_file = template / ah.SETTINGS_TEST_FILE
+    test_file.parent.mkdir(parents=True, exist_ok=True)
+    test_file.write_text(f"it('x', () => {{\n{ah.SETTINGS_TEST_OLD}}});\n", encoding="utf-8")
+
+    ah.apply_one_row_header(template)
+
+    text = test_file.read_text(encoding="utf-8")
+    assert ah.SETTINGS_TEST_OLD not in text and text.count(ah.SETTINGS_TEST_NEW) == 1
+    assert ah.swap_settings_test(text) == text
 
 
 def test_layout_passes_locale_shop_and_login_to_the_footer(template):
