@@ -421,6 +421,7 @@ def test_order_history_list_gets_the_korean_marker_and_css(folders):
     assert 'data-order-list="korean"' in read(template, ab.ORDER_LIST_FILE)
     css = read(template, ab.STYLE_FILE)
     assert '[data-order-list="korean"]' in css and "[data-summary-count]::before" in css
+    assert "#coupon_card_list" in css and "word-break: keep-all" in css[css.index("#coupon_card_list"):]
     assert ab.apply_body(template) == []
 
 

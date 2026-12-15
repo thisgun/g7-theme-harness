@@ -71,6 +71,10 @@ def test_tour_skips_what_the_site_does_not_have_and_follows_a_shop_at_the_root()
     assert rooted[-3:] == ["/products", "/products/ABC-1", "/cart"]
 
 
+def test_member_tour_includes_the_coupon_list_whose_cards_broke_on_phones():
+    assert "/mypage/coupons" in cs.TOUR_MEMBER
+
+
 def test_checkout_is_the_order_form_of_the_shop_whose_cart_is_toured():
     assert cs.checkout_path(cs.build_tour(BOARDS, NOTICE, SHOP, signed_in=True)) == "/shop/checkout"
     assert cs.checkout_path(cs.build_tour([], [], ["/products/ABC-1"], signed_in=True)) == "/checkout"

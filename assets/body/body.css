@@ -375,6 +375,74 @@ div:has(> #order_summary_steps) {
   background: var(--color-gray-800);
 }
 
+/* 한국형 쿠폰함(apply_body.py) — 쿠폰 카드를 걷어 굵은 윗선 아래 줄로 쌓고, 혜택(할인 금액)은 세일 색으로 크게.
+   목록과 카드에는 원본에 이름(data-ref → 화면의 id)이 있어 레이아웃은 고치지 않는다. 원본은 쿠폰 이름에 break-all 이 걸려
+   휴대폰 폭에서 「할 / 인」처럼 낱말 가운데서 끊겼다 — 낱말 단위로 줄을 바꾸고 띄어쓰기 없이 긴 이름만 칸 끝에서 끊는다.
+   휴대폰에서는 혜택 칸이 줄바꿈 없이 폭을 차지해 왼쪽 칸이 110px 남짓으로 줄었으므로 혜택을 이름 아래로 내린다. */
+#coupon_card_list {
+  border-top: 2px solid var(--color-gray-900);
+}
+
+#coupon_card_list > * + * {
+  margin-top: 0 !important;
+}
+
+#coupon_card_list > [id^="coupon_card_"] {
+  padding: 1.25rem 0.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--color-gray-200);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+#coupon_card_list .break-all {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+#coupon_card_list [id^="coupon_card_"] > .flex {
+  align-items: center;
+}
+
+#coupon_card_list .text-right > .text-lg {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--color-sale-600);
+}
+
+:where(.dark) #coupon_card_list {
+  border-top-color: var(--color-gray-300);
+}
+
+:where(.dark) #coupon_card_list > [id^="coupon_card_"] {
+  border-bottom-color: var(--color-gray-700);
+}
+
+:where(.dark) #coupon_card_list .text-right > .text-lg {
+  color: var(--color-sale-400);
+}
+
+@media (max-width: 767.98px) {
+  #coupon_card_list [id^="coupon_card_"] > .flex {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  #coupon_card_list .text-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    text-align: left;
+  }
+
+  #coupon_card_list .text-right > * {
+    margin-top: 0 !important;
+  }
+}
+
 /* 한국형 마이페이지(apply_body.py) — 넓은 화면에서 「왼쪽 메뉴(제목 + 세로 탭) | 오른쪽 본문」. 마이페이지 화면은 열여섯
    레이아웃이 모두 「제목 → 탭 줄(#mypageTabNavigation) → 본문」 세 칸이라, 파일을 고치지 않고 탭 줄을 품은 칸만 고른다.
    본문이 두 줄에 걸치므로 둘째 줄이 남는 높이를 다 받아야(auto 1fr) 메뉴가 제목 바로 아래에 붙는다.
