@@ -111,6 +111,52 @@ def test_settings_payload_keeps_current_values_and_overrides_requested_ones():
     assert payload == {"autoplay": True, "interval_seconds": 5, "effect": "slide", "width": "full", "header_overlay": True}
 
 
+HOME = {"key": "home_hero", "settings": {"autoplay": True, "interval_seconds": 5, "width": "content", "header_overlay": False, "max_height_pc": None}}
+
+
+class FakeClient:
+    """위치 설정 조회에 HOME 을 돌려주고, 보낸 요청을 남긴다."""
+
+    def __init__(self):
+        self.sent = []
+
+    def send_json(self, method, path, payload=None):
+        self.sent.append((method, path, payload))
+        return {"data": {"positions": [HOME]}} if method == "GET" else {"data": {}}
+
+
+def test_list_shows_each_position_with_its_settings():
+    assert hb.format_position_settings([HOME]) == [
+        "위치 설정",
+        "home_hero\tautoplay=true interval_seconds=5 width=content header_overlay=false",
+    ]
+
+
+def test_changing_position_settings_reports_the_values_before_the_change():
+    client = FakeClient()
+
+    result = hb.change_settings(client, "home_hero", {"width": "full", "header_overlay": True})
+
+    assert result["settings_before"] == {"width": "content", "header_overlay": False}
+    assert client.sent[-1] == (
+        "PUT",
+        f"{hb.PLUGIN_API}/position-settings/home_hero",
+        {"autoplay": True, "interval_seconds": 5, "width": "full", "header_overlay": True},
+    )
+
+
+def test_settings_given_on_the_command_line_are_read_as_their_types():
+    pairs = ["width=content", "header_overlay=false", "interval_seconds=7", "effect=fade"]
+
+    assert hb.parse_setting_pairs(pairs) == {"width": "content", "header_overlay": False, "interval_seconds": 7, "effect": "fade"}
+
+
+@pytest.mark.parametrize("pairs", [["height=10"], ["width=wide"], ["width"], []])
+def test_unknown_or_malformed_settings_are_refused(pairs):
+    with pytest.raises(hb.HeroError):
+        hb.parse_setting_pairs(pairs)
+
+
 def test_find_position_settings_raises_for_unregistered_position():
     with pytest.raises(hb.HeroError):
         hb.find_position_settings([{"key": "shop_hero", "settings": {}}], "home_hero")

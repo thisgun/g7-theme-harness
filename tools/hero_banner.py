@@ -11,7 +11,12 @@
     python tools/hero_banner.py --off <번호>                     그 배너를 끔(지우지 않음)
     python tools/hero_banner.py --on <번호>                      끈 배너를 다시 켬
     python tools/hero_banner.py --delete <번호>                  그 배너를 지움(되돌릴 수 없음)
-    python tools/hero_banner.py --list                           등록된 배너의 번호, 위치, 상태, 제목
+    python tools/hero_banner.py --list                           등록된 배너의 번호, 위치, 상태, 제목과 위치별 설정
+    python tools/hero_banner.py --settings <위치> <키=값>...      그 위치의 설정만 바꿈(배너는 그대로).
+                                                                 예: --settings home_hero width=content header_overlay=false
+
+명세의 settings 나 --settings 로 위치 설정을 바꾸면 결과의 settings_before 에 바꾸기 전 값이 나온다.
+되돌릴 때는 그 값을 --settings 로 다시 넣는다.
 
 명세의 항목(필수는 position, image, title):
     position         노출 위치. 홈은 "home_hero"
@@ -221,15 +226,58 @@ def upload_images(client: Client, paths: dict) -> dict:
     return fields
 
 
+def list_positions(client: Client) -> list:
+    return (client.send_json("GET", f"{PLUGIN_API}/position-settings").get("data") or {}).get("positions") or []
+
+
+def change_settings(client: Client, position: str, wanted: dict) -> dict:
+    """그 위치의 설정을 바꾸고, 바꾼 항목의 이전 값과 보낸 값을 돌려준다(이전 값은 되돌릴 때 쓴다)."""
+    current = find_position_settings(list_positions(client), position)
+    payload = build_settings_payload(current, wanted)
+    client.send_json("PUT", f"{PLUGIN_API}/position-settings/{position}", payload)
+    before = {key: current.get(key) for key in wanted if key in SETTING_KEYS}
+    return {"settings_before": before, "settings": payload}
+
+
 def apply_settings(client: Client, spec: dict) -> dict:
-    """명세에 settings 가 있으면 그 위치의 설정을 바꾸고 보낸 값을 돌려준다. 없으면 빈 값."""
+    """명세에 settings 가 있으면 그 위치의 설정을 바꾼다. 없으면 빈 값."""
     if not spec.get("settings"):
         return {}
-    listing = client.send_json("GET", f"{PLUGIN_API}/position-settings").get("data") or {}
-    current = find_position_settings(listing.get("positions") or [], spec["position"])
-    payload = build_settings_payload(current, spec["settings"])
-    client.send_json("PUT", f"{PLUGIN_API}/position-settings/{spec['position']}", payload)
-    return {"settings": payload}
+    return change_settings(client, spec["position"], spec["settings"])
+
+
+def read_setting_value(raw: str):
+    if raw in ("true", "false"):
+        return raw == "true"
+    return int(raw) if raw.isdigit() else raw
+
+
+def parse_setting_pairs(pairs: list) -> dict:
+    """명령줄의 「키=값」들을 위치 설정 값으로 읽는다(true/false 와 숫자는 그 형으로)."""
+    if not pairs:
+        raise HeroError("바꿀 설정이 없습니다(예: width=content header_overlay=false)")
+    wanted = {}
+    for pair in pairs:
+        key, sep, raw = pair.partition("=")
+        if not sep or key not in SETTING_KEYS:
+            raise HeroError(f"알 수 없는 설정입니다: {pair}(쓸 수 있는 것: {', '.join(SETTING_KEYS)})")
+        wanted = {**wanted, key: read_setting_value(raw)}
+    if wanted.get("width", "content") not in ALLOWED_WIDTHS:
+        raise HeroError(f"width 는 {ALLOWED_WIDTHS} 중 하나여야 합니다")
+    return wanted
+
+
+def show_setting(value) -> str:
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+def format_position_settings(positions: list) -> list:
+    lines = ["위치 설정"]
+    for item in positions:
+        settings = item.get("settings") or {}
+        shown = " ".join(f"{key}={show_setting(settings[key])}" for key in SETTING_KEYS if key in settings)
+        lines.append(f"{item.get('key')}\t{shown}")
+    return lines
 
 
 def register(client: Client, spec: dict, spec_dir: Path) -> dict:
@@ -294,7 +342,12 @@ def connect() -> Client:
 
 def run(args: argparse.Namespace) -> str:
     if args.list:
-        return "\n".join(format_rows(list_banners(connect())))
+        client = connect()
+        return "\n".join([*format_rows(list_banners(client)), "", *format_position_settings(list_positions(client))])
+    if args.settings:
+        position, *pairs = args.settings
+        wanted = parse_setting_pairs(pairs)
+        return "위치 설정 변경 완료: " + json.dumps(change_settings(connect(), position, wanted), ensure_ascii=False)
     if args.delete is not None:
         return "배너 삭제 완료: " + json.dumps(delete(connect(), args.delete), ensure_ascii=False)
     if args.off is not None or args.on is not None:
@@ -331,13 +384,17 @@ def main(argv: list | None = None) -> int:
     parser.add_argument("--delete", type=int, metavar="번호", help="이 번호의 배너를 지운다")
     parser.add_argument("--off", type=int, metavar="번호", help="이 번호의 배너를 끈다(지우지 않는다. --on 으로 다시 켠다)")
     parser.add_argument("--on", type=int, metavar="번호", help="이 번호의 배너를 켠다")
-    parser.add_argument("--list", action="store_true", help="등록된 배너를 나열한다")
+    parser.add_argument("--list", action="store_true", help="등록된 배너와 위치별 설정을 나열한다")
+    parser.add_argument(
+        "--settings", nargs="+", metavar=("위치", "키=값"),
+        help="그 위치의 설정만 바꾼다(배너는 그대로). 예: --settings home_hero width=content header_overlay=false",
+    )
     use_utf8_output()
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     try:
         print(run(args))
     except HeroError as error:
-        print(f"배너 등록 실패: {error}", file=sys.stderr)
+        print(f"배너 도구 실패: {error}", file=sys.stderr)
         return 1
     return 0
 
