@@ -94,6 +94,7 @@ SIBLING_FILE = Path("layouts/partials/board/show/_sibling_list.g7.html")
 PRODUCT_PAGE = Path("layouts/shop/show.g7.html")
 PRODUCT_INFO_FILE = Path("layouts/partials/shop/detail/_info_summary.g7.html")
 PURCHASE_CARD_FILE = Path("layouts/partials/shop/detail/_purchase_card.g7.html")
+ORDER_LIST_FILE = Path("layouts/partials/mypage/orders/_list.g7.html")
 ORDER_COMPLETE_PAGE = Path("layouts/shop/order_complete.g7.html")
 ORDER_COMPLETE_TOP = '      <div class="max-w-2xl mx-auto">\n        <!-- 무통장입금/가상계좌 결제 대기 헤더 -->\n'
 BOARD_SHOW_PAGE = Path("layouts/board/show.g7.html")
@@ -287,6 +288,13 @@ RESTYLES = (
     # 주문서의 왼쪽 칸(주문 상품·할인·적립금·주문자·배송지·결제) — 표식만 붙이고 main.css 표식 구간이 구획 상자를 걷어 굵은
     # 윗선으로 나누고, 768px 이상에서 입력칸을 「왼쪽 회색 이름표 칸, 오른쪽 입력칸」 줄로 펼친다
     (CHECKOUT_LAYOUT, '<div class="col-span-2 space-y-6">', '<div data-checkout-form="korean" class="col-span-2 space-y-6">'),
+    # 마이페이지 주문내역 — 목록 칸에 표식만 붙이고 main.css 표식 구간이 주문 카드를 걷어 굵은 윗선 아래 「주문일·주문번호 회색 띠 →
+    # 상품 줄 → 오른쪽 결제 금액·단추」 묶음으로 펼친다. 위의 단계 요약은 색 원 대신 건수를 큰 숫자로(칸에 원래 있는 data-summary-count)
+    (
+        ORDER_LIST_FILE,
+        '    <div class="space-y-4">\n      <responsive on="portable" class="space-y-3"/>\n      <!-- 주문 카드 반복 -->',
+        '    <div data-order-list="korean" class="space-y-4">\n      <responsive on="portable" class="space-y-3"/>\n      <!-- 주문 카드 반복 -->',
+    ),
     (CART_LIST, 'class="bg-gray-100 dark:bg-gray-700 rounded-lg shadow p-4"', 'class="bg-gray-50 dark:bg-gray-800/60 rounded-lg px-4 py-3"'),
     (CART_LIST, 'class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden"', 'class="border-y border-gray-200 dark:border-gray-700 overflow-hidden"'),
     # 상품 줄 — 홈의 새 구역은 머리글을 조각이 가지고 줄에는 제목을 주지 않는다(authoring 7절). 원본은 제목이 없어도

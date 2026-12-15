@@ -270,6 +270,111 @@
   }
 }
 
+/* 한국형 주문내역(apply_body.py) — 위의 단계 요약은 회색 상자 안에 「결제대기 6 › 결제완료 14 › …」처럼 건수를 큰 숫자로 늘어놓는다
+   (색 원과 빨간 배지 대신. 건수는 칸에 원래 있는 data-summary-count 다). 목록은 주문 카드를 걷어 굵은 윗선 아래에
+   「주문일·주문번호 회색 띠 → 상품 줄 → 오른쪽 결제 금액·단추」 묶음으로 쌓고 주문 사이를 선으로 나눈다.
+   표식은 도구가 목록 칸에 붙인 data-order-list 다. */
+/* 본문 바탕이 gray-50 이라 요약 상자는 흰 바탕, 주문 머리 띠는 gray-100 으로 둬야 보인다 */
+div:has(> #order_summary_steps) {
+  border: 1px solid var(--color-gray-200);
+  border-radius: 0;
+  background: var(--color-white);
+  box-shadow: none;
+}
+
+#order_summary_steps [data-summary-count] > :first-child {
+  display: none;
+}
+
+#order_summary_steps [data-summary-count]::before {
+  content: attr(data-summary-count);
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--color-gray-900);
+}
+
+#order_summary_steps [data-summary-count="0"]::before {
+  color: var(--color-gray-400);
+}
+
+#order_summary_steps [data-step-chevron] {
+  height: 2.1rem;
+}
+
+[data-order-list="korean"] {
+  border-top: 2px solid var(--color-gray-900);
+}
+
+[data-order-list="korean"] > * + * {
+  margin-top: 0 !important;
+}
+
+[data-order-list="korean"] .card-plain {
+  padding: 0 0 1rem;
+  border: 0;
+  border-bottom: 1px solid var(--color-gray-200);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 주문 머리 — 주문일과 주문번호를 한 줄로, 상태는 오른쪽 */
+[data-order-list="korean"] .card-plain > :first-child {
+  align-items: center;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--color-gray-100);
+}
+
+[data-order-list="korean"] .card-plain > :first-child > :first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.75rem;
+}
+
+[data-order-list="korean"] .card-plain > :not(:first-child) {
+  padding-inline: 1rem;
+}
+
+/* 주문 끝 줄 — 결제 금액을 오른쪽에 두고 그 옆에 단추 */
+[data-order-list="korean"] .card-plain > :last-child {
+  justify-content: flex-end;
+  gap: 0.5rem 1.25rem;
+  flex-wrap: wrap;
+  text-align: right;
+}
+
+[data-order-list="korean"] .card-plain > :last-child > :first-child > .flex {
+  justify-content: flex-end;
+}
+
+:where(.dark) div:has(> #order_summary_steps) {
+  border-color: var(--color-gray-700);
+  background: var(--color-gray-800);
+}
+
+:where(.dark) #order_summary_steps [data-summary-count]::before {
+  color: var(--color-white);
+}
+
+:where(.dark) #order_summary_steps [data-summary-count="0"]::before {
+  color: var(--color-gray-500);
+}
+
+:where(.dark) [data-order-list="korean"] {
+  border-top-color: var(--color-gray-300);
+}
+
+:where(.dark) [data-order-list="korean"] .card-plain {
+  border-bottom-color: var(--color-gray-700);
+}
+
+:where(.dark) [data-order-list="korean"] .card-plain > :first-child {
+  background: var(--color-gray-800);
+}
+
 /* 한국형 마이페이지(apply_body.py) — 넓은 화면에서 「왼쪽 메뉴(제목 + 세로 탭) | 오른쪽 본문」. 마이페이지 화면은 열여섯
    레이아웃이 모두 「제목 → 탭 줄(#mypageTabNavigation) → 본문」 세 칸이라, 파일을 고치지 않고 탭 줄을 품은 칸만 고른다.
    본문이 두 줄에 걸치므로 둘째 줄이 남는 높이를 다 받아야(auto 1fr) 메뉴가 제목 바로 아래에 붙는다.

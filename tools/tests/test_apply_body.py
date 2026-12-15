@@ -415,6 +415,15 @@ def test_checkout_form_column_gets_the_korean_table_marker(folders):
     assert ab.apply_body(template) == []
 
 
+def test_order_history_list_gets_the_korean_marker_and_css(folders):
+    template, _ = folders
+    ab.apply_body(template)
+    assert 'data-order-list="korean"' in read(template, ab.ORDER_LIST_FILE)
+    css = read(template, ab.STYLE_FILE)
+    assert '[data-order-list="korean"]' in css and "[data-summary-count]::before" in css
+    assert ab.apply_body(template) == []
+
+
 def test_main_reports_failure_with_exit_code(tmp_path, capsys):
     assert ab.main([str(tmp_path / "nope")]) == 1
     assert "template.json" in capsys.readouterr().err
