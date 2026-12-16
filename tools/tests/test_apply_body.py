@@ -437,6 +437,17 @@ def test_review_and_inquiry_lists_get_the_korean_rows(folders):
     assert ab.apply_body(template) == []
 
 
+def test_address_and_notification_lists_get_the_korean_rows(folders):
+    template, _ = folders
+    ab.apply_body(template)
+    # 알림 상자에는 원본 이름이 없어 표식을 붙이고, 배송지 카드는 원본 이름(data-testid)으로 고른다
+    assert 'data-notification-list="korean"' in read(template, ab.NOTIFICATION_LIST_FILE)
+    css = read(template, ab.STYLE_FILE)
+    assert '[data-testid="address-card"]' in css
+    assert '[data-notification-list="korean"]' in css
+    assert ab.apply_body(template) == []
+
+
 def test_extension_blue_and_gray_follow_the_theme_palette(folders):
     template, _ = folders
     ab.apply_body(template)

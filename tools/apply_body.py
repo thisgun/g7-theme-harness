@@ -98,6 +98,7 @@ PRODUCT_INFO_FILE = Path("layouts/partials/shop/detail/_info_summary.g7.html")
 PURCHASE_CARD_FILE = Path("layouts/partials/shop/detail/_purchase_card.g7.html")
 ORDER_LIST_FILE = Path("layouts/partials/mypage/orders/_list.g7.html")
 INQUIRY_LIST_FILE = Path("layouts/partials/mypage/inquiries/_list.g7.html")
+NOTIFICATION_LIST_FILE = Path("layouts/partials/mypage/notifications/_list.g7.html")
 ORDER_COMPLETE_PAGE = Path("layouts/shop/order_complete.g7.html")
 ORDER_COMPLETE_TOP = '      <div class="max-w-2xl mx-auto">\n        <!-- 무통장입금/가상계좌 결제 대기 헤더 -->\n'
 BOARD_SHOW_PAGE = Path("layouts/board/show.g7.html")
@@ -303,6 +304,12 @@ RESTYLES = (
         INQUIRY_LIST_FILE,
         '<div data-if="{{myInquiries.data.items &amp;&amp; myInquiries.data.items.length > 0}}" class="space-y-3">',
         '<div data-inquiry-list="korean" data-if="{{myInquiries.data.items &amp;&amp; myInquiries.data.items.length > 0}}" class="space-y-3">',
+    ),
+    # 마이페이지 알림 — 머리 줄과 알림 줄을 품은 흰 상자에 원본 이름이 없어 표식만 붙인다(모양은 body.css)
+    (
+        NOTIFICATION_LIST_FILE,
+        '<div class="bg-white dark:bg-gray-800 rounded-lg overflow-hidden">',
+        '<div data-notification-list="korean" class="bg-white dark:bg-gray-800 rounded-lg overflow-hidden">',
     ),
     (CART_LIST, 'class="bg-gray-100 dark:bg-gray-700 rounded-lg shadow p-4"', 'class="bg-gray-50 dark:bg-gray-800/60 rounded-lg px-4 py-3"'),
     (CART_LIST, 'class="bg-white dark:bg-gray-800 rounded-lg shadow overflow-hidden"', 'class="border-y border-gray-200 dark:border-gray-700 overflow-hidden"'),

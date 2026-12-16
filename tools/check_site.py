@@ -24,7 +24,7 @@
     G7_EMAIL=<관리자> G7_PASSWORD=<비밀번호> python tools/check_site.py <사이트 주소> --tour --login
 
 --tour 는 서브 화면을 스스로 찾아 둘러본다: 홈, 게시판 모음, 첫 게시판의 목록과 글 하나, 다른 게시판 셋의 목록, 통합검색, 로그인, 가입,
-상품 목록과 상품 하나, 장바구니. --login 을 함께 주면 글쓰기와 마이페이지(내 정보, 주문, 쿠폰, 리뷰, 상품 문의, 찜, 내 글)도 본다.
+상품 목록과 상품 하나, 장바구니. --login 을 함께 주면 글쓰기와 마이페이지(내 정보, 주문, 쿠폰, 리뷰, 상품 문의, 배송지, 알림, 찜, 내 글)도 본다.
 로그인·가입 화면은 로그인한 채 열면 홈으로 돌아가므로 --login 이어도 손님으로 본다.
 로그인한 계정의 장바구니에 상품이 있으면 「주문하기」를 눌러 주문서도 본다(임시 주문이 생기고 결제는 하지 않는다).
 들어가지 못하면 「주문서: 보지 못함」으로 알린다.
@@ -300,7 +300,7 @@ HERO_MEASURE_JS = """async ({ png, targets }) => {
 # 둘러보기(--tour) — 늘 보는 화면, 로그인했을 때만 보는 화면, 화면에서 찾는 링크의 모양
 TOUR_PUBLIC = ("/", "/boards", "/search?q=test", "/login", "/register")
 GUEST_PATHS = ("/login", "/register")  # 로그인한 둘러보기에서도 손님으로 본다(로그인한 채면 홈으로 돌아간다)
-TOUR_MEMBER = ("/mypage/profile", "/mypage/orders", "/mypage/coupons", "/mypage/reviews", "/mypage/inquiries", "/mypage/wishlist", "/mypage/board")
+TOUR_MEMBER = ("/mypage/profile", "/mypage/orders", "/mypage/coupons", "/mypage/reviews", "/mypage/inquiries", "/mypage/addresses", "/mypage/notifications", "/mypage/wishlist", "/mypage/board")
 SHOP_BASE = "/shop"
 BOARD_LIST_PATH = re.compile(r"^/board/[^/?#]+$")
 # 둘러볼 게시판 목록의 수 — 첫 게시판은 목록·글·글쓰기를, 나머지는 목록만. 게시판마다 유형(일반·갤러리·웹진)이 달라

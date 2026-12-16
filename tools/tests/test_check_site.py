@@ -82,7 +82,7 @@ def test_login_and_register_are_seen_as_a_guest_even_in_a_signed_in_tour():
 
 def test_member_tour_includes_the_mypage_lists_the_harness_restyles():
     # 쿠폰 화면의 휴대폰 결함은 둘러보기 밖에 숨어 있었다 — 한국형으로 바꾼 목록은 모두 둘러본다
-    for path in ("/mypage/orders", "/mypage/coupons", "/mypage/reviews", "/mypage/inquiries"):
+    for path in ("/mypage/orders", "/mypage/coupons", "/mypage/reviews", "/mypage/inquiries", "/mypage/addresses", "/mypage/notifications"):
         assert path in cs.TOUR_MEMBER
 
 
