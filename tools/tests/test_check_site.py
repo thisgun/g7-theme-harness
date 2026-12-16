@@ -71,6 +71,15 @@ def test_tour_skips_what_the_site_does_not_have_and_follows_a_shop_at_the_root()
     assert rooted[-3:] == ["/products", "/products/ABC-1", "/cart"]
 
 
+def test_login_and_register_are_seen_as_a_guest_even_in_a_signed_in_tour():
+    # 로그인한 채 열면 두 화면은 홈으로 돌아가, 홈을 세 번 보고 홈의 오류도 세 번 센다
+    state = {"cookies": [1]}
+
+    assert cs.state_for("/login", state) is None
+    assert cs.state_for("/register", state) is None
+    assert cs.state_for("/mypage/orders", state) is state
+
+
 def test_member_tour_includes_the_coupon_list_whose_cards_broke_on_phones():
     assert "/mypage/coupons" in cs.TOUR_MEMBER
 

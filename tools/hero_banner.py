@@ -37,7 +37,11 @@
                      글자 상자 위치(0~100, x 는 왼쪽→오른쪽, y 는 위→아래). 생략하면 플러그인 기본 위치.
                      등록한 뒤 화면에서 실제 위치를 확인한다
     text_width       글자 상자 폭(30~100, 퍼센트). 생략하면 100 이라 긴 설명이 한 줄로 길게 나온다.
-                     설명이 한 문장 이상이면 50~60 을 준다
+                     설명이 한 문장 이상이면 50~60 을 준다. 이 값은 넓은 화면용이다 — 이것만 적으면 도구가
+                     휴대폰 폭(text_width_mobile)을 100 으로 채운다(휴대폰에서 절반 폭이면 제목이 좁게 꺾인다)
+    text_width_pc, text_width_mobile
+                     기기별 글자 상자 폭(30~100). 적으면 그 값을 그대로 쓴다
+    문구 길이 상한   title 100, eyebrow 50, description 300, button_text 30 자(언어마다). 넘으면 보내기 전에 멈춘다
 
 단추의 글자색 항목은 없다. 단추 모양은 템플릿의 덮기 CSS 에서 바탕색과 글자색을 함께 정한다.
     settings         위치 설정: {"width": "content"|"full", "header_overlay": true|false}
@@ -67,7 +71,13 @@ REQUIRED_SPEC_KEYS = ("position", "image", "title")
 ALLOWED_TONES = ("dark", "light")
 ALLOWED_OVERLAYS = ("none", "dark", "light")
 ALLOWED_WIDTHS = ("content", "full")
-PRESENTATION_KEYS = ("text_pc_x", "text_pc_y", "text_mobile_x", "text_mobile_y", "text_width")
+PRESENTATION_KEYS = ("text_pc_x", "text_pc_y", "text_mobile_x", "text_mobile_y", "text_width", "text_width_pc", "text_width_mobile")
+# 글자 상자 폭(퍼센트)의 범위와, 넓은 화면용 폭만 적었을 때 휴대폰에 줄 폭. 휴대폰은 화면이 좁아 절반 폭이면 제목이 좁게 꺾인다
+WIDTH_KEYS = ("text_width", "text_width_pc", "text_width_mobile")
+TEXT_WIDTH_RANGE = (30, 100)
+PHONE_TEXT_WIDTH = 100
+# 플러그인이 받는 문구 길이(글자 수) — 넘으면 422 로 거부되므로 보내기 전에 알린다
+TEXT_LIMITS = {"title": 100, "eyebrow": 50, "description": 300, "button_text": 30}
 SETTING_KEYS = ("autoplay", "interval_seconds", "effect", "width", "header_overlay", "pagination")
 ENV_NAMES = ("G7_URL", "G7_EMAIL", "G7_PASSWORD")
 REQUEST_TIMEOUT_SECONDS = 30
@@ -89,6 +99,18 @@ def validate_spec(spec: dict) -> None:
         raise HeroError(f"overlay 는 {ALLOWED_OVERLAYS} 중 하나여야 합니다")
     if spec.get("settings", {}).get("width", "content") not in ALLOWED_WIDTHS:
         raise HeroError(f"settings.width 는 {ALLOWED_WIDTHS} 중 하나여야 합니다")
+    too_long = [
+        f"{field}.{lang} {len(text)}자(최대 {limit})"
+        for field, limit in TEXT_LIMITS.items()
+        for lang, text in (spec.get(field) or {}).items()
+        if isinstance(text, str) and len(text) > limit
+    ]
+    if too_long:
+        raise HeroError(f"문구가 플러그인이 받는 길이보다 깁니다: {', '.join(too_long)}")
+    low, high = TEXT_WIDTH_RANGE
+    bad_width = [f"{key}={spec[key]}" for key in WIDTH_KEYS if key in spec and not (isinstance(spec[key], int) and low <= spec[key] <= high)]
+    if bad_width:
+        raise HeroError(f"글자 상자 폭은 {low}~{high} 사이의 정수여야 합니다: {', '.join(bad_width)}")
 
 
 def build_banner_payload(spec: dict, temp_key: str, pc_image_id: int, mobile_image_id: int | None = None) -> dict:
@@ -108,6 +130,8 @@ def build_text_payload(spec: dict) -> dict:
         "overlay": spec.get("overlay", "none"),
         **{key: spec[key] for key in PRESENTATION_KEYS if key in spec},
     }
+    if "text_width" in spec and "text_width_mobile" not in spec:
+        presentation = {**presentation, "text_width_mobile": PHONE_TEXT_WIDTH}
     return {
         "position": spec["position"],
         "media_type": "image",

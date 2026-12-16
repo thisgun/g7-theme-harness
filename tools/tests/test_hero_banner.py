@@ -50,6 +50,28 @@ def test_payload_carries_text_position_only_when_given():
     assert payload["description_visible"] is True
 
 
+def test_text_box_width_is_for_wide_screens_and_phones_get_the_full_width():
+    # 「설명이 길면 text_width 50~60」을 따르면 휴대폰에서도 글 상자가 절반 폭이 되어 제목이 좁게 세 줄로 꺾였다
+    payload = hb.build_banner_payload({**SPEC, "text_width": 48}, "key", 1)
+    assert payload["presentation"]["text_width"] == 48
+    assert payload["presentation"]["text_width_mobile"] == 100
+
+    chosen = hb.build_banner_payload({**SPEC, "text_width": 48, "text_width_mobile": 80}, "key", 1)
+    assert chosen["presentation"]["text_width_mobile"] == 80
+    assert "text_width_mobile" not in hb.build_banner_payload(SPEC, "key", 1)["presentation"]
+
+
+@pytest.mark.parametrize("change, named", [
+    ({"eyebrow": {"ko": "머리글", "en": "x" * 51}}, "eyebrow.en"),
+    ({"title": {"ko": "가" * 101}}, "title.ko"),
+    ({"button_text": {"ko": "가" * 31}}, "button_text.ko"),
+    ({"text_width": 20}, "text_width"),
+])
+def test_rejects_copy_and_widths_the_plugin_would_refuse_before_sending(change, named):
+    with pytest.raises(hb.HeroError, match=named.replace(".", r"\.")):
+        hb.validate_spec({**SPEC, **change})
+
+
 def test_light_tone_defaults_to_dark_text_and_eyebrow_gets_a_color():
     payload = hb.build_banner_payload({**SPEC, "tone": "light", "eyebrow": {"ko": "머리글"}}, "key", 1)
 
