@@ -443,6 +443,108 @@ div:has(> #order_summary_steps) {
   }
 }
 
+/* 한국형 내 리뷰(apply_body.py) — 리뷰 카드를 걷어 굵은 윗선 아래 줄로 쌓는다(주문내역·쿠폰과 같은 짜임). 목록·카드·답글·
+   삭제 단추에는 원본에 이름(data-ref → 화면의 id)이 있어 레이아웃은 고치지 않는다. 판매자 답글은 회색 면에 왼쪽 세로선을 둔
+   답글 모양, 별은 한국형 상품 카드와 같은 색(원본의 yellow-400 은 흰 바탕에서 흐리다), 「삭제」는 회색 작은 단추(누르면 확인 창). */
+#review_card_list {
+  border-top: 2px solid var(--color-gray-900);
+}
+
+#review_card_list > * + * {
+  margin-top: 0 !important;
+}
+
+#review_card_list > [id^="review_card_"] {
+  padding: 1.25rem 0.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--color-gray-200);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+#review_card_list [id^="review_rating_"] .text-yellow-400 {
+  color: var(--color-yellow-700);
+}
+
+#review_card_list [id^="review_reply_"] {
+  border-radius: 0;
+  border-left: 2px solid var(--color-gray-300);
+  background: var(--color-gray-100);
+}
+
+#review_card_list [id^="review_delete_button_"] {
+  border-color: var(--color-gray-300);
+  color: var(--color-gray-600);
+}
+
+#review_card_list [id^="review_delete_button_"]:hover {
+  border-color: var(--color-red-300);
+  color: var(--color-red-700);
+  background: transparent;
+}
+
+:where(.dark) #review_card_list {
+  border-top-color: var(--color-gray-300);
+}
+
+:where(.dark) #review_card_list > [id^="review_card_"] {
+  border-bottom-color: var(--color-gray-700);
+}
+
+:where(.dark) #review_card_list [id^="review_rating_"] .text-yellow-400 {
+  color: var(--color-yellow-400);
+}
+
+:where(.dark) #review_card_list [id^="review_reply_"] {
+  border-left-color: var(--color-gray-600);
+  background: var(--color-gray-800);
+}
+
+:where(.dark) #review_card_list [id^="review_delete_button_"] {
+  border-color: var(--color-gray-600);
+  color: var(--color-gray-300);
+}
+
+/* 한국형 상품 문의(apply_body.py) — 문의 카드를 걷어 굵은 윗선 아래 줄로. 목록 칸에는 원본 이름이 없어 도구가 표식
+   (data-inquiry-list)만 붙인다. 카드를 걷으면 페이지 바탕(gray-50)과 펼친 문의 안의 회색 상자가 같은 색이 되어 상자가
+   안 보이므로, 펼친 칸(질문·답변)은 흰 면으로 둔다. */
+[data-inquiry-list="korean"] {
+  border-top: 2px solid var(--color-gray-900);
+}
+
+[data-inquiry-list="korean"] > * + * {
+  margin-top: 0 !important;
+}
+
+[data-inquiry-list="korean"] > div > .card-plain {
+  border: 0;
+  border-bottom: 1px solid var(--color-gray-200);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+[data-inquiry-list="korean"] > div > .card-plain > div:first-child {
+  padding: 1rem 0.5rem;
+}
+
+[data-inquiry-list="korean"] > div > .card-plain > .border-t {
+  background: var(--color-white);
+}
+
+:where(.dark) [data-inquiry-list="korean"] {
+  border-top-color: var(--color-gray-300);
+}
+
+:where(.dark) [data-inquiry-list="korean"] > div > .card-plain {
+  border-bottom-color: var(--color-gray-700);
+}
+
+:where(.dark) [data-inquiry-list="korean"] > div > .card-plain > .border-t {
+  background: var(--color-gray-800);
+}
+
 /* 마이페이지 검색 줄(apply_body.py) — 스크랩·게시판 활동은 「검색 대상 선택 + 검색칸 + 검색 + 초기화」가 한 줄이라 휴대폰 폭에서
    검색칸이 80px 남짓으로 줄어 안내 글이 잘렸다(「검색어 입」). 휴대폰에서는 줄을 감싸 내리고 검색칸을 맨 위 한 줄로 올린다.
    선택 칸에는 원본 이름(…_search_field_select → 화면의 id)이 있어 레이아웃은 고치지 않는다. */

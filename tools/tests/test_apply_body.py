@@ -426,6 +426,17 @@ def test_order_history_list_gets_the_korean_marker_and_css(folders):
     assert ab.apply_body(template) == []
 
 
+def test_review_and_inquiry_lists_get_the_korean_rows(folders):
+    template, _ = folders
+    ab.apply_body(template)
+    # 문의 목록에는 원본 이름이 없어 표식을 붙이고, 리뷰 목록은 원본 이름(review_card_list)으로 고른다
+    assert 'data-inquiry-list="korean"' in read(template, ab.INQUIRY_LIST_FILE)
+    css = read(template, ab.STYLE_FILE)
+    assert "#review_card_list > [id^=\"review_card_\"]" in css
+    assert '[data-inquiry-list="korean"]' in css
+    assert ab.apply_body(template) == []
+
+
 def test_extension_blue_and_gray_follow_the_theme_palette(folders):
     template, _ = folders
     ab.apply_body(template)
@@ -437,7 +448,7 @@ def test_extension_blue_and_gray_follow_the_theme_palette(folders):
         for family in ("blue", "gray"):
             for step in (50, 100, 200, 300, 400, 500, 600, 700, 800, 900):
                 assert f"--{name}-color-{family}-{step}: var(--color-{family}-{step}, oklch(" in css
-    assert "-color-red-" not in css  # 오류 빨강처럼 뜻이 있는 색은 확장의 것 그대로
+    assert not re.search(r"--[a-z]+-color-red-\d+:", css)  # 오류 빨강처럼 뜻이 있는 색은 확장의 것 그대로(잇는 선언이 없다)
     assert ab.apply_body(template) == []
 
 
