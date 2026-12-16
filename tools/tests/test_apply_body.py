@@ -426,6 +426,18 @@ def test_order_history_list_gets_the_korean_marker_and_css(folders):
     assert ab.apply_body(template) == []
 
 
+def test_cookie_banner_blue_and_gray_follow_the_theme_palette(folders):
+    template, _ = folders
+    ab.apply_body(template)
+    css = read(template, ab.STYLE_FILE)
+    # 사이트가 묶은 확장 CSS 는 층 없는 `:root` 로 테마 뒤에 불려 오므로, 한 단계 높은 선택자여야 이긴다
+    assert "html:root {\n  --gdpr-color-blue-50:" in css
+    for family in ("blue", "gray"):
+        for step in (50, 100, 200, 300, 400, 500, 600, 700, 800, 900):
+            assert f"--gdpr-color-{family}-{step}: var(--color-{family}-{step}, oklch(" in css
+    assert "--gdpr-color-red-" not in css  # 오류 빨강처럼 뜻이 있는 색은 확장의 것 그대로
+
+
 def test_main_reports_failure_with_exit_code(tmp_path, capsys):
     assert ab.main([str(tmp_path / "nope")]) == 1
     assert "template.json" in capsys.readouterr().err
