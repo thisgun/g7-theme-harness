@@ -6,35 +6,6 @@
   --color-sale-400: var(--color-blue-400);
 }
 
-/* 쿠키 동의 안내·마이페이지 개인정보 탭의 색(apply_body.py) — 이 화면을 그리는 확장은 Tailwind 색을 자기 이름의
-   변수(--gdpr-color-*)로 따로 들고 있어, 테마가 파랑·회색 단계를 바꿔도 「모두 동의」 단추와 링크가 원래 파랑으로 남는다.
-   확장 CSS 는 고치지 않고 그 변수의 파랑·회색만 테마의 같은 단계에 잇는다. 확장 CSS 는 사이트가 확장들을 한 파일로 묶을 때
-   층(@layer theme)이 벗겨져 층 없는 `:root,:host` 가 되고 테마 CSS 뒤에 불려 오므로, 같은 `:root` 로는 진다. 그래서 한 단계
-   높은 `html:root` 로 고른다. 포인트 색(<html data-g7-accent>)도 html 에서 바뀌어 그대로 따라간다.
-   괄호 안의 둘째 값은 확장의 원래 색이다(테마에 그 단계가 없을 때). 빨강(오류)처럼 뜻이 있는 색은 잇지 않는다. */
-html:root {
-  --gdpr-color-blue-50: var(--color-blue-50, oklch(97% .014 254.604));
-  --gdpr-color-blue-100: var(--color-blue-100, oklch(93.2% .032 255.585));
-  --gdpr-color-blue-200: var(--color-blue-200, oklch(88.2% .059 254.128));
-  --gdpr-color-blue-300: var(--color-blue-300, oklch(80.9% .105 251.813));
-  --gdpr-color-blue-400: var(--color-blue-400, oklch(70.7% .165 254.624));
-  --gdpr-color-blue-500: var(--color-blue-500, oklch(62.3% .214 259.815));
-  --gdpr-color-blue-600: var(--color-blue-600, oklch(54.6% .245 262.881));
-  --gdpr-color-blue-700: var(--color-blue-700, oklch(48.8% .243 264.376));
-  --gdpr-color-blue-800: var(--color-blue-800, oklch(42.4% .199 265.638));
-  --gdpr-color-blue-900: var(--color-blue-900, oklch(37.9% .146 265.522));
-  --gdpr-color-gray-50: var(--color-gray-50, oklch(98.5% .002 247.839));
-  --gdpr-color-gray-100: var(--color-gray-100, oklch(96.7% .003 264.542));
-  --gdpr-color-gray-200: var(--color-gray-200, oklch(92.8% .006 264.531));
-  --gdpr-color-gray-300: var(--color-gray-300, oklch(87.2% .01 258.338));
-  --gdpr-color-gray-400: var(--color-gray-400, oklch(70.7% .022 261.325));
-  --gdpr-color-gray-500: var(--color-gray-500, oklch(55.1% .027 264.364));
-  --gdpr-color-gray-600: var(--color-gray-600, oklch(44.6% .03 256.802));
-  --gdpr-color-gray-700: var(--color-gray-700, oklch(37.3% .034 259.733));
-  --gdpr-color-gray-800: var(--color-gray-800, oklch(27.8% .033 256.848));
-  --gdpr-color-gray-900: var(--color-gray-900, oklch(21% .034 264.665));
-}
-
 /* 한국형 상품 상세 탭(apply_body.py) — 상세정보·리뷰·문의 탭을 폭 전체의 같은 칸으로 나누고, 위에 굵은 선을 긋고,
    스크롤해도 머리 바로 아래에 붙인다. 탭 줄 노드에 도구가 붙인 이름(productDetailTabs)으로 고른다.
    머리 높이(붙는 자리)는 --g7-detail-tabs-top 이다. */

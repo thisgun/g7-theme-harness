@@ -426,16 +426,33 @@ def test_order_history_list_gets_the_korean_marker_and_css(folders):
     assert ab.apply_body(template) == []
 
 
-def test_cookie_banner_blue_and_gray_follow_the_theme_palette(folders):
+def test_extension_blue_and_gray_follow_the_theme_palette(folders):
     template, _ = folders
     ab.apply_body(template)
     css = read(template, ab.STYLE_FILE)
     # 사이트가 묶은 확장 CSS 는 층 없는 `:root` 로 테마 뒤에 불려 오므로, 한 단계 높은 선택자여야 이긴다
-    assert "html:root {\n  --gdpr-color-blue-50:" in css
-    for family in ("blue", "gray"):
-        for step in (50, 100, 200, 300, 400, 500, 600, 700, 800, 900):
-            assert f"--gdpr-color-{family}-{step}: var(--color-{family}-{step}, oklch(" in css
-    assert "--gdpr-color-red-" not in css  # 오류 빨강처럼 뜻이 있는 색은 확장의 것 그대로
+    assert "html:root {" in css
+    # 쿠키 안내, 현금영수증·통화 선택·배송지 카드, 주소 찾기, 마케팅 동의 — 방문자 화면에서 확장 이름의 색을 쓰는 곳
+    for name in ("gdpr", "ecommerce", "daumpostcode", "marketing"):
+        for family in ("blue", "gray"):
+            for step in (50, 100, 200, 300, 400, 500, 600, 700, 800, 900):
+                assert f"--{name}-color-{family}-{step}: var(--color-{family}-{step}, oklch(" in css
+    assert "-color-red-" not in css  # 오류 빨강처럼 뜻이 있는 색은 확장의 것 그대로
+    assert ab.apply_body(template) == []
+
+
+def test_extension_found_in_the_install_also_follows_the_theme_palette(tmp_path):
+    bundled = tmp_path / "templates" / "_bundled"
+    make_template(bundled / ab.BASE_NAME)
+    template = make_template(bundled / "acme-shop")
+    plugin = tmp_path / "plugins" / "acme-badge"
+    (plugin / "dist" / "css").mkdir(parents=True)
+    (plugin / "plugin.json").write_text(json.dumps({"assets": {"css": {"namespace": "acmebadge"}}}), encoding="utf-8")
+    (plugin / "dist" / "css" / "plugin.css").write_text(":root,:host{--acmebadge-color-blue-600:oklch(54.6% .245 262.881)}", encoding="utf-8")
+
+    ab.apply_body(template)
+
+    assert "--acmebadge-color-blue-600: var(--color-blue-600, oklch(" in read(template, ab.STYLE_FILE)
 
 
 def test_main_reports_failure_with_exit_code(tmp_path, capsys):

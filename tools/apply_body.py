@@ -18,6 +18,8 @@
     4. 글쓰기 — 둥근 상자를 걷고 폼 위에 굵은 윗선, 넓은 화면에서 「이름표 왼쪽 | 입력칸 오른쪽」 줄, 단추는 가운데.
        필드 칸에 클래스가 없어 main.css 의 표식 구간(g7-harness:korean-body, assets/body/body.css)이 맡는다.
     5. 건수 줄의 번역 키(board.list_total, board.list_page)를 ko/en 에 없을 때만 더한다.
+    6. 확장의 색 — 확장(쿠키 안내, 쇼핑몰의 현금영수증·통화 선택·배송지 카드, 주소 찾기…)이 자기 이름의 변수로 따로 든
+       파랑·회색을 테마의 같은 단계에 잇는 규칙을 표식 구간 끝에 만든다(EXTENSION_NAMESPACES 에 설치본에서 찾은 것을 더한다).
 
 상품 카드는 늘 기본 템플릿의 원본에서 다시 만든다(--base, 기본값은 템플릿 폴더 옆의 sirsoft-basic).
 그래서 처음 적용과 갱신이 같은 명령이고 몇 번 돌려도 결과가 같다. 두 파일을 손으로 고친 내용은 사라진다.
@@ -364,6 +366,27 @@ STYLE_FILE = Path("src/styles/main.css")
 STYLE_MARK = "korean-body"
 BODY_CSS = "body.css"
 SAFELIST_FILE = Path("src/styles/safelist.txt")
+# 확장의 색 — 확장은 Tailwind 색을 자기 이름의 변수(--<이름 공간>-color-blue-600)로 따로 들고 있어, 테마가 파랑·회색 단계를
+# 바꿔도 확장이 그리는 곳(쿠키 안내, 현금영수증, 통화 선택, 배송지 카드, 주소 찾기…)은 기본 파랑·회색으로 남는다.
+# 알려진 이름 공간에 설치본에서 찾은 것을 더한다 — 시안을 만든 사이트에 없는 확장도 테마를 올릴 사이트에는 있을 수 있다.
+EXTENSION_NAMESPACES = ("board", "ckeditor", "daumpostcode", "ecommerce", "gdpr", "hs", "marketing", "page")
+EXTENSION_MANIFESTS = ("plugins/*/plugin.json", "modules/*/module.json")
+PALETTE_STEPS = (50, 100, 200, 300, 400, 500, 600, 700, 800, 900)
+# Tailwind v4 기본값 — 확장들이 똑같이 쓰는 원래 색. 테마에 그 단계 변수가 없을 때의 대체값이다
+EXTENSION_PALETTE = {
+    "blue": ("oklch(97% .014 254.604)", "oklch(93.2% .032 255.585)", "oklch(88.2% .059 254.128)", "oklch(80.9% .105 251.813)",
+             "oklch(70.7% .165 254.624)", "oklch(62.3% .214 259.815)", "oklch(54.6% .245 262.881)", "oklch(48.8% .243 264.376)",
+             "oklch(42.4% .199 265.638)", "oklch(37.9% .146 265.522)"),
+    "gray": ("oklch(98.5% .002 247.839)", "oklch(96.7% .003 264.542)", "oklch(92.8% .006 264.531)", "oklch(87.2% .01 258.338)",
+             "oklch(70.7% .022 261.325)", "oklch(55.1% .027 264.364)", "oklch(44.6% .03 256.802)", "oklch(37.3% .034 259.733)",
+             "oklch(27.8% .033 256.848)", "oklch(21% .034 264.665)"),
+}
+EXTENSION_PALETTE_NOTE = """/* 확장의 색(apply_body.py 가 만든다) — 확장은 Tailwind 색을 자기 이름의 변수로 따로 들고 있어, 테마가 파랑·회색 단계를
+   바꿔도 확장이 그리는 곳이 기본 파랑·회색으로 남는다. 확장 CSS 는 고치지 않고 그 변수의 파랑·회색만 테마의 같은 단계에 잇는다.
+   사이트가 확장 CSS 를 한 파일로 묶을 때 층(@layer theme)이 벗겨져 층 없는 `:root,:host` 가 테마 CSS 뒤에 불려 오므로,
+   같은 `:root` 로는 지고 한 단계 높은 `html:root` 로 고른다. 포인트 색(<html data-g7-accent>)도 html 에서 바뀌어 따라간다.
+   괄호 안의 둘째 값은 확장의 원래 색이다(테마에 그 단계가 없을 때). 빨강(오류)처럼 뜻이 있는 색은 잇지 않는다. */
+"""
 RESPONSIVE_CLASS = re.compile(r'<responsive\b[^>]*?\bclass(?:-merge)?="([^"]*)"')
 
 MYPAGE_LANG_FILE = "lang/partial/{lang}/mypage.json"
@@ -489,6 +512,34 @@ def plan_restyles(template: Path) -> dict:
     return planned
 
 
+def extension_namespaces(template: Path) -> list:
+    """색을 자기 이름의 변수로 드는 확장의 이름 공간 — 알려진 것과, 템플릿이 그누보드7 설치본 안에 있으면 거기서 찾은 것."""
+    names = set(EXTENSION_NAMESPACES)
+    here = template.resolve()
+    if here.parent.name != "_bundled" or here.parent.parent.name != "templates":
+        return sorted(names)
+    install = here.parents[2]
+    for manifest in (path for pattern in EXTENSION_MANIFESTS for path in install.glob(pattern)):
+        try:
+            name = ((json.loads(manifest.read_text(encoding="utf-8")).get("assets") or {}).get("css") or {}).get("namespace")
+        except (OSError, ValueError):
+            continue
+        if name and any(f"--{name}-color-blue-" in css.read_text(encoding="utf-8", errors="ignore") for css in manifest.parent.glob("dist/css/*.css")):
+            names.add(name)
+    return sorted(names)
+
+
+def extension_palette_css(names: list) -> str:
+    """확장 이름 공간마다 파랑·회색 단계를 테마의 같은 단계에 잇는 규칙."""
+    lines = [
+        f"  --{name}-color-{family}-{step}: var(--color-{family}-{step}, {value});"
+        for name in names
+        for family, values in EXTENSION_PALETTE.items()
+        for step, value in zip(PALETTE_STEPS, values)
+    ]
+    return EXTENSION_PALETTE_NOTE + "html:root {\n" + "\n".join(lines) + "\n}\n"
+
+
 def rewrite_style(source: str, css: str) -> str:
     """main.css 의 표식 구간에 본문 규칙을 넣는다. 구간이 있으면 통째로 갈아 끼운다."""
     if MARK_BEGIN.format(name=STYLE_MARK) in source:
@@ -520,7 +571,10 @@ def plan(template: Path, base: Path, asset_dir: Path = ASSET_DIR) -> dict:
         CARD_TEST_FILE: rewrite_card_test(read_required(base, CARD_TEST_FILE), fragments),
         BOARD_LIST_FILE: board_list,
         **plan_restyles(template),
-        STYLE_FILE: rewrite_style(read_required(template, STYLE_FILE), (asset_dir / BODY_CSS).read_text(encoding="utf-8")),
+        STYLE_FILE: rewrite_style(
+            read_required(template, STYLE_FILE),
+            (asset_dir / BODY_CSS).read_text(encoding="utf-8") + "\n" + extension_palette_css(extension_namespaces(template)),
+        ),
     }
     layouts = [planned[BOARD_LIST_FILE], *(planned[relative] for relative, _, _ in LIST_TYPES), planned[CART_ITEM_FILE]]
     planned[SAFELIST_FILE] = rewrite_safelist(read_required(template, SAFELIST_FILE), responsive_tokens(layouts))
