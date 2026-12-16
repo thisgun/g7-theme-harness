@@ -75,7 +75,7 @@
 ]
 ```
 
-- `kind`는 자동 항목(`home`, `new`, `popular`, `shop`, `coupons`, `boards`)이거나 직접 주소 항목(`link`)이다. `link`의 `url`은 사이트 안 경로(`/…`)나 http(s) 주소만 된다. 페이지 안 위치(`#…`)는 쓰지 않는다.
+- `kind`는 자동 항목(`home`, `new`, `popular`, `shop`, `coupons`, `boards`)이거나 직접 주소 항목(`link`)이다. `link`의 `url`은 사이트 안 경로(`/…`)나 http(s) 주소만 된다. 페이지 안 위치(`#…`)는 쓰지 않는다. 자동 항목도 `label`은 바꿔도 된다(쇼핑몰의 「쇼핑」을 「카테고리」로). 메뉴 이름이 그 값으로 나온다.
 - 주소는 그 사이트에 실제로 있는 것만 쓴다. 문서 주소는 `defaults.documents`의 값(`/page/about`, `/page/faq`, `/page/contact` 등)을 쓰면 안전하다. 문서가 실제로 만들어져 있는지 확인하고, 없으면 보고에 적는다. 테마의 `defaults.documents` 값 자체는 바꾸지 않는다(비우면 템플릿 시험 `template-settings-bindings`가 실패한다). 업종에 맞지 않는 꼬리 링크(병원의 환불 정책 등)는 운영자가 관리 화면의 템플릿 설정 「문서」에서 그 주소를 비우도록 보고에 적는다.
 - 한 줄 머리(`tools/apply_header.py`를 적용한 템플릿)에서는 상위 항목 하나가 낱말 하나이고, 하위(`children`)가 있는 항목들이 메가 메뉴의 단이 된다. 하위는 한 단계만 된다.
 
@@ -228,7 +228,7 @@
 | 기본 템플릿에서도 실패 | 12 | `popular-searches-widget`, `multilingualFieldRender`, `assetOrigin.directAsset`, `ImageGalleryDownloadHeaders` | 없음(원본의 것) |
 | 일본어 언어팩이 없음 | 36 | ko·en·ja 세 언어를 함께 보는 시험 11개 파일: `control-accessible-names`, `user-base-mobile-header-a11y`, `AccessibleNameI18n`, `IconOnlyControlNames`, `layout-translation-keys`, `layout-meta-title-i18n`, `fileUploaderSizeHint`, `mypage-board-comments-blinded`, `mypage-inquiries-toggle-name-i18n`, `board-search-placeholder`, `error-default-layout`(이것은 시험 0건에 파일째 실패로 나온다). 메시지는 `lang-packs/_bundled/g7-template-<식별자>-ja` 의 ENOENT 이거나 ja 쪽 키가 비었다는 것 | 없음. 언어팩은 복제 범위 밖이다 |
 | 한 줄 머리로 구조가 달라짐 | 10 | `HeaderFooterModuleFlags`(탭의 쇼핑·게시판), `currencySelector`(머리의 통화·언어), `header-menu-coupons-auto-item`과 `hero-extension-points`(`Header.tsx` 안의 문장을 찾음), `shop-reviews-feed`(탭 줄의 리뷰 링크), `NavigationLinks`(탭 메뉴), `LongTextOverflowGuards`(로고·탭의 폭 클래스) | 없음. 같은 동작은 `apply_header.py`가 넣는 시험(`HeaderMenu`, `HeaderPropRender`, `HeaderRecentSearch`, `FooterLanguage…`, `headerMenuModel`)이 본다 |
-| 홈 구역과 메뉴 기본값을 바꿈 | 2~4 | `home-page-placements`(맨 위 자리 뒤에 새 조각이 들어감), `template-settings-bindings`(메뉴 기본값 개수). 상품 구역을 시안 순서대로 앞으로 옮겼으면(7절) 원본 순서를 재는 `home-page-placements`의 「본문 섹션 넷의 순서」와 `home-shop-sections`의 「게시판 요약 줄 아래」도 | 없음(의도한 변경) |
+| 홈 구역과 메뉴 기본값을 바꿈 | 2~4 | `home-page-placements`(맨 위 자리 뒤에 새 조각이 들어감), `template-settings-bindings`(메뉴 기본값 개수). 상품 구역을 시안 순서대로 앞으로 옮겼으면(7절) 원본 순서를 재는 `home-page-placements`의 「본문 섹션 넷의 순서」와 `home-shop-sections`의 「게시판 요약 줄 아래」, 「두 줄 조각을 그대로 include」도 | 없음(의도한 변경) |
 
 - 한 파일의 실패 건수는 테마마다 조금 다르다(메뉴 기본값, 새 조각 수).
 - 도구가 바꿔 넣는 원본 시험: `public-settings-consumed-keys`의 「푸터는 사업자 정보를 받지 않는다」는 한국형 꼬리가 템플릿 설정의 회사 정보를 넘기므로 `apply_header.py`가 「쇼핑몰이 그리는 사이트에서는 비우고 쇼핑몰 값을 직접 읽지 않는다」로 바꿔 잰다(같은 정보를 두 번 그리지 않는다는 뜻은 같다).
