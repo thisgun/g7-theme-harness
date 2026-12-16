@@ -112,7 +112,7 @@
 
 - `description`(상위)은 한두 문장, `aside_title`은 방문자가 망설일 만한 상황, `aside_body`는 그때 할 일이다. 운영자에게 하는 말을 쓰지 않는다.
 - 하위의 `description`은 그 화면에서 무엇을 얻는지 명사 위주로 짧게 쓴다.
-- 자동 항목도 열쇠가 같다(`boards`, `shop`). 게시판 묶음에 판 문구를 주려면 `mega.boards`를 쓴다.
+- 자동 항목도 열쇠가 같다(`boards`, `shop`). 두 항목은 하위를 스스로 가져 판을 열므로 `mega.shop`, `mega.boards`의 `description`·`aside_title`·`aside_body`를 쓴다(없으면 판 왼쪽 소개가 비고 검사 도구가 `mega-copy`로 알린다).
 
 ### 홈 구역으로 가는 하위 메뉴
 

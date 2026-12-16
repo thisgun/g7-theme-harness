@@ -166,6 +166,16 @@ def test_reports_low_contrast_pair_and_skips_colors_the_template_did_not_set(pai
     assert [item.key for item in ck.check_contrast(root)] == ["contrast", "contrast"]
 
 
+def test_reports_accent_text_that_passes_on_the_page_but_not_on_a_gray_100_panel(pair):
+    root, _ = pair
+    write(root / "src" / "styles" / "main.css", "@theme {\n  --color-blue-600: #b4532a;\n  --color-gray-50: #fbfaf7;\n  --color-gray-100: #f3efe8;\n}\n")
+
+    found = ck.check_contrast(root)
+
+    assert keys(found) == ["contrast"]
+    assert "gray-100" in found[0].message
+
+
 def test_warns_when_watched_color_is_not_six_digit_hex(pair):
     root, _ = pair
     write(root / "src" / "styles" / "main.css", CSS.replace("#5c6763", "oklch(0.5 0.02 160)"))
@@ -389,19 +399,31 @@ def test_rich_menu_with_copy_and_real_anchors_passes(pair):
     kids = lambda prefix: [menu_item(f"{prefix}{n}", f"/page/{prefix}{n}") for n in range(3)]
     write_menu(root, [menu_item("home", kind="home"), menu_item("care", "", kids("c")), menu_item("visit", "", [menu_item("hours", "/#hours"), *kids("v")[:2]]), {"id": "boards", "kind": "boards"}])
     write(root / "lang" / "partial" / "ko" / "home.json", json.dumps({"title": "제목"}))
-    write(root / "lang" / "ko.json", json.dumps({"home": {"$partial": "partial/ko/home.json"}, "nav": {"mega": {"care": {"description": "진료"}, "visit": {"description": "방문"}}}}))
+    mega = {"care": {"description": "진료"}, "visit": {"description": "방문"}, "boards": {"description": "소식"}}
+    write(root / "lang" / "ko.json", json.dumps({"home": {"$partial": "partial/ko/home.json"}, "nav": {"mega": mega}}))
     add_partial(root, "_hours", '<div id="hours" class="py-10">$t:home.title</div>')
 
     assert ck.check_menu(root) == []
-    write(root / "lang" / "ko.json", json.dumps({"home": {"$partial": "partial/ko/home.json"}, "nav": {"mega": {"care": {"description": "진료"}, "visit": {"description": "방문"}, "c0": {"description": "첫 링크"}}}}))
+    write(root / "lang" / "ko.json", json.dumps({"home": {"$partial": "partial/ko/home.json"}, "nav": {"mega": {**mega, "c0": {"description": "첫 링크"}}}}))
     found = ck.check_menu(root)
     assert keys(found) == ["mega-copy"] and "c1" in found[0].message
+
+
+def test_reports_missing_mega_copy_for_automatic_shop_and_board_groups(pair):
+    root, _ = pair
+    write_menu(root, [menu_item("home", kind="home"), {"id": "shop", "kind": "shop"}, {"id": "boards", "kind": "boards"}])
+    write(root / "lang" / "ko.json", json.dumps({"nav": {"mega": {"boards": {"description": "소식"}}}}))
+
+    found = ck.check_menu(root)
+
+    assert keys(found) == ["mega-copy"]
+    assert "shop" in found[0].message and "boards" not in found[0].message
 
 
 def test_reports_anchor_without_a_section_and_children_sharing_a_url(pair):
     root, _ = pair
     write_menu(root, [menu_item("care", "", [menu_item("a", "/#nowhere"), menu_item("b", "/page/x"), menu_item("c", "/page/x")]), {"id": "boards", "kind": "boards"}])
-    write(root / "lang" / "ko.json", json.dumps({"nav": {"mega": {"care": {"description": "진료"}}}}))
+    write(root / "lang" / "ko.json", json.dumps({"nav": {"mega": {"care": {"description": "진료"}, "boards": {"description": "소식"}}}}))
 
     assert keys(ck.check_menu(root)) == ["menu-anchor", "menu-duplicate"]
 

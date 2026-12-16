@@ -38,6 +38,7 @@ CONTRAST_PAIRS = (
     ("blue-600", "#ffffff", "밝은 테마의 링크와 강조 글자"),
     ("#ffffff", "blue-600", "강조 버튼의 흰 글자"),
     ("blue-600", "gray-50", "밝은 바탕 위 강조 글자"),
+    ("blue-600", "gray-100", "옅은 회색 면 위 강조 글자(주문서 쿠폰 줄의 쿠폰 수, 회색 면의 작은 제목)"),
     ("gray-500", "#ffffff", "밝은 테마의 보조 글자"),
     ("gray-500", "gray-100", "옅은 회색 바탕의 보조 글자"),
     ("gray-600", "gray-50", "밝은 바탕의 본문 보조 글자"),
@@ -598,7 +599,9 @@ def check_menu(root: Path) -> list:
         found.append(Finding(WARNING, "menu-thin", f"머리 메뉴가 빈약합니다 — {detail}. 상위 넷에서 여섯, 하위 셋에서 여섯으로 짠다"))
     ko = root / "lang" / "ko.json"
     tree = load_lang(ko) if ko.is_file() else {}
-    missing = [str(item.get("id")) for item in menu if item.get("kind") == "link" and item.get("children") and not lang_value(tree, f"nav.mega.{item.get('id')}.description")]
+    # 판을 여는 항목 — 하위가 있는 직접 주소 항목과, 하위를 스스로 가지는 자동 항목(쇼핑, 게시판)
+    opens_panel = lambda item: item.get("kind") in GROUP_KINDS or (item.get("kind") == "link" and item.get("children"))
+    missing = [str(item.get("id")) for item in menu if opens_panel(item) and not lang_value(tree, f"nav.mega.{item.get('id')}.description")]
     if missing:
         found.append(Finding(WARNING, "mega-copy", f"메가 메뉴 판의 소개 문구(nav.mega.<id>.description)가 없는 항목: {', '.join(missing)}"))
     for item in menu:
