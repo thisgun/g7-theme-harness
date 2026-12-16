@@ -197,6 +197,61 @@ def test_dry_run_prints_payload_without_credentials(tmp_path, capsys, monkeypatc
     assert json.loads(capsys.readouterr().out)["position"] == "home_hero"
 
 
+def slide_specs(tmp_path: Path, count: int, missing: int | None = None) -> list:
+    """장마다 그림 파일과 명세 하나 — missing 번째 장은 그림 파일을 만들지 않는다."""
+    paths = []
+    for n in range(1, count + 1):
+        if n != missing:
+            (tmp_path / f"{n}.jpg").write_bytes(b"x")
+        path = tmp_path / f"slide{n}.json"
+        path.write_text(json.dumps({**SPEC, "image": f"{n}.jpg", "title": {"ko": f"{n}장"}}), encoding="utf-8")
+        paths.append(str(path))
+    return paths
+
+
+def test_several_slides_are_registered_in_the_order_given(tmp_path, capsys, monkeypatch):
+    # 시안의 히어로가 여러 장이면 장마다 배너 하나 — 방문자 화면은 등록 순서대로 넘긴다
+    registered = []
+    monkeypatch.setattr(hb, "connect", lambda: "client")
+    monkeypatch.setattr(hb, "register", lambda client, spec, spec_dir: registered.append(spec["title"]["ko"]) or {"banner_id": len(registered)})
+
+    assert hb.main(slide_specs(tmp_path, 3)) == 0
+
+    assert registered == ["1장", "2장", "3장"]
+    assert "3장 등록" in capsys.readouterr().out
+
+
+def test_no_slide_is_registered_when_any_slide_is_broken(tmp_path, capsys, monkeypatch):
+    registered = []
+    monkeypatch.setattr(hb, "connect", lambda: "client")
+    monkeypatch.setattr(hb, "register", lambda client, spec, spec_dir: registered.append(spec) or {})
+
+    assert hb.main(slide_specs(tmp_path, 3, missing=2)) == 1
+
+    assert registered == []
+    assert "이미지 파일이 없습니다" in capsys.readouterr().err
+
+
+def test_update_and_dry_run_with_several_specs(tmp_path, capsys, monkeypatch):
+    for name in hb.ENV_NAMES:
+        monkeypatch.delenv(name, raising=False)
+    paths = slide_specs(tmp_path, 2)
+
+    assert hb.main([*paths, "--update", "3"]) == 1
+    assert "하나만" in capsys.readouterr().err
+    assert hb.main([*paths, "--dry-run"]) == 0
+    assert [item["title"]["ko"] for item in json.loads(capsys.readouterr().out)] == ["1장", "2장"]
+
+
+def test_dry_run_with_update_only_prints_and_never_connects(tmp_path, capsys, monkeypatch):
+    # 미리 보기는 --update 와 함께 줘도 아무것도 보내지 않는다
+    monkeypatch.setattr(hb, "connect", lambda: (_ for _ in ()).throw(AssertionError("connected")))
+
+    assert hb.main([*slide_specs(tmp_path, 1), "--update", "3", "--dry-run"]) == 0
+
+    assert json.loads(capsys.readouterr().out)["title"]["ko"] == "1장"
+
+
 def test_main_fails_when_image_file_is_missing(tmp_path, capsys):
     spec_path = tmp_path / "spec.json"
     spec_path.write_text(json.dumps(SPEC), encoding="utf-8")

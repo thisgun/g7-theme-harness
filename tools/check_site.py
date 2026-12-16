@@ -271,6 +271,12 @@ HERO_PREPARE_JS = """(parts) => {
   }
   return targets;
 }"""
+# 히어로가 여러 장이면 장마다 넘겨 잰다 — 처음 보이는 장만 재면 둘째 장부터의 그림 위 글자를 못 본다.
+# 슬라이더(Swiper)의 몸체가 .hs-slider__track 이다. 넘긴 뒤 글자가 들어오는 연출(약 0.8초)이 끝나기를 기다린다
+HERO_SLIDES_JS = "() => { const s = document.querySelector('.hs-slider__track')?.swiper; return s ? s.slides.length : 1; }"
+HERO_GOTO_JS = """(index) => { const s = document.querySelector('.hs-slider__track')?.swiper; if (!s) return;
+  if (s.autoplay) s.autoplay.stop(); if (s.params.loop) s.slideToLoop(index, 0); else s.slideTo(index, 0); }"""
+HERO_SLIDE_SETTLE_MS = 1200
 HERO_MEASURE_JS = """async ({ png, targets }) => {
   document.getElementById('g7-check-hero-text')?.remove();
   const image = new Image(); image.src = 'data:image/png;base64,' + png; await image.decode();
@@ -406,13 +412,21 @@ def normalize_path(raw: str) -> str:
 
 
 def hero_text_contrast(page) -> list:
-    """히어로 글자 뒤의 그림을 찍어 글자색과의 대비를 잰다. 히어로가 없는 화면에서는 빈 목록이다."""
-    targets = page.evaluate(HERO_PREPARE_JS, [list(part) for part in HERO_TEXT])
-    if not targets:
-        return []
-    page.wait_for_timeout(100)
-    png = base64.b64encode(page.screenshot()).decode("ascii")
-    return page.evaluate(HERO_MEASURE_JS, {"png": png, "targets": targets})
+    """히어로 글자 뒤의 그림을 찍어 글자색과의 대비를 잰다. 여러 장이면 장마다 넘겨 잰다. 히어로가 없으면 빈 목록이다."""
+    count = page.evaluate(HERO_SLIDES_JS)
+    found: list = []
+    for index in range(count):
+        if count > 1:
+            page.evaluate(HERO_GOTO_JS, index)
+            page.wait_for_timeout(HERO_SLIDE_SETTLE_MS)
+        targets = page.evaluate(HERO_PREPARE_JS, [list(part) for part in HERO_TEXT])
+        if not targets:
+            continue
+        page.wait_for_timeout(100)
+        png = base64.b64encode(page.screenshot()).decode("ascii")
+        results = page.evaluate(HERO_MEASURE_JS, {"png": png, "targets": targets})
+        found += [f"{index + 1}장 {text}" if count > 1 else text for text in results]
+    return found
 
 
 def survey_page(browser, base_url: str, path: str, width: int, state=None) -> list:

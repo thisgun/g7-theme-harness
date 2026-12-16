@@ -5,6 +5,8 @@
 
 사용법(앞에 G7_URL, G7_EMAIL, G7_PASSWORD 환경 변수를 준다):
     python tools/hero_banner.py <명세.json>                      새 배너 등록
+    python tools/hero_banner.py <1장.json> <2장.json> <3장.json>  여러 장을 이 순서로 등록(넘어가는 순서가 된다).
+                                                                 모든 명세와 그림을 먼저 검사해, 하나라도 틀리면 아무것도 등록하지 않는다
     python tools/hero_banner.py <명세.json> --dry-run            요청 본문만 출력(보내지 않음)
     python tools/hero_banner.py <명세.json> --update <번호>      그 배너의 문구·위치·색을 명세대로 고침(이미지는 그대로)
     python tools/hero_banner.py <명세.json> --update <번호> --with-image   이미지도 다시 올려 바꿈
@@ -379,19 +381,31 @@ def run(args: argparse.Namespace) -> str:
     if args.off is not None or args.on is not None:
         banner_id, is_active = (args.on, True) if args.on is not None else (args.off, False)
         return ("배너를 켰습니다: " if is_active else "배너를 껐습니다: ") + json.dumps(set_active(connect(), banner_id, is_active), ensure_ascii=False)
-    if args.spec is None:
+    if not args.spec:
         raise HeroError("명세 파일이 필요합니다(등록과 --update)")
-    spec = load_spec(args.spec)
-    validate_spec(spec)
-    spec_dir = args.spec.parent
+    # 여러 장이면 모두 먼저 검사한다 — 중간 장이 틀려 앞 장만 등록된 채 멈추지 않게
+    specs = [(load_spec(path), path.parent) for path in args.spec]
+    for spec, _ in specs:
+        validate_spec(spec)
+    # 미리 보기가 먼저다 — --update 와 함께 줘도 아무것도 보내지 않는다
     if args.dry_run:
-        image_paths(spec, spec_dir)
-        return json.dumps(build_banner_payload(spec, "<temp_key>", 0), ensure_ascii=False, indent=2)
+        for spec, spec_dir in specs:
+            image_paths(spec, spec_dir)
+        payloads = [build_banner_payload(spec, "<temp_key>", 0) for spec, _ in specs]
+        return json.dumps(payloads[0] if len(payloads) == 1 else payloads, ensure_ascii=False, indent=2)
     if args.update is not None:
+        if len(specs) != 1:
+            raise HeroError("--update 는 명세 하나만 받습니다(고칠 배너 번호가 하나다)")
+        spec, spec_dir = specs[0]
         result = update(connect(), args.update, spec, spec_dir, args.with_image)
         return "배너 수정 완료: " + json.dumps(result, ensure_ascii=False)
-    image_paths(spec, spec_dir)
-    return "배너 등록 완료: " + json.dumps(register(connect(), spec, spec_dir), ensure_ascii=False)
+    for spec, spec_dir in specs:
+        image_paths(spec, spec_dir)
+    client = connect()
+    results = [register(client, spec, spec_dir) for spec, spec_dir in specs]
+    if len(results) == 1:
+        return "배너 등록 완료: " + json.dumps(results[0], ensure_ascii=False)
+    return f"배너 {len(results)}장 등록 완료(준 순서대로 넘어간다): " + json.dumps(results, ensure_ascii=False)
 
 
 def use_utf8_output() -> None:
@@ -403,7 +417,7 @@ def use_utf8_output() -> None:
 
 def main(argv: list | None = None) -> int:
     parser = argparse.ArgumentParser(description="히어로 배너를 등록, 수정, 삭제, 조회한다.")
-    parser.add_argument("spec", type=Path, nargs="?", help="배너 명세 JSON(등록과 --update 에 필요)")
+    parser.add_argument("spec", type=Path, nargs="*", help="배너 명세 JSON(등록과 --update 에 필요). 여러 개면 준 순서대로 등록한다")
     parser.add_argument("--dry-run", action="store_true", help="요청 본문만 출력하고 보내지 않는다")
     parser.add_argument("--update", type=int, metavar="번호", help="이 번호의 배너를 명세대로 고친다")
     parser.add_argument("--with-image", action="store_true", help="--update 때 이미지도 다시 올린다")
