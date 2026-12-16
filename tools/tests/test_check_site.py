@@ -142,6 +142,15 @@ def test_reports_footer_popups_that_open_off_the_screen():
     assert "통화" in found[0].message and "174px" in found[0].message
 
 
+def test_reports_hero_text_that_is_hard_to_read_over_its_picture():
+    survey = {**CLEAN, "imageContrast": ["설명 · 1.62(기준 4.5)"]}
+
+    found = cs.judge_page("/", 375, survey, [])
+
+    assert keys(found) == ["b-image-contrast"]
+    assert "설명" in found[0].message and "1.62" in found[0].message
+
+
 def test_reports_headings_with_nothing_to_read():
     survey = {**CLEAN, "emptyHeadings": ["h2 · 상품 줄"]}
 

@@ -17,6 +17,7 @@
     b-korean-break   keep-all 이 안 걸린 한국어가 낱말 가운데서 끊김(「확인하 / 세요」. main.css 의 body 규칙이 없다)
     b-placeholder    입력칸이 안내 글보다 좁아 안내 글이 잘림(한 줄에 칸이 여럿인 검색 줄이 휴대폰에서 줄 때. 「검색어 입」)
     b-popup-offscreen  꼬리의 펼침 목록(통화·언어 선택 등)이 화면 밖으로 열림. 홈에서만 맨 아래로 내려 단추를 눌러 본다
+    b-image-contrast   히어로 그림 위 글자(작은 머리글·제목·설명)의 대비가 모자람. 글자를 지우고 찍은 그림으로 잰다
 
 사용법:
     python tools/check_site.py <사이트 주소> [--path . --path boards --path login ...] [--json]
@@ -36,6 +37,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import re
@@ -236,6 +238,63 @@ FOOTER_POPUP_JS = """async (settleMs) => {
 }"""
 POPUP_SETTLE_MS = 500
 
+# 히어로 그림 위 글자의 대비 — SURVEY_JS 의 대비 검사는 바탕이 그림인 글자를 뺀다(색을 읽을 수 없다). 테마마다 히어로 그림을
+# 새로 만드니 글자 자리에 밝은 도형이 오면 안 읽힌다(휴대폰에서는 글자가 그림 높이의 40%쯤부터 아래를 덮는다).
+# 글자의 줄 상자와 글자색을 읽고 글자만 투명하게 한 뒤 화면을 찍어, 그 그림을 캔버스에 올려 줄 상자 안 픽셀마다 대비를 잰다.
+# 줄 상자 면적 가운데 가장 나쁜 10% 의 대비가 기준에 못 미치면 알린다. 그늘(overlay)은 그림과 함께 찍혀 반영된다.
+HERO_TEXT = (("hs-slider__eyebrow", "작은 머리글"), ("hs-slider__title", "제목"), ("hs-slider__description", "설명"))
+HERO_PREPARE_JS = """(parts) => {
+  document.querySelectorAll('.swiper').forEach((s) => s.swiper && s.swiper.autoplay && s.swiper.autoplay.stop());
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  const canvas = document.createElement('canvas'); canvas.width = 1; canvas.height = 1;
+  const paint = canvas.getContext('2d', { willReadFrequently: true });
+  const rgb = (value) => { paint.clearRect(0, 0, 1, 1); paint.fillStyle = '#000'; paint.fillStyle = value; paint.fillRect(0, 0, 1, 1);
+    return [...paint.getImageData(0, 0, 1, 1).data.slice(0, 3)]; };
+  const targets = [];
+  for (const [cls, label] of parts) {
+    for (const el of document.querySelectorAll('.' + cls)) {
+      const box = el.getBoundingClientRect(); const s = getComputedStyle(el);
+      if (box.width < 2 || box.height < 2 || box.top < 0 || box.bottom > window.innerHeight || box.left < 0 || box.right > window.innerWidth
+        || s.visibility === 'hidden' || s.display === 'none' || !(el.textContent || '').trim()) continue;
+      const range = document.createRange(); range.selectNodeContents(el);
+      const rects = [...range.getClientRects()].filter((r) => r.width > 2 && r.height > 2)
+        .map((r) => [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]);
+      const size = parseFloat(s.fontSize);
+      targets.push({ label, rects, color: rgb(s.color), large: size >= 24 || (size >= 18.66 && parseInt(s.fontWeight, 10) >= 700) });
+    }
+  }
+  if (targets.length) {
+    const style = document.createElement('style'); style.id = 'g7-check-hero-text';
+    style.textContent = parts.map(([cls]) => '.' + cls).join(', ') + ' { color: transparent !important; text-shadow: none !important; }';
+    document.head.appendChild(style);
+  }
+  return targets;
+}"""
+HERO_MEASURE_JS = """async ({ png, targets }) => {
+  document.getElementById('g7-check-hero-text')?.remove();
+  const image = new Image(); image.src = 'data:image/png;base64,' + png; await image.decode();
+  const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+  const context = canvas.getContext('2d', { willReadFrequently: true }); context.drawImage(image, 0, 0);
+  const channel = (v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+  const luminance = (c) => 0.2126 * channel(c[0]) + 0.7152 * channel(c[1]) + 0.0722 * channel(c[2]);
+  const out = [];
+  for (const target of targets) {
+    const fg = luminance(target.color); const ratios = [];
+    for (const [x, y, w, h] of target.rects) {
+      const data = context.getImageData(x, y, Math.max(1, w), Math.max(1, h)).data;
+      for (let i = 0; i < data.length; i += 4 * 3) {
+        const bg = luminance([data[i], data[i + 1], data[i + 2]]); const [hi, lo] = [fg, bg].sort((a, b) => b - a);
+        ratios.push((hi + 0.05) / (lo + 0.05));
+      }
+    }
+    if (!ratios.length) continue;
+    ratios.sort((a, b) => a - b);
+    const worst = ratios[Math.floor(ratios.length * 0.1)]; const need = target.large ? 3 : 4.5;
+    if (worst < need) out.push(target.label + ' · ' + worst.toFixed(2) + '(기준 ' + need + ')');
+  }
+  return [...new Set(out)];
+}"""
+
 
 # 둘러보기(--tour) — 늘 보는 화면, 로그인했을 때만 보는 화면, 화면에서 찾는 링크의 모양
 TOUR_PUBLIC = ("/", "/boards", "/search?q=test", "/login", "/register")
@@ -306,6 +365,10 @@ def judge_page(path: str, width: int, survey: dict, console_errors: list) -> lis
         Finding("b-popup-offscreen", path, width, f"꼬리의 펼침 목록이 화면 밖으로 열림(꼬리에서는 위로 열어야 한다): {text}")
         for text in survey.get("offscreenPopups", [])
     )
+    found.extend(
+        Finding("b-image-contrast", path, width, f"히어로 그림 위 글자가 잘 안 읽힘(글자 자리의 가장 나쁜 10% 대비): {text}")
+        for text in survey.get("imageContrast", [])
+    )
     return found
 
 
@@ -340,6 +403,16 @@ def normalize_path(raw: str) -> str:
     return "/" + value.lstrip("/")
 
 
+def hero_text_contrast(page) -> list:
+    """히어로 글자 뒤의 그림을 찍어 글자색과의 대비를 잰다. 히어로가 없는 화면에서는 빈 목록이다."""
+    targets = page.evaluate(HERO_PREPARE_JS, [list(part) for part in HERO_TEXT])
+    if not targets:
+        return []
+    page.wait_for_timeout(100)
+    png = base64.b64encode(page.screenshot()).decode("ascii")
+    return page.evaluate(HERO_MEASURE_JS, {"png": png, "targets": targets})
+
+
 def survey_page(browser, base_url: str, path: str, width: int, state=None) -> list:
     context = browser.new_context(
         viewport={"width": width, "height": VIEW_HEIGHT}, user_agent=BROWSER_USER_AGENT, storage_state=state
@@ -355,7 +428,8 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
         survey = page.evaluate(SURVEY_JS, [list(KEY_ROOTS)])
         # 꼬리는 어느 화면이나 같으므로 홈에서만 눌러 본다
         popups = page.evaluate(FOOTER_POPUP_JS, POPUP_SETTLE_MS) if path == "/" else []
-        return judge_page(path, width, {**survey, "stuckHidden": stuck_hidden, "offscreenPopups": popups}, errors)
+        extra = {"stuckHidden": stuck_hidden, "offscreenPopups": popups, "imageContrast": hero_text_contrast(page)}
+        return judge_page(path, width, {**survey, **extra}, errors)
     finally:
         context.close()
 
