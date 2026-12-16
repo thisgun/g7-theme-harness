@@ -133,6 +133,15 @@ def test_reports_input_placeholders_cut_off_by_a_narrow_box():
     assert "96/78px" in found[0].message
 
 
+def test_reports_footer_popups_that_open_off_the_screen():
+    survey = {**CLEAN, "offscreenPopups": ["통화 · 아래로 174px"]}
+
+    found = cs.judge_page("/", 1440, survey, [])
+
+    assert keys(found) == ["b-popup-offscreen"]
+    assert "통화" in found[0].message and "174px" in found[0].message
+
+
 def test_reports_headings_with_nothing_to_read():
     survey = {**CLEAN, "emptyHeadings": ["h2 · 상품 줄"]}
 

@@ -186,6 +186,10 @@ def test_footer_gets_order_lookup_currency_and_language(template):
     assert footer.count('data-testid="footer-powered-by"') == 1
     for added in ("footer-order-lookup", "header_currency_slot_footer", "<LanguageMenu "):
         assert added in footer
+    # 통화 목록은 머리용이라 아래로 열린다 — 페이지 맨 아래인 꼬리에서는 위로 열어야 화면 안에 보인다
+    css = read(template, ah.STYLE_FILE)
+    rule = css[css.index('#header_currency_slot_footer [class~="ecommerce:top-full"]'):]
+    assert "bottom: 100%;" in rule[: rule.index("}")]
 
 
 def test_footer_marks_groups_links_brand_and_bottom_for_the_korean_layout(template):
