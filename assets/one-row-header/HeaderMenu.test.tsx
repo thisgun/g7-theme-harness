@@ -160,6 +160,69 @@ describe('Header 메뉴 (한 줄)', () => {
     expect(screen.queryByTestId('header-mega')).toBeNull();
   });
 
+  it('같은 화면의 구역 링크(히어로 단추 등)는 브라우저의 해시 이동을 막고 바로 내린다 — 해시 이동의 popstate 를 코어가 경로 이동으로 받아 맨 위로 되돌렸다', () => {
+    vi.useFakeTimers();
+    const section = document.createElement('section');
+    section.id = 'trial';
+    section.getBoundingClientRect = () => ({ top: 900, bottom: 1300, left: 0, right: 1280, width: 1280, height: 400, x: 0, y: 900, toJSON: () => ({}) });
+    const link = document.createElement('a');
+    link.setAttribute('href', '/#trial');
+    link.textContent = '체험 신청';
+    document.body.append(section, link);
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const popstate = vi.fn();
+    window.addEventListener('popstate', popstate);
+
+    try {
+      window.history.replaceState(null, '', '/');
+      render(<Header siteName="사이트" boards={boards} />);
+
+      const notPrevented = fireEvent.click(link);
+      vi.advanceTimersByTime(500);
+
+      expect(notPrevented).toBe(false);
+      expect(window.location.hash).toBe('#trial');
+      expect(popstate).not.toHaveBeenCalled();
+      expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 900 }));
+    } finally {
+      window.removeEventListener('popstate', popstate);
+      section.remove();
+      link.remove();
+      window.history.replaceState(null, '', '/');
+      vi.useRealTimers();
+    }
+  });
+
+  it('다른 화면으로 가는 링크와 보조 키 클릭은 건드리지 않는다', () => {
+    const other = document.createElement('a');
+    other.setAttribute('href', '/board/notice#top');
+    const hash = document.createElement('a');
+    hash.setAttribute('href', '/#trial');
+    document.body.append(other, hash);
+    // 링크 자신의 처리는 머리의 캡처 다음에 돈다 — 그때까지 기본 동작이 막혔는지 적고, jsdom 의 실제 이동은 여기서 막는다
+    const prevented: boolean[] = [];
+    const record = (event: Event) => {
+      prevented.push(event.defaultPrevented);
+      event.preventDefault();
+    };
+    other.addEventListener('click', record);
+    hash.addEventListener('click', record);
+
+    try {
+      window.history.replaceState(null, '', '/');
+      render(<Header siteName="사이트" boards={boards} />);
+
+      fireEvent.click(other);
+      fireEvent.click(hash, { ctrlKey: true });
+
+      expect(prevented).toEqual([false, false]);
+    } finally {
+      other.remove();
+      hash.remove();
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it('휴대폰 폭에서도(메가 메뉴를 그리지 않아도) 주소의 해시 구역으로 내려간다', () => {
     vi.useFakeTimers();
     (window as any).G7Core.useResponsive = () => ({ width: 375, breakpoint: 'mobile' });

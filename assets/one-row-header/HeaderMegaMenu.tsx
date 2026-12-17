@@ -112,7 +112,26 @@ export const useHashScroll = (): void => {
       }
     }, HASH_WATCH_MS);
 
-    return () => window.clearInterval(timer);
+    // 같은 화면의 구역 링크(히어로 단추처럼 평범한 <a>) — 브라우저의 해시 이동은 popstate 를 내고, 코어가 그것을 경로 이동으로
+    // 받아 화면을 다시 그리며 맨 위로 되돌린다. 기본 동작만 막고(전달은 막지 않아 배너 클릭 집계는 돈다) 주소에 해시를 붙여 바로 내린다
+    const onClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const anchor = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!anchor || (anchor.target && anchor.target !== '_self') || anchor.hasAttribute('download')) return;
+      const url = new URL(anchor.href, window.location.href);
+      const here = window.location;
+      if (!url.hash || url.origin !== here.origin || url.pathname !== here.pathname || url.search !== here.search) return;
+      event.preventDefault();
+      last = url.hash;
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+      scrollToHash(url.hash);
+    };
+    document.addEventListener('click', onClick, true);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('click', onClick, true);
+    };
   }, []);
 };
 
