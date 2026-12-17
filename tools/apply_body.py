@@ -401,6 +401,21 @@ EXTENSION_PALETTE_NOTE = """/* 확장의 색(apply_body.py 가 만든다) — �
    같은 `:root` 로는 지고 한 단계 높은 `html:root` 로 고른다. 포인트 색(<html data-g7-accent>)도 html 에서 바뀌어 따라간다.
    괄호 안의 둘째 값은 확장의 원래 색이다(테마에 그 단계가 없을 때). 빨강(오류)처럼 뜻이 있는 색은 잇지 않는다. */
 """
+# 확장이 변수 없이 Tailwind 색을 바로 적은 글자 — 위의 잇기가 닿지 않는다. 테마의 회색 바탕 위에 그려져 대비가 모자랐던 것만
+# 적는다(클래스, 밝은 테마 회색 단계, 어두운 테마 회색 단계). 나머지는 확장 자기 바탕 위에 그려져 사이트 검사의 b-contrast 가 잡는다.
+EXTENSION_LITERAL_TEXT = (("gdpr-text-muted", 500, 400),)  # 마이페이지 개인정보 탭의 보조 글자
+
+
+def extension_literal_text_css() -> str:
+    """변수 없이 색을 적은 확장 글자를 테마의 회색 단계로 덮는다. 어두운 테마는 확장의 규칙(명시도 0,2,0)보다 높게 고른다."""
+    gray = dict(zip(PALETTE_STEPS, EXTENSION_PALETTE["gray"]))
+    rules = []
+    for name, light, dark in EXTENSION_LITERAL_TEXT:
+        rules.append(f"html .{name} {{ color: var(--color-gray-{light}, {gray[light]}); }}")
+        rules.append(f"html[data-g7-color-scheme=dark] .{name}, html.dark .{name} {{ color: var(--color-gray-{dark}, {gray[dark]}); }}")
+    return "\n".join(rules) + "\n"
+
+
 RESPONSIVE_CLASS = re.compile(r'<responsive\b[^>]*?\bclass(?:-merge)?="([^"]*)"')
 
 MYPAGE_LANG_FILE = "lang/partial/{lang}/mypage.json"
@@ -551,7 +566,7 @@ def extension_palette_css(names: list) -> str:
         for family, values in EXTENSION_PALETTE.items()
         for step, value in zip(PALETTE_STEPS, values)
     ]
-    return EXTENSION_PALETTE_NOTE + "html:root {\n" + "\n".join(lines) + "\n}\n"
+    return EXTENSION_PALETTE_NOTE + "html:root {\n" + "\n".join(lines) + "\n}\n" + extension_literal_text_css()
 
 
 def rewrite_style(source: str, css: str) -> str:

@@ -463,6 +463,18 @@ def test_extension_blue_and_gray_follow_the_theme_palette(folders):
     assert ab.apply_body(template) == []
 
 
+def test_extension_text_that_writes_its_gray_without_a_variable_also_follows_the_theme(folders):
+    # 개인정보 동의 확장의 보조 글자는 회색 500 을 변수 없이 적는다 — 테마가 회색 바탕을 데우면 대비가 4.5 아래로 떨어졌다
+    template, _ = folders
+    ab.apply_body(template)
+    css = read(template, ab.STYLE_FILE)
+    assert "html .gdpr-text-muted { color: var(--color-gray-500, oklch(55.1% .027 264.364)); }" in css
+    # 확장의 어두운 테마 규칙(명시도 0,2,0)보다 높아야 이긴다
+    assert ("html[data-g7-color-scheme=dark] .gdpr-text-muted, html.dark .gdpr-text-muted "
+            "{ color: var(--color-gray-400, oklch(70.7% .022 261.325)); }") in css
+    assert ab.apply_body(template) == []
+
+
 def test_extension_found_in_the_install_also_follows_the_theme_palette(tmp_path):
     bundled = tmp_path / "templates" / "_bundled"
     make_template(bundled / ab.BASE_NAME)
