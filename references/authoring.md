@@ -61,6 +61,34 @@
 - **인용문과 약력**: 인용문은 왼쪽 선(`border-l-2 border-blue-600 dark:border-blue-400 pl-3`), 약력은 `<ul class="space-y-1 text-sm …">`로 둔다.
 - **휴대폰 폭**: 사진 자리와 글을 가로로 놓은 카드(`flex items-start gap-5`)는 휴대폰에서 위아래로 쌓는다(`<responsive on="mobile" class="card p-5 flex flex-col items-start gap-4"/>`). 그대로 두면 글이 좁은 칸에 갇힌다. 표는 휴대폰에서 글자를 한 단계 줄인다(`<responsive on="mobile" class="w-full text-left text-sm"/>`를 `<table>`의 첫 자식으로). 구역을 만든 뒤 375px에서 한 번 본다.
 - **높이가 다른 두 칸**: 표와 짧은 카드처럼 높이가 크게 다른 것을 나란히 두면 짧은 쪽 아래가 비어 보인다. 짧은 쪽에 관련 내용을 더 두어 높이를 맞추거나(진료시간표 옆에 예약 상자와 야간·토요일 안내를 함께), 폭 비율을 바꿔 긴 쪽을 넓힌다. 빈 카드를 세로로 늘려 채우지 않는다.
+- **누르면 바뀌는 상태**(자주 묻는 질문 펼치고 접기, 요일·탭 단추): 단추 안에 `<on type="click">`과 `<set-state target="local" …/>`을 두고, 그 값을 `_local.<이름>`으로 읽는다. 처음에는 값이 없으니 식에서 기본값을 정한다(`!!_local.faq1`이면 처음은 접힘, `_local.day ?? 1`이면 처음은 첫째 요일). 속성 이름 앞에 `:`를 붙이면 값이 글자가 아니라 숫자·참거짓으로 들어간다(`:day="1"`). 바뀌는 쪽은 `data-if`로 그린다. 보기와 원본 본보기는 아래에 있다.
+
+```html
+<!-- 질문 — 누르면 답을 펴고 접는다(처음은 접힘) -->
+<h3>
+  <button type="button" class="flex w-full items-center justify-between gap-4 py-4 text-left font-bold" aria-expanded="{{!!_local.faq1}}">
+    <on type="click">
+      <set-state target="local" faq1="{{!_local.faq1}}"/>
+    </on>
+    <span class="break-keep">$t:home.<업종>.faq.q1</span>
+    <icon name="{{_local.faq1 ? 'chevron-up' : 'chevron-down'}}" class="shrink-0 text-muted"/>
+  </button>
+</h3>
+<div data-if="{{!!_local.faq1}}" class="pb-5">
+  <p class="text-muted break-keep">$t:home.<업종>.faq.a1</p>
+</div>
+
+<!-- 요일 단추 — 고른 단추만 짙게, 그날의 내용만 그린다(처음은 월요일) -->
+<button type="button" aria-pressed="{{(_local.day ?? 1) === 1}}" class="{{(_local.day ?? 1) === 1 ? 'h-12 rounded-md bg-gray-900 text-white' : 'h-12 rounded-md bg-white text-gray-900'}}">
+  <on type="click">
+    <set-state target="local" :day="1"/>
+  </on>
+  <span>$t:home.<업종>.days.mon</span>
+</button>
+<div data-if="{{(_local.day ?? 1) === 1}}">…월요일 내용…</div>
+```
+
+  원본 본보기는 `layouts/partials/board/show/_post_attachments.g7.html`(첨부파일 목록 펼치고 접기, 처음은 펼침이라 `_local.showAttachments !== false`로 읽는다)이다. 탭의 내용은 고를 수 있는 것마다 HTML에 모두 두고 `data-if`로 하나만 그린다(스크립트로 그리지 않는다). 식 안 따옴표 문자열의 클래스도 빌드에 들어간다(`class-not-built`는 따옴표 안을 클래스로 읽는다).
 - **조각 나누기**: 구역 하나에 조각 하나를 권한다(`_<업종>_hours`, `_<업종>_tour`처럼). 한 조각이 150줄을 넘으면 나눈다. 편집기에서 구역 단위로 찾기 쉽다.
 
 ## 2. 머리 메뉴의 기본값
@@ -351,6 +379,11 @@
 - **회사 정보 줄의 이름표:** 같은 파일의 `business.*`(`company_name` 상호, `ceo_name` 대표자, `address` 사업장 주소, `phone` 전화, `email` 전자우편, `business_number` 사업자등록번호)다. 업종에 맞게 바꿔도 된다(「전화」를 「상담 전화」로).
 - **회사 정보의 값:** 운영자가 관리 화면의 템플릿 설정 「꼬리」에 넣는다(`corp_name`, `corp_ceo`, `corp_address`, `corp_number`, `cs_phone`, `cs_email`, `corp_reg_label`, `corp_reg_number`). 테마를 만들 때 지어낸 값을 넣지 않는다. 비어 있으면 그 줄을 그리지 않는다.
 - **쇼핑몰이 그릴 때:** 쇼핑몰 모듈이 켜져 있고 쇼핑몰 설정 「기본정보」의 상호나 사업자등록번호가 채워져 있으면, 쇼핑몰이 사업자 정보를 꼬리 바로 아래에 그리고 위 칸은 쓰지 않는다. 어느 쪽인지는 관리 화면의 쇼핑몰 설정 「기본정보」를 보면 된다.
-- **홈 조각에서 같은 값을 쓸 때:** 상담 구역에 고객센터 전화를 보이려면 `{{_global.templateSettings?.footer?.cs_phone}}`를 쓰고, 값이 있을 때만 그린다(`data-if="{{!!_global.templateSettings?.footer?.cs_phone}}"`).
+- **홈 조각에서 같은 값을 쓸 때:** 상담 구역에 고객센터 전화를 보이려면 `{{_global.templateSettings?.footer?.cs_phone}}`를 쓰고, 값이 있을 때만 그린다(`data-if="{{!!_global.templateSettings?.footer?.cs_phone}}"`). 주소(`corp_address`)는 언어별 값(`{"ko": "…", "en": "…"}`)이라 그대로 쓰면 글로 나오지 않는다. 꼬리와 원본 레이아웃이 다국어 설정을 읽는 것처럼 `$localized()`로 지금 언어의 글을 꺼낸다. 값이 없으면 빈 글이다.
+
+```html
+<p data-if="{{!!$localized(_global.templateSettings?.footer?.corp_address)}}" class="text-muted break-keep">{{$localized(_global.templateSettings?.footer?.corp_address)}}</p>
+```
+
 - **맨 아래 줄의 펼침 목록:** 주문조회·통화 선택·언어 선택은 한 줄 머리를 만들 때 머리에서 꼬리 맨 아래 줄로 옮긴 것이다. 꼬리는 페이지 끝이라 펼침 목록은 위로 열려야 한다. 언어 선택은 `placement="up"`으로, 통화 선택(쇼핑몰 모듈이 그리는 머리용 목록, 단추 바로 아래로 열림)은 도구가 넣는 CSS(`#header_currency_slot_footer` 안의 `ecommerce:top-full` 목록을 단추 위로)로 위로 연다. 1024px 미만에서는 통화가 흐름 안의 접이식 칸이라 해당하지 않는다. 꼬리에 펼침 단추를 새로 더하면 위로 열리게 하고, 사이트 검사의 `b-popup-offscreen`으로 확인한다.
 - **업종 등록번호:** 학원등록번호, 요양기관번호처럼 업종에만 있는 번호는 「등록번호 이름」(`corp_reg_label`, 예: 학원등록번호)과 「등록번호」(`corp_reg_number`) 한 쌍으로 넣는다. 둘 다 있어야 회사 정보 줄 끝에 「학원등록번호: 제0000호」로 나온다. 한 쌍뿐이라 둘째 번호(교습과목 등)는 넣을 칸이 없다. 7단계 대조표에 「옮기지 않음(칸 없음)」으로 적는다.

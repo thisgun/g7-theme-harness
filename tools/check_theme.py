@@ -65,6 +65,9 @@ CTA_TEXT_RULE = re.compile(r"\.btn-cta\s*\{[^}]*?(?<![\w-])color:\s*(#[0-9a-fA-F
 COMMENT = re.compile(r"<!--.*?-->", re.S)
 CSS_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 CLASS_ATTR = re.compile(r'class="([^"]*)"')
+CLASS_EXPRESSION = re.compile(r"\{\{(.*?)\}\}", re.S)
+QUOTED = re.compile(r"'([^']*)'")
+COMPARISON = ("==", "!=")
 RESPONSIVE_PREFIX = re.compile(r"(?<![\w-])(?:sm|md|lg|xl|2xl):[a-z\[-]")
 EXTENSION_POINT = re.compile(r'<extension-point\s+name="([^"]+)"')
 DATA_REF = re.compile(r'data-ref="([^"]+)"')
@@ -669,6 +672,17 @@ def is_built(name: str, css: str) -> bool:
     return f".{CSS_ESCAPE.sub(lambda match: chr(92) + match.group(0), name)}" in css
 
 
+def class_words(value: str) -> list:
+    """class 값의 클래스 후보. 식({{…}}) 안에서는 따옴표 문자열만 클래스로 읽고, 비교 대상('open' 같은 상태 값)과 연산자는 뺀다."""
+    words = CLASS_EXPRESSION.sub(" ", value).split()
+    for expression in CLASS_EXPRESSION.findall(value):
+        for match in QUOTED.finditer(expression):
+            before, after = expression[: match.start()].rstrip(), expression[match.end() :].lstrip()
+            if not before.endswith(COMPARISON) and not after.startswith(COMPARISON):
+                words.extend(word for word in match.group(1).split() if "$" not in word)
+    return words
+
+
 def check_classes_built(root: Path, base: Path) -> list:
     """새 레이아웃이 글로 적은 클래스가 빌드된 CSS 에 들어갔는지 본다. 빌드 전이면(dist 없음) 보지 않는다."""
     css = built_css(root)
@@ -677,7 +691,7 @@ def check_classes_built(root: Path, base: Path) -> list:
     used = set()
     for name in relative_names(root) - relative_names(base):
         for value in CLASS_ATTR.findall(strip_comments(read(root / name))):
-            used.update(word for word in value.split() if "{" not in word and "}" not in word)
+            used.update(class_words(value))
     missing = sorted(name for name in used if not is_built(name, css))
     if not missing:
         return []

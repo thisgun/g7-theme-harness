@@ -292,6 +292,31 @@ def test_warns_about_new_layout_classes_missing_from_the_built_css(pair):
     assert "gird-cols-3" in found[0].message and "mt-0.5" not in found[0].message
 
 
+def test_classes_inside_an_expression_are_read_from_its_quoted_strings(pair):
+    root, base = pair
+    add_partial(
+        root,
+        "_days",
+        """<button class="{{(_local.day ?? 1) === 1 ? 'h-12 dark:bg-gray-800' : 'h-10 border'}}">a</button>"""
+        """<div class="card {{_local.tab === 'open' ? 'block' : 'hidden'}}">b</div>""",
+    )
+    write(root / "dist" / "css" / "components.css", r".h-12{}.h-10{}.border{}.dark\:bg-gray-800{}.card{}.block{}.hidden{}")
+
+    assert ck.check_classes_built(root, base) == []
+
+
+def test_unbuilt_class_inside_an_expression_is_still_reported(pair):
+    root, base = pair
+    add_partial(root, "_days", """<button class="{{_local.on ? 'h-12 gird-cols-3' : 'h-10'}}">a</button>""")
+    write(root / "dist" / "css" / "components.css", r".h-12{}.h-10{}")
+
+    found = ck.check_classes_built(root, base)
+
+    assert keys(found) == ["class-not-built"]
+    assert "gird-cols-3" in found[0].message
+    assert "'" not in found[0].message and "?" not in found[0].message
+
+
 def test_reports_accent_setting_that_would_hide_the_theme_colors(pair):
     root, _ = pair
     settings = root / "config" / "settings" / "defaults.json"
