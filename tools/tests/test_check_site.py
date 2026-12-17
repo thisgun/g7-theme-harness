@@ -153,6 +153,15 @@ def test_reports_footer_popups_that_open_off_the_screen():
     assert "통화" in found[0].message and "174px" in found[0].message
 
 
+def test_reports_section_links_that_do_not_scroll_to_their_section():
+    survey = {**CLEAN, "hashMisses": ["이 상자로 신청하기 → #apply · 6초 뒤 구역 위쪽이 7006px"]}
+
+    found = cs.judge_page("/", 375, survey, [])
+
+    assert keys(found) == ["b-hash"]
+    assert "#apply" in found[0].message and "7006px" in found[0].message
+
+
 def test_reports_hero_text_that_is_hard_to_read_over_its_picture():
     survey = {**CLEAN, "imageContrast": ["설명 · 1.62(기준 4.5)"]}
 

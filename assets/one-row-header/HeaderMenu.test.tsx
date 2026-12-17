@@ -159,4 +159,28 @@ describe('Header 메뉴 (한 줄)', () => {
 
     expect(screen.queryByTestId('header-mega')).toBeNull();
   });
+
+  it('휴대폰 폭에서도(메가 메뉴를 그리지 않아도) 주소의 해시 구역으로 내려간다', () => {
+    vi.useFakeTimers();
+    (window as any).G7Core.useResponsive = () => ({ width: 375, breakpoint: 'mobile' });
+    const section = document.createElement('section');
+    section.id = 'box';
+    section.getBoundingClientRect = () => ({ top: 1200, bottom: 1600, left: 0, right: 375, width: 375, height: 400, x: 0, y: 1200, toJSON: () => ({}) });
+    document.body.appendChild(section);
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+
+    try {
+      render(<Header siteName="사이트" boards={boards} />);
+      expect(screen.queryByTestId('header-menu-nav')).toBeNull();
+
+      window.history.replaceState(null, '', '/#box');
+      vi.advanceTimersByTime(1000);
+
+      expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 1200 }));
+    } finally {
+      section.remove();
+      window.history.replaceState(null, '', '/');
+      vi.useRealTimers();
+    }
+  });
 });

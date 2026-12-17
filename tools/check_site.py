@@ -239,6 +239,42 @@ FOOTER_POPUP_JS = """async (settleMs) => {
 }"""
 POPUP_SETTLE_MS = 500
 
+# 구역 링크 — 홈의 본문에서 같은 화면의 구역(#id, /#id)으로 가는 링크 하나를 눌러, 정해 둔 시간 안에 그 구역이 화면 위쪽에
+# 오는지 본다. 코어 라우터는 해시로 내려가지 않아 머리의 해시 감시가 맡는데, 그 감시가 폭에 따라 빠지면 링크가 아무 일도
+# 하지 않는다(메가 메뉴 안에 두었을 때 휴대폰 폭에서 그랬다). 머리·꼬리·서랍 안의 링크는 빼고, 화면 아래에 있는 구역만 고른다.
+HASH_LINK_JS = """async ({ waitMs, reachRatio }) => {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const idOf = (a) => { const m = (a.getAttribute('href') || '').match(/^\\/?#([^#\\s]+)$/); return m ? decodeURIComponent(m[1]) : null; };
+  const target = (id) => document.getElementById(id);
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  await wait(200);
+  const link = [...document.querySelectorAll('a[href]')].find((a) => {
+    const id = idOf(a);
+    if (!id || !shown(a) || a.closest('header, footer, nav, dialog, .g7-site-header')) return false;
+    const t = target(id);
+    return t && shown(t) && t.getBoundingClientRect().top > window.innerHeight;
+  });
+  if (!link) return [];
+  const id = idOf(link);
+  link.click();
+  const reach = window.innerHeight * reachRatio;
+  const started = Date.now();
+  let top = NaN;
+  while (Date.now() - started < waitMs) {
+    await wait(250);
+    top = target(id) ? target(id).getBoundingClientRect().top : NaN;
+    if (top >= -4 && top <= reach) break;
+  }
+  const label = (link.innerText.trim() || link.textContent.trim() || link.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').slice(0, 14);
+  history.replaceState(history.state, '', location.pathname + location.search);
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  if (top >= -4 && top <= reach) return [];
+  return [label + ' → #' + id + ' · ' + Math.round(waitMs / 1000) + '초 뒤 구역 위쪽이 ' + Math.round(top) + 'px'];
+}"""
+HASH_WAIT_MS = 6000
+HASH_REACH_RATIO = 0.35
+
 # 히어로 그림 위 글자의 대비 — SURVEY_JS 의 대비 검사는 바탕이 그림인 글자를 뺀다(색을 읽을 수 없다). 테마마다 히어로 그림을
 # 새로 만드니 글자 자리에 밝은 도형이 오면 안 읽힌다(휴대폰에서는 글자가 그림 높이의 40%쯤부터 아래를 덮는다).
 # 글자의 줄 상자와 글자색을 읽고 글자만 투명하게 한 뒤 화면을 찍어, 그 그림을 캔버스에 올려 줄 상자 안 픽셀마다 대비를 잰다.
@@ -377,6 +413,10 @@ def judge_page(path: str, width: int, survey: dict, console_errors: list) -> lis
         Finding("b-image-contrast", path, width, f"히어로 그림 위 글자가 잘 안 읽힘(글자 자리의 가장 나쁜 10% 대비): {text}")
         for text in survey.get("imageContrast", [])
     )
+    found.extend(
+        Finding("b-hash", path, width, f"구역 링크를 눌러도 그 구역으로 내려가지 않음(머리의 해시 감시 — useHashScroll): {text}")
+        for text in survey.get("hashMisses", [])
+    )
     return found
 
 
@@ -444,7 +484,10 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
         survey = page.evaluate(SURVEY_JS, [list(KEY_ROOTS)])
         # 꼬리는 어느 화면이나 같으므로 홈에서만 눌러 본다
         popups = page.evaluate(FOOTER_POPUP_JS, POPUP_SETTLE_MS) if path == "/" else []
-        extra = {"stuckHidden": stuck_hidden, "offscreenPopups": popups, "imageContrast": hero_text_contrast(page)}
+        image_contrast = hero_text_contrast(page)
+        # 구역 링크도 홈의 본문에만 있다. 맨 위에서 눌러 내려가는지 본다(히어로 대비를 잰 뒤에 — 스크롤을 옮긴다)
+        hash_misses = page.evaluate(HASH_LINK_JS, {"waitMs": HASH_WAIT_MS, "reachRatio": HASH_REACH_RATIO}) if path == "/" else []
+        extra = {"stuckHidden": stuck_hidden, "offscreenPopups": popups, "imageContrast": image_contrast, "hashMisses": hash_misses}
         return judge_page(path, width, {**survey, **extra}, errors)
     finally:
         context.close()

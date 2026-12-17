@@ -98,6 +98,25 @@ export const scrollToHash = (hash: string = window.location.hash): void => {
 };
 
 /**
+ * 해시 구역 — 첫 화면과, 라우터가 해시만 바꾼 경우(서랍 메뉴, 본문 링크 등)를 보고 그 구역으로 내려간다.
+ * 머리가 폭과 상관없이 부른다. 메가 메뉴는 휴대폰 폭에서 그리지 않으므로 그 안에 두면 휴대폰에서 아무 링크도 내려가지 않는다.
+ */
+export const useHashScroll = (): void => {
+  useEffect(() => {
+    let last = window.location.hash;
+    scrollToHash(last);
+    const timer = window.setInterval(() => {
+      if (window.location.hash !== last) {
+        last = window.location.hash;
+        scrollToHash(last);
+      }
+    }, HASH_WATCH_MS);
+
+    return () => window.clearInterval(timer);
+  }, []);
+};
+
+/**
  * 해시가 붙은 사이트 안 주소로 옮긴다. 라우터에는 경로만 넘기고(해시를 넘기면 화면을 통째로 다시 불러온다),
  * 주소에 해시를 다시 붙인 뒤 구역까지 내려간다. 지금 화면과 경로가 같으면 옮기지 않고 내리기만 한다.
  */
@@ -180,20 +199,6 @@ const HeaderMegaMenu: React.FC<HeaderMegaMenuProps> = ({ entries, currentPath, o
   }, [openEntry !== null]);
 
   useEffect(() => cancelClose, []);
-
-  // 해시 구역 — 첫 화면과, 라우터가 해시만 바꾼 경우(서랍 메뉴 등)를 본다
-  useEffect(() => {
-    let last = window.location.hash;
-    scrollToHash(last);
-    const timer = window.setInterval(() => {
-      if (window.location.hash !== last) {
-        last = window.location.hash;
-        scrollToHash(last);
-      }
-    }, HASH_WATCH_MS);
-
-    return () => window.clearInterval(timer);
-  }, []);
 
   // 열린 동안 Esc 로 닫고 연 낱말로 초점을 돌린다. 메뉴 밖을 누르면 닫는다
   useEffect(() => {
