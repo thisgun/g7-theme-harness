@@ -21,6 +21,9 @@
 
 사용법:
     python tools/check_site.py <사이트 주소> [--path . --path boards --path login ...] [--json]
+    python tools/check_site.py <사이트 주소> --tour --login --json > 결과.json     첫 결과를 파일로 남긴다
+    python tools/check_site.py <사이트 주소> --login --failed-from 결과.json      고친 뒤 지적이 난 경로·폭만 다시 본다
+    python tools/check_site.py <사이트 주소> --width 768                         폭을 골라 본다(여러 번 줄 수 있다)
     G7_EMAIL=<관리자> G7_PASSWORD=<비밀번호> python tools/check_site.py <사이트 주소> --tour --login
 
 --tour 는 서브 화면을 스스로 찾아 둘러본다: 홈, 게시판 모음, 첫 게시판의 목록과 글 하나, 다른 게시판 셋의 목록, 통합검색, 로그인, 가입,
@@ -434,6 +437,25 @@ def group_findings(found: list) -> list:
     ]
 
 
+class FailedFromError(Exception):
+    pass
+
+
+def load_failed_pairs(file: str) -> list:
+    """앞서 --json 으로 남긴 결과에서 지적이 난 (경로, 폭) 짝을 처음 나온 차례대로 돌려준다."""
+    try:
+        with open(file, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError) as error:
+        raise FailedFromError(f"앞 결과를 읽지 못했습니다: {error}") from None
+    valid = isinstance(data, list) and all(
+        isinstance(item, dict) and isinstance(item.get("path"), str) and isinstance(item.get("width"), int) for item in data
+    )
+    if not valid:
+        raise FailedFromError("앞 결과가 --json 출력(지적 목록)이 아닙니다")
+    return list(dict.fromkeys((item["path"], item["width"]) for item in data))
+
+
 class PathError(Exception):
     """경로 인자를 쓸 수 없을 때 던진다."""
 
@@ -617,8 +639,10 @@ def state_for(path: str, state):
     return None if path in GUEST_PATHS else state
 
 
-def run(base_url: str, paths: list, tour: bool = False, credentials: tuple | None = None) -> tuple:
-    """검사하고 (지적 목록, 본 경로 목록)을 돌려준다."""
+def run(
+    base_url: str, paths: list, tour: bool = False, credentials: tuple | None = None, widths: tuple = WIDTHS, pairs: list | None = None
+) -> tuple:
+    """검사하고 (지적 목록, 본 경로 목록)을 돌려준다. pairs 를 주면 그 (경로, 폭) 짝만 본다(앞 결과의 실패만 다시 볼 때)."""
     from playwright.sync_api import sync_playwright
 
     found: list = []
@@ -633,13 +657,17 @@ def run(base_url: str, paths: list, tour: bool = False, credentials: tuple | Non
                 if entered:
                     state = entered
                     paths = list(dict.fromkeys([*paths, checkout]))
-            for path in paths:
-                for width in WIDTHS:
-                    try:
-                        found.extend(survey_page(browser, base_url, path, width, state_for(path, state)))
-                    except Exception as error:  # 한 화면이 열리지 않아도 나머지는 계속 본다
-                        reason = str(error).splitlines()[0][:160]
-                        found.append(Finding("b-console", path, width, f"화면을 열지 못했습니다: {reason}"))
+            checks = pairs or [(path, width) for path in paths for width in widths]
+            # 둘러보기 밖에서 주문서를 직접 볼 때도(앞 결과의 실패만 다시 볼 때) 장바구니에서 「주문하기」로 들어간다
+            checkout = next((path for path, _ in checks if path.endswith("/checkout")), None)
+            if state and checkout and not tour:
+                state = enter_checkout(browser, base_url, checkout, state) or state
+            for path, width in checks:
+                try:
+                    found.extend(survey_page(browser, base_url, path, width, state_for(path, state)))
+                except Exception as error:  # 한 화면이 열리지 않아도 나머지는 계속 본다
+                    reason = str(error).splitlines()[0][:160]
+                    found.append(Finding("b-console", path, width, f"화면을 열지 못했습니다: {reason}"))
         finally:
             browser.close()
     return found, paths
@@ -661,13 +689,33 @@ def main(argv: list | None = None) -> int:
     parser.add_argument(
         "--login", action="store_true", help="환경 변수 G7_EMAIL, G7_PASSWORD 로 로그인해서 본다(--tour 와 쓰면 글쓰기·결제·마이페이지도 본다)"
     )
+    parser.add_argument("--width", action="append", type=int, default=None, help="볼 폭(px). 여러 번 줄 수 있다(기본: 375, 768, 1440)")
+    parser.add_argument(
+        "--failed-from", metavar="앞결과.json",
+        help="앞서 --json 으로 남긴 결과에서 지적이 난 경로·폭만 다시 본다(고친 뒤 빠르게 확인하고, 마지막에는 전체를 한 번 더 돌린다)",
+    )
     use_utf8_output()
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    if args.failed_from and args.tour:
+        print("--failed-from 은 --tour 와 함께 쓰지 않습니다(앞 결과의 경로를 그대로 본다).", file=sys.stderr)
+        return 2
     try:
         paths = [normalize_path(value) for value in (args.path or ([] if args.tour else ["/"]))]
     except PathError as error:
         print(str(error), file=sys.stderr)
         return 2
+    pairs = None
+    if args.failed_from:
+        try:
+            pairs = load_failed_pairs(args.failed_from)
+        except FailedFromError as error:
+            print(str(error), file=sys.stderr)
+            return 2
+        if not pairs:
+            print("다시 볼 화면이 없습니다(앞 결과에 지적이 없음).")
+            return 0
+        paths = list(dict.fromkeys(path for path, _ in pairs))
+    widths = tuple(args.width) if args.width else WIDTHS
     credentials = None
     if args.login:
         credentials = (os.environ.get("G7_EMAIL", ""), os.environ.get("G7_PASSWORD", ""))
@@ -675,7 +723,7 @@ def main(argv: list | None = None) -> int:
             print("--login 에는 환경 변수 G7_EMAIL, G7_PASSWORD 가 필요합니다.", file=sys.stderr)
             return 2
     try:
-        found, paths = run(args.url, paths, tour=args.tour, credentials=credentials)
+        found, paths = run(args.url, paths, tour=args.tour, credentials=credentials, widths=widths, pairs=pairs)
     except ImportError:
         print(f"Playwright 가 없어 검사하지 못했습니다. {INSTALL_HINT}", file=sys.stderr)
         return 2
@@ -689,7 +737,11 @@ def main(argv: list | None = None) -> int:
         print(json.dumps([asdict(item) for item in found], ensure_ascii=False, indent=2))
         return 1 if found else 0
     lines = group_findings(found)
-    print(f"검사 대상: 경로 {len(paths)}개 × 폭 {len(WIDTHS)}개({'·'.join(str(w) for w in WIDTHS)}px)" + (", 로그인함" if credentials else ""))
+    signed = ", 로그인함" if credentials else ""
+    if pairs:
+        print(f"검사 대상: 앞 결과에서 지적이 난 화면 {len(pairs)}개({', '.join(f'{p} {w}px' for p, w in pairs)})" + signed)
+    else:
+        print(f"검사 대상: 경로 {len(paths)}개 × 폭 {len(widths)}개({'·'.join(str(w) for w in widths)}px)" + signed)
     if args.tour:
         print("본 경로: " + "  ".join(paths))
         if checkout_path(paths) and not any(path.endswith("/checkout") for path in paths):

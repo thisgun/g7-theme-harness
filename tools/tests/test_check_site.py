@@ -1,5 +1,6 @@
 """check_site 의 판정과 인자 처리 시험(브라우저를 열지 않는다)."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -238,3 +239,68 @@ def test_contrast_survey_measures_footer_text_but_not_the_header():
 
     assert "본문 글자" in faint and "KRW 통화" in faint and "이용약관 링크" in faint
     assert "머리 글자" not in faint
+
+
+# 고친 뒤 다시 돌릴 때 — 앞 결과(--json)에서 지적이 난 경로·폭만 다시 본다(둘러보기 한 번이 8분 넘게 걸려서)
+def capture_run(monkeypatch, found=()):
+    calls = {}
+
+    def fake_run(base_url, paths, tour=False, credentials=None, widths=cs.WIDTHS, pairs=None):
+        calls.update(paths=paths, tour=tour, widths=widths, pairs=pairs)
+        return list(found), paths
+
+    monkeypatch.setattr(cs, "run", fake_run)
+    return calls
+
+
+def previous_result(tmp_path, findings) -> str:
+    path = tmp_path / "before.json"
+    path.write_text(json.dumps(findings, ensure_ascii=False), encoding="utf-8")
+    return str(path)
+
+
+def test_failed_from_rechecks_only_the_path_and_width_pairs_that_failed(tmp_path, monkeypatch, capsys):
+    calls = capture_run(monkeypatch)
+    before = previous_result(tmp_path, [
+        {"key": "b-contrast", "path": "/", "width": 1440, "message": "KRW 1.24"},
+        {"key": "b-contrast", "path": "/", "width": 1440, "message": "한국어 1.76"},
+        {"key": "b-edge", "path": "/shop/cart", "width": 375, "message": "표"},
+    ])
+
+    code = cs.main(["http://example.test", "--failed-from", before])
+
+    assert code == 0
+    assert calls["pairs"] == [("/", 1440), ("/shop/cart", 375)] and calls["tour"] is False
+    assert "앞 결과에서 지적이 난 화면 2개" in capsys.readouterr().out
+
+
+def test_failed_from_with_nothing_failed_opens_no_browser(tmp_path, monkeypatch, capsys):
+    calls = capture_run(monkeypatch)
+
+    code = cs.main(["http://example.test", "--failed-from", previous_result(tmp_path, [])])
+
+    assert code == 0 and calls == {}
+    assert "다시 볼 화면이 없습니다" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("content", ["not json", '{"key": "b-edge"}', '[{"path": "/"}]'])
+def test_failed_from_rejects_a_file_that_is_not_a_previous_json_result(tmp_path, monkeypatch, content, capsys):
+    calls = capture_run(monkeypatch)
+    before = tmp_path / "before.json"
+    before.write_text(content, encoding="utf-8")
+
+    assert cs.main(["http://example.test", "--failed-from", str(before)]) == 2 and calls == {}
+
+
+def test_failed_from_and_tour_are_not_used_together(tmp_path, monkeypatch):
+    calls = capture_run(monkeypatch)
+
+    assert cs.main(["http://example.test", "--tour", "--failed-from", previous_result(tmp_path, [])]) == 2 and calls == {}
+
+
+def test_width_option_limits_the_widths(monkeypatch, capsys):
+    calls = capture_run(monkeypatch)
+
+    assert cs.main(["http://example.test", "--width", "768"]) == 0
+    assert calls["widths"] == (768,) and calls["pairs"] is None
+    assert "폭 1개(768px)" in capsys.readouterr().out
