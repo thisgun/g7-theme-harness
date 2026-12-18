@@ -24,6 +24,7 @@
     python tools/check_site.py <사이트 주소> --tour --login --json > 결과.json     첫 결과를 파일로 남긴다
     python tools/check_site.py <사이트 주소> --login --failed-from 결과.json      고친 뒤 지적이 난 경로·폭만 다시 본다
     python tools/check_site.py <사이트 주소> --width 768                         폭을 골라 본다(여러 번 줄 수 있다)
+    python tools/check_site.py <사이트 주소> --tour --workers 1                  화면을 하나씩 본다(기본은 브라우저 3개가 나눠 본다)
     G7_EMAIL=<관리자> G7_PASSWORD=<비밀번호> python tools/check_site.py <사이트 주소> --tour --login
 
 --tour 는 서브 화면을 스스로 찾아 둘러본다: 홈, 게시판 모음, 첫 게시판의 목록과 글 하나, 다른 게시판 셋의 목록, 통합검색, 로그인, 가입,
@@ -49,6 +50,7 @@ import sys
 from dataclasses import asdict, dataclass
 
 WIDTHS = (375, 768, 1440)
+WORKERS = 3  # 화면을 동시에 여는 브라우저 수. 화면마다 안정화 대기가 길어 하나씩 보면 둘러보기가 9분 걸린다
 VIEW_HEIGHT = 900
 LOAD_TIMEOUT_MS = 30000
 SETTLE_MS = 2500
@@ -639,13 +641,47 @@ def state_for(path: str, state):
     return None if path in GUEST_PATHS else state
 
 
-def run(
-    base_url: str, paths: list, tour: bool = False, credentials: tuple | None = None, widths: tuple = WIDTHS, pairs: list | None = None
-) -> tuple:
-    """검사하고 (지적 목록, 본 경로 목록)을 돌려준다. pairs 를 주면 그 (경로, 폭) 짝만 본다(앞 결과의 실패만 다시 볼 때)."""
+def split_checks(checks: list, workers: int) -> list:
+    """(경로, 폭) 짝을 작업자 수만큼 번갈아 나눈다. 짝마다 원래 순번을 붙여 결과를 원래 순서로 다시 모을 수 있게 한다."""
+    numbered = list(enumerate(checks))
+    count = max(1, min(workers, len(numbered)))
+    return [numbered[start::count] for start in range(count)] if numbered else []
+
+
+def survey_chunk(base_url: str, chunk: list, state) -> list:
+    """작업자 하나가 자기 몫의 짝을 본다. Playwright 는 스레드 사이에 나눠 쓸 수 없어 작업자마다 브라우저를 따로 띄운다."""
     from playwright.sync_api import sync_playwright
 
-    found: list = []
+    results = []
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        try:
+            for index, (path, width) in chunk:
+                try:
+                    found = survey_page(browser, base_url, path, width, state_for(path, state))
+                except Exception as error:  # 한 화면이 열리지 않아도 나머지는 계속 본다
+                    reason = str(error).splitlines()[0][:160]
+                    found = [Finding("b-console", path, width, f"화면을 열지 못했습니다: {reason}")]
+                results.append((index, found))
+        finally:
+            browser.close()
+    return results
+
+
+def survey_all(base_url: str, checks: list, state, workers: int = WORKERS) -> list:
+    """짝을 작업자 여럿이 나눠 보고, 지적을 하나씩 볼 때와 같은 순서로 돌려준다."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    chunks = split_checks(checks, workers)
+    with ThreadPoolExecutor(max_workers=max(1, len(chunks))) as pool:
+        done = [item for part in pool.map(lambda chunk: survey_chunk(base_url, chunk, state), chunks) for item in part]
+    return [finding for _, found in sorted(done, key=lambda item: item[0]) for finding in found]
+
+
+def prepare(base_url: str, paths: list, tour: bool, credentials: tuple | None, widths: tuple, pairs: list | None) -> tuple:
+    """로그인하고, 둘러볼 경로를 찾고, 주문서에 들어가 (볼 짝, 본 경로, 저장 상태)를 돌려준다. 차례가 있는 일이라 한 브라우저로 한다."""
+    from playwright.sync_api import sync_playwright
+
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         try:
@@ -662,15 +698,23 @@ def run(
             checkout = next((path for path, _ in checks if path.endswith("/checkout")), None)
             if state and checkout and not tour:
                 state = enter_checkout(browser, base_url, checkout, state) or state
-            for path, width in checks:
-                try:
-                    found.extend(survey_page(browser, base_url, path, width, state_for(path, state)))
-                except Exception as error:  # 한 화면이 열리지 않아도 나머지는 계속 본다
-                    reason = str(error).splitlines()[0][:160]
-                    found.append(Finding("b-console", path, width, f"화면을 열지 못했습니다: {reason}"))
         finally:
             browser.close()
-    return found, paths
+    return checks, paths, state
+
+
+def run(
+    base_url: str,
+    paths: list,
+    tour: bool = False,
+    credentials: tuple | None = None,
+    widths: tuple = WIDTHS,
+    pairs: list | None = None,
+    workers: int = WORKERS,
+) -> tuple:
+    """검사하고 (지적 목록, 본 경로 목록)을 돌려준다. pairs 를 주면 그 (경로, 폭) 짝만 본다(앞 결과의 실패만 다시 볼 때)."""
+    checks, paths, state = prepare(base_url, paths, tour, credentials, widths, pairs)
+    return survey_all(base_url, checks, state, workers), paths
 
 
 def use_utf8_output() -> None:
@@ -694,8 +738,14 @@ def main(argv: list | None = None) -> int:
         "--failed-from", metavar="앞결과.json",
         help="앞서 --json 으로 남긴 결과에서 지적이 난 경로·폭만 다시 본다(고친 뒤 빠르게 확인하고, 마지막에는 전체를 한 번 더 돌린다)",
     )
+    parser.add_argument(
+        "--workers", type=int, default=WORKERS, help=f"화면을 동시에 여는 브라우저 수(기본: {WORKERS}. 1 이면 하나씩 본다)"
+    )
     use_utf8_output()
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    if args.workers < 1:
+        print("--workers 는 1 이상이어야 합니다.", file=sys.stderr)
+        return 2
     if args.failed_from and args.tour:
         print("--failed-from 은 --tour 와 함께 쓰지 않습니다(앞 결과의 경로를 그대로 본다).", file=sys.stderr)
         return 2
@@ -723,7 +773,7 @@ def main(argv: list | None = None) -> int:
             print("--login 에는 환경 변수 G7_EMAIL, G7_PASSWORD 가 필요합니다.", file=sys.stderr)
             return 2
     try:
-        found, paths = run(args.url, paths, tour=args.tour, credentials=credentials, widths=widths, pairs=pairs)
+        found, paths = run(args.url, paths, tour=args.tour, credentials=credentials, widths=widths, pairs=pairs, workers=args.workers)
     except ImportError:
         print(f"Playwright 가 없어 검사하지 못했습니다. {INSTALL_HINT}", file=sys.stderr)
         return 2

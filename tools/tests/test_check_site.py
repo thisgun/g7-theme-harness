@@ -245,8 +245,8 @@ def test_contrast_survey_measures_footer_text_but_not_the_header():
 def capture_run(monkeypatch, found=()):
     calls = {}
 
-    def fake_run(base_url, paths, tour=False, credentials=None, widths=cs.WIDTHS, pairs=None):
-        calls.update(paths=paths, tour=tour, widths=widths, pairs=pairs)
+    def fake_run(base_url, paths, tour=False, credentials=None, widths=cs.WIDTHS, pairs=None, workers=cs.WORKERS):
+        calls.update(paths=paths, tour=tour, widths=widths, pairs=pairs, workers=workers)
         return list(found), paths
 
     monkeypatch.setattr(cs, "run", fake_run)
@@ -304,3 +304,70 @@ def test_width_option_limits_the_widths(monkeypatch, capsys):
     assert cs.main(["http://example.test", "--width", "768"]) == 0
     assert calls["widths"] == (768,) and calls["pairs"] is None
     assert "폭 1개(768px)" in capsys.readouterr().out
+
+
+# 둘러보기 한 번이 9분 걸려서 — (경로, 폭) 짝을 작업자 여럿이 나눠 본다. 결과는 하나씩 볼 때와 같아야 한다
+def test_split_checks_gives_every_pair_to_exactly_one_worker_with_its_original_order():
+    checks = [("/", 375), ("/", 768), ("/", 1440), ("/boards", 375), ("/boards", 768)]
+
+    chunks = cs.split_checks(checks, 3)
+
+    assert len(chunks) == 3
+    assert sorted(item for chunk in chunks for item in chunk) == list(enumerate(checks))
+
+
+def test_split_checks_never_starts_more_workers_than_pairs():
+    assert len(cs.split_checks([("/", 375)], 3)) == 1
+    assert cs.split_checks([], 3) == []
+
+
+def test_workers_option_is_passed_on_and_must_be_at_least_one(monkeypatch):
+    calls = capture_run(monkeypatch)
+
+    assert cs.main(["http://example.test", "--workers", "1"]) == 0
+    assert calls["workers"] == 1
+    assert cs.main(["http://example.test", "--workers", "0"]) == 2
+
+
+SITE_PAGES = {
+    "/plain": "<p>" + "가지런한 본문 글입니다. " * 8 + "</p>",
+    "/wide": "<p>" + "넓은 상자가 화면 밖으로 나갑니다. " * 6 + "</p><div style='width:2000px;height:10px'></div>",
+}
+
+
+@pytest.fixture
+def tiny_site():
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = SITE_PAGES.get(self.path)
+            self.send_response(200 if body else 404)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(f"<!doctype html><html><body style='margin:0;background:#fff;color:#111;word-break:keep-all'>{body or ''}</body></html>".encode("utf-8"))
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("localhost", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://localhost:{server.server_address[1]}"
+    finally:
+        server.shutdown()
+
+
+def test_parallel_survey_reports_the_same_findings_in_the_same_order_as_one_by_one(tiny_site, monkeypatch):
+    pytest.importorskip("playwright.sync_api")
+    monkeypatch.setattr(cs, "SETTLE_MS", 100)
+    monkeypatch.setattr(cs, "MOTION_SETTLE_MS", 100)
+    checks = [(path, width) for path in ("/plain", "/wide") for width in (375, 1024)]
+
+    one_by_one = cs.survey_all(tiny_site, checks, None, workers=1)
+    parallel = cs.survey_all(tiny_site, checks, None, workers=3)
+
+    assert parallel == one_by_one
+    assert [(item.key, item.path, item.width) for item in parallel] == [("b-overflow", "/wide", 375), ("b-overflow", "/wide", 1024)]
