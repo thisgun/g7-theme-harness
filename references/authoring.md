@@ -41,6 +41,8 @@
 </partial>
 ```
 
+한 요소 안에 글자와 자식 태그를 함께 두지 않는다. 레이아웃 JSON 의 노드는 글자(`text`)와 자식(`children`) 가운데 하나만 가질 수 있어서, `<th>넉넉한 상자 <span class="badge">많이 골라요</span></th>`는 굽기가 `mixed_text_and_children`으로 실패한다. 글자를 `<span>`으로 감싸 자식끼리 나란히 둔다(`<th><span>넉넉한 상자</span> <span class="badge">많이 골라요</span></th>`). `<responsive>`, `<class-map>` 같은 구조 태그는 자식으로 세지 않으니 글자 옆에 두어도 된다.
+
 시안의 표와 그림 자리는 다음처럼 옮긴다(치과 테마에서 확인한 모양이다).
 
 - **표**(진료시간, 요금, 일정): `<table>`, `<thead>`, `<tbody>`, `<tr>`, `<th>`, `<td>`를 그대로 쓴다. 줄마다 `border-b border-gray-100 dark:border-gray-700`, 칸마다 `py-3 pr-4`를 주고 `card p-6` 안에 넣는다. 칸의 문구도 하나씩 번역 키로 쓴다. 휴대폰 폭에서는 카드 여백만 줄인다(`<responsive on="mobile" class="card p-4"/>`).
@@ -207,7 +209,7 @@
 
 슬라이더의 모양(버튼 색, 줄바꿈)은 덮기 CSS로 바꾼다. 세 곳을 고친다.
 
-1. `src/styles/overrides/sirsoft-hero_section.css`를 만든다. 플러그인의 클래스만 쓴다: `.hs-slider__title`, `.hs-slider__description`, `.hs-slider__eyebrow`, `.hs-slider__button`. 한글 문구에는 `word-break: keep-all; overflow-wrap: break-word;`를 준다. 제목, 설명, 작은 머리글의 글자색은 CSS로 덮지 말고 명세의 `title_color`, `description_color`, `eyebrow_color`로 정한다. 단추는 반대다. 명세에 단추 색 항목이 없으므로 덮기 CSS에서 **바탕색과 글자색을 함께** 정한다. 바탕만 바꾸면 밝은 배너(`tone: light`)에서 플러그인의 짙은 글자색이 남아 대비가 모자란다.
+1. `src/styles/overrides/sirsoft-hero_section.css`를 만든다. 플러그인의 클래스만 쓴다: `.hs-slider__title`, `.hs-slider__description`, `.hs-slider__eyebrow`, `.hs-slider__button`. 한글 문구에는 `word-break: keep-all; overflow-wrap: break-word;`를 준다. 제목, 설명, 작은 머리글의 글자색은 CSS로 덮지 말고 명세의 `title_color`, `description_color`, `eyebrow_color`로 정한다. 단추는 반대다. 명세에 단추 색 항목이 없으므로 덮기 CSS에서 **바탕색과 글자색을 함께** 정한다. 바탕만 바꾸면 밝은 배너(`tone: light`)에서 플러그인의 짙은 글자색이 남아 대비가 모자란다. 시안의 히어로 제목이 명조면 `.hs-slider__title { font-family: var(--font-serif); }`를 더한다(스킬 2단계의 명조 규칙). 글꼴은 색과 달리 명세에 항목이 없다.
 
 ```css
 .hs-slider__title, .hs-slider__description, .hs-slider__eyebrow { word-break: keep-all; overflow-wrap: break-word; }
