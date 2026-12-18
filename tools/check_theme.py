@@ -21,6 +21,8 @@ import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+import apply_header
+
 ERROR = "오류"
 WARNING = "주의"
 MIN_CONTRAST = 4.5
@@ -744,6 +746,30 @@ def check_motion(root: Path, base: Path) -> list:
     return found
 
 
+def check_harness_files(root: Path, base: Path) -> list:
+    """한 줄 머리 도구(apply_header.py)가 만드는 파일이 지금 도구가 만들 내용과 같은지.
+
+    도구는 머리·꼬리(Header.tsx, Footer.tsx, HeaderMegaMenu.tsx)와 main.css 표식 구간 등을 기본 템플릿과 하네스 자산에서
+    다시 만든다. 다르면 손으로 고쳤거나 그 뒤 하네스가 새로워진 것이다. 어느 쪽이든 `--update` 를 돌리면 도구의 내용으로
+    바뀌어 손으로 고친 것은 사라지므로 알린다. 도구를 적용하지 않은 템플릿은 비교하지 않는다.
+    """
+    if not apply_header.is_applied(root):
+        return []
+    try:
+        changed = apply_header.apply_one_row_header(root, dry_run=True, update=True, base=base)
+    except apply_header.ApplyError as error:
+        return [Finding(WARNING, "harness-file-edited", f"한 줄 머리 도구의 결과와 대조하지 못했습니다: {error}")]
+    if not changed:
+        return []
+    names = ", ".join(changed)
+    return [Finding(
+        WARNING, "harness-file-edited",
+        f"하네스 도구가 만드는 파일이 지금 도구의 결과와 다릅니다({names}). 손으로 고쳤거나 하네스가 새로워졌습니다. "
+        "apply_header.py --update 를 돌리면 이 파일들이 도구의 내용으로 바뀌어 손으로 고친 것은 사라집니다. "
+        "시안과 다른 머리·꼬리는 손으로 고치지 말고 보고서에 적습니다",
+    )]
+
+
 def run_checks(root: Path, base: Path) -> list:
     return [
         *check_layouts_kept(root, base),
@@ -773,6 +799,7 @@ def run_checks(root: Path, base: Path) -> list:
         *check_motion(root, base),
         *check_license(root),
         *check_identifier(root, base),
+        *check_harness_files(root, base),
     ]
 
 

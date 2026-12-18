@@ -536,3 +536,30 @@ def test_main_exit_codes(pair, capsys):
     (root / "LICENSE").unlink()
     assert ck.main([str(root), "--base", str(base), "--json"]) == 1
     assert ck.main([str(root / "nowhere"), "--base", str(base)]) == 2
+
+
+# 하네스가 만드는 파일 — 한 줄 머리 도구 시험의 본보기(적용 전 템플릿과 기본 템플릿)를 그대로 쓴다
+from test_apply_header import base, template  # noqa: E402,F401
+import apply_header as ah  # noqa: E402
+
+
+def test_harness_files_untouched_after_the_header_tool_are_not_reported(template, base):
+    ah.apply_one_row_header(template)
+
+    assert ck.check_harness_files(template, base) == []
+
+
+def test_reports_harness_file_edited_by_hand_and_says_update_would_undo_it(template, base):
+    ah.apply_one_row_header(template)
+    footer = template / ah.FOOTER_FILE
+    footer.write_text(footer.read_text(encoding="utf-8") + "\n// 시안 꼬리 3열\n", encoding="utf-8")
+
+    found = ck.check_harness_files(template, base)
+
+    assert [f.key for f in found] == ["harness-file-edited"] and found[0].level == ck.WARNING
+    assert "Footer.tsx" in found[0].message and "--update" in found[0].message
+    assert "Header.tsx" not in found[0].message
+
+
+def test_template_without_the_header_tool_is_not_compared(template, base):
+    assert ck.check_harness_files(template, base) == []
