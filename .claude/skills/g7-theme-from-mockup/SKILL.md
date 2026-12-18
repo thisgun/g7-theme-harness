@@ -52,7 +52,7 @@ cd templates/_bundled/<새 식별자> && npm install
 
 ## 2. 색
 
-시안의 색을 `src/styles/main.css`에 옮긴다. 레이아웃과 컴포넌트의 클래스는 고치지 않는다.
+시안의 색을 `src/styles/main.css`에 옮긴다. 레이아웃과 컴포넌트의 클래스는 고치지 않는다. 폭마다 다른 모양은 3단계 조각의 `<responsive>`로 한다(Tailwind 접두나 새 경계를 만들지 않는다. 3단계 「폭 분기」).
 
 원본 CSS에는 파랑·회색 변수가 없다(Tailwind 기본값을 쓴다). 그래서 기존 `@theme` 블록 두 개 뒤, "다크 모드 지원" 주석(`@layer base`) 바로 앞에 **새 `@theme` 블록을 더해** 값을 덮는다. 원본의 `--color-primary-*` 블록은 그대로 둔다.
 
@@ -141,8 +141,8 @@ cd templates/_bundled/<새 식별자> && npm install
 - 시안의 구역을 `layouts/partials/home/`의 조각으로 만들고 `layouts/home.g7.html`의 본문 슬롯에서 `<include src="partials/home/<조각>.g7.html"/>`로 부른다. 넣는 자리는 `home_content_top` 자리(`</extension-point>`) 바로 뒤, 기존 1행(`home_top_row`) 앞이다.
 - 구역과 편집할 만한 덩어리마다 `data-ref` 이름을 단다. 주석은 바로 다음 태그의 설명이 된다.
 - 문구는 한글을 직접 쓰지 않는다. `$t:home.<묶음>.<키>`로 쓰고 `lang/partial/ko/home.json`과 `en/home.json`에 같은 키로 넣는다.
-- 쓸 수 있는 태그는 `components.json`에 등록된 것뿐이다(`template.json`의 목록이 아니다). `<section>`, `<article>`, `<dl>`은 등록돼 있지 않아 굽기가 거부한다. `<div>`, `<ul>`, `<li>`, `<h2>`, `<h3>`, `<p>`, `<span>`, `<a>`, `<img>`, `<icon>`을 쓴다. `<ul>`은 `<li>`만 받고, `<li>`는 제목 태그를 받지 않는다(`span`·`a`·`img`·`icon`·`p`·`div`·`button`). 카드 목록에 제목을 두려면 `<div>`로 짠다.
-- 폭 분기는 `<responsive on="mobile|tablet|desktop">`을 그 요소의 첫 자식으로 넣어서 한다. 구간 class는 그 구간의 전체 클래스를 적는다. 새로 만든 조각에서는 `portable`과 `mobile`/`tablet`을 섞지 않는다. 원본 조각을 고칠 때도 같다: 그 파일이 이미 `portable`을 쓰면 `mobile`/`tablet`을 새로 더하지 말고 있는 `portable` 분기를 고치거나 `portable`로 더한다(섞으면 굽기가 `responsive_breakpoint_mix`로 알린다). 한 요소에 같은 구간의 `<responsive>`를 둘 두면 `duplicate_node_key`로 굽기가 실패한다.
+- 쓸 수 있는 태그는 `components.json`에 등록된 것뿐이다(`template.json`의 목록이 아니다). `<section>`, `<article>`, `<dl>`, `<figure>`·`<figcaption>`, `<strong>`·`<b>`·`<em>`·`<small>`, `<caption>`은 등록돼 있지 않아 굽기가 `component_not_in_registry`로 거부한다. 굵은 글자는 `<span class="font-bold">`, 사진 설명은 `<p>`, 표 설명은 `<p class="sr-only">`로 쓴다. `<div>`, `<ul>`, `<li>`, `<h2>`, `<h3>`, `<p>`, `<span>`, `<a>`, `<img>`, `<icon>`을 쓴다. `<ul>`은 `<li>`만 받고, `<li>`는 제목 태그를 받지 않는다(`span`·`a`·`img`·`icon`·`p`·`div`·`button`). 카드 목록에 제목을 두려면 `<div>`로 짠다.
+- 폭 분기는 `<responsive on="mobile|tablet|desktop">`을 그 요소의 첫 자식으로 넣어서 한다. 구간 class는 그 구간에서 기본 class를 **통째로 바꾼다**(더하는 것이 아니다). 그래서 기본 class 가운데 바꿀 것만 바꾸고 나머지(색, 여백, 모서리, 움직임 클래스)는 그대로 다시 적는다. 바뀌는 것만 적으면 그 폭에서 색과 여백이 사라진다. 구간 경계는 휴대폰 `mobile` 0~767px, 태블릿 `tablet` 768~1023px, 넓은 화면 `desktop` 1024px 이상이다(`portable`은 0~1023px). 시안의 경계(960px, 1080px 등)는 가까운 구간으로 옮긴다. `sm:`·`md:`·`lg:` 같은 접두나 `@custom-variant`로 새 경계를 만들지 않는다(검사가 `responsive-prefix`, `class-not-built`로 알린다). 새로 만든 조각에서는 `portable`과 `mobile`/`tablet`을 섞지 않는다. 원본 조각을 고칠 때도 같다: 그 파일이 이미 `portable`을 쓰면 `mobile`/`tablet`을 새로 더하지 말고 있는 `portable` 분기를 고치거나 `portable`로 더한다(섞으면 굽기가 `responsive_breakpoint_mix`로 알린다). 한 요소에 같은 구간의 `<responsive>`를 둘 두면 `duplicate_node_key`로 굽기가 실패한다.
 - 색은 밝은 테마와 어두운 테마를 짝으로 적는다. 카드, 버튼, 보조 글자는 의미 클래스(`card`, `btn`, `text-muted`)를 쓴다.
 - 한국어 글은 낱말 가운데에서 끊기지 않게 한다. `main.css`의 `@layer base`에 `body { word-break: keep-all; overflow-wrap: break-word; }`를 한 번 적는 것을 기본으로 한다(제목만 막으면 본문이 「살핍니 / 다」처럼 끊긴다). 새 레이아웃을 만들지 않아도 적는다. 원본 화면도 이 규칙에 기댄다(없으면 1440px 주문서의 결제 수단 칸에서 괄호 속 결제 대행사 이름이 낱말 가운데서 끊긴다). 검사 도구가 규칙이 없으면 `korean-break`로 알린다.
 - 화면 문구에는 방문자에게 하는 말만 쓴다. 「주소를 입력해 주세요」, 「실제 정보로 교체해 주세요」 같은 운영자에게 하는 말은 방문자에게 그대로 보인다. 그런 말은 조각의 주석(`<!-- 운영자: … -->`)에 쓰고(태그 하나 앞에는 주석을 하나만 둘 수 있어, 설명 주석이 이미 있으면 그 안에 줄을 더한다), 화면에는 사실처럼 보이지 않는 일반 안내(「방문 상담은 예약 후 진행합니다」)를 둔다. 사람 이름, 주소, 경력, 연혁 같은 사실은 지어내지 않는다. 고객·회원 수, 영업 햇수, 판매 수처럼 실적·규모를 말하는 숫자도 사실이다. 시안에는 「시안용 예시」 표시가 붙어 있어도 테마에서는 그 표시가 빠져 지어낸 실적이 사실처럼 보이므로, 숫자 구역은 빼거나 시안의 다른 구역에 이미 있는 확인할 수 있는 값(배송 요일, 상자 종류 수, 운영 시간)으로 바꾸고, 실제 숫자를 넣을 자리를 보고의 운영자 할 일에 적는다. 시간표·요금표처럼 짜임은 업종에 꼭 필요하고 값만 사이트마다 다른 표는 시안의 예시 값으로 옮기되, 조각 주석에 「운영자: 실제 값으로 바꾼다」를 적고 보고의 운영자 할 일에 넣는다. 검사 도구가 `operator-note`로 알린다.
@@ -354,7 +354,7 @@ G7_EMAIL=<관리자> G7_PASSWORD=<비밀번호> python tools/check_site.py <site
 
 ## 범위 밖
 
-머리(`Header.tsx`)와 꼬리(`Footer.tsx`)는 React 컴포넌트다. 색은 2단계의 변수로 따라오고, 머리의 한 줄 배치와 메가 메뉴는 1단계의 `apply_header.py`가, 머리 위 안내 띠는 3단계의 조각이 맡는다. 꼬리의 배치(문서 링크 줄, 회사 정보 줄, 저작권 줄)도 `apply_header.py`가 맡는다. 링크와 회사 정보의 이름을 업종에 맞게 바꾸는 법, 회사 정보가 어디서 오는지는 `references/authoring.md` 9절에 있다. 그 밖의 구조(머리 안의 전화 단추, 꼬리의 사회 관계망 아이콘 자리)는 이 스킬이 바꾸지 않는다. 사용자가 요청하면 컴포넌트 수정으로 따로 진행한다. 모바일과 태블릿(1024px 미만)의 머리는 베이스 레이아웃에 따로 있고 원래 한 줄이라 바꾸지 않는다.
+머리(`Header.tsx`)와 꼬리(`Footer.tsx`)는 React 컴포넌트다. 색은 2단계의 변수로 따라오고, 머리의 한 줄 배치와 메가 메뉴는 1단계의 `apply_header.py`가, 머리 위 안내 띠는 3단계의 조각이 맡는다. 꼬리의 배치(문서 링크 줄, 회사 정보 줄, 저작권 줄)도 `apply_header.py`가 맡는다. 링크와 회사 정보의 이름을 업종에 맞게 바꾸는 법, 회사 정보가 어디서 오는지는 `references/authoring.md` 9절에 있다. 그 밖의 구조(머리 안의 전화 단추, 꼬리의 사회 관계망 아이콘 자리)는 이 스킬이 바꾸지 않는다. 사용자가 요청하면 컴포넌트 수정으로 따로 진행한다. 시안의 머리·꼬리 짜임이 한국형과 달라도(머리 위 작은 링크 줄, 꼬리 여러 단) `Header.tsx`, `Footer.tsx`, `HeaderMegaMenu.tsx`와 `main.css`의 하네스 표식 구간을 손으로 고치지 않는다. 다음 `apply_header.py --update`가 이 파일들을 원본에서 다시 만들어 고친 것이 사라진다(`--update --dry-run`이 「바뀔 파일」로 알린다). 꼬리 배치는 도구의 CSS가 `!important`로 정해서 덮어도 잘 듣지 않는다. 다른 점은 보고서의 「시안과 달라진 곳」에 적는다. 모바일과 태블릿(1024px 미만)의 머리는 베이스 레이아웃에 따로 있고 원래 한 줄이라 바꾸지 않는다.
 
 언어팩은 복제하지 않는다. 기본 템플릿의 일본어 번역은 템플릿 폴더가 아니라 따로 묶인 언어팩(`lang-packs/_bundled/g7-template-<기본 템플릿>-ja`)에 있어서, 복제한 테마에는 한국어와 영어만 있다. 일본어를 쓰는 사이트라면 보고에 적는다.
 

@@ -112,7 +112,8 @@ php artisan template:activate <새 식별자>     # 같은 종류의 기존 활�
 ## 6. 스타일 규칙
 
 - 화면 폭 분기는 `<responsive on="mobile|tablet|desktop|portable">`로만 한다. Tailwind 반응형 접두
-  (`sm:`, `md:`, `lg:` 등)는 쓰지 않는다.
+  (`sm:`, `md:`, `lg:` 등)는 쓰지 않는다. 구간 class는 기본 class를 통째로 바꾼다(더하지 않는다). 구간 경계는
+  `mobile` 0~767px, `tablet` 768~1023px, `desktop` 1024px 이상, `portable` 0~1023px다(코어 `ResponsiveManager.ts`).
 - 색은 밝은 테마와 어두운 테마를 짝으로 적는다(`bg-white dark:bg-gray-800`).
 - 같은 모양을 여러 곳에 반복해 적지 않고 템플릿 CSS의 의미 클래스를 쓴다. 여백·배치 유틸리티는 그 옆에 적는다.
 - 빈 `class=""`와 정의 없는 클래스 이름을 쓰지 않는다.
