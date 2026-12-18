@@ -147,6 +147,32 @@ class FakeClient:
         return {"data": {"positions": [HOME]}} if method == "GET" else {"data": {}}
 
 
+class PagedClient:
+    """배너 목록을 한 쪽에 per_page 개씩 나눠 돌려준다(플러그인 API 와 같은 pagination 모양)."""
+
+    def __init__(self, total, per_page=20):
+        self.rows = [{"id": n, "position": "home_hero", "status": "inactive", "title_localized": f"배너 {n}"} for n in range(1, total + 1)]
+        self.per_page = per_page
+        self.paths = []
+
+    def send_json(self, method, path, payload=None):
+        self.paths.append(path)
+        page = int(path.split("page=")[1]) if "page=" in path else 1
+        last = max(1, -(-len(self.rows) // self.per_page))
+        start = (page - 1) * self.per_page
+        return {"data": {"data": self.rows[start:start + self.per_page], "pagination": {"current_page": page, "last_page": last}}}
+
+
+@pytest.mark.parametrize("total", [0, 20, 22, 45])
+def test_list_reads_every_page(total):
+    client = PagedClient(total)
+
+    rows = hb.list_banners(client)
+
+    assert [row["id"] for row in rows] == list(range(1, total + 1))
+    assert len(client.paths) == max(1, -(-total // 20))
+
+
 def test_list_shows_each_position_with_its_settings():
     assert hb.format_position_settings([HOME]) == [
         "위치 설정",

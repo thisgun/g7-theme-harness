@@ -13,7 +13,7 @@
     python tools/hero_banner.py --off <번호>                     그 배너를 끔(지우지 않음)
     python tools/hero_banner.py --on <번호>                      끈 배너를 다시 켬
     python tools/hero_banner.py --delete <번호>                  그 배너를 지움(되돌릴 수 없음)
-    python tools/hero_banner.py --list                           등록된 배너의 번호, 위치, 상태, 제목과 위치별 설정
+    python tools/hero_banner.py --list                           등록된 배너 전부(쪽을 넘겨)의 번호, 위치, 상태, 제목과 위치별 설정
     python tools/hero_banner.py --settings <위치> <키=값>...      그 위치의 설정만 바꿈(배너는 그대로).
                                                                  예: --settings home_hero width=content header_overlay=false
 
@@ -340,8 +340,15 @@ def delete(client: Client, banner_id: int) -> dict:
 
 
 def list_banners(client: Client) -> list:
-    data = client.send_json("GET", f"{PLUGIN_API}/banners").get("data") or {}
-    return data.get("data") or []
+    """배너 전부 — API 가 한 쪽에 20개씩 주므로 pagination.last_page 까지 넘겨 받는다."""
+    rows: list = []
+    page, last_page = 1, 1
+    while page <= last_page:
+        data = client.send_json("GET", f"{PLUGIN_API}/banners?page={page}").get("data") or {}
+        rows.extend(data.get("data") or [])
+        last_page = int((data.get("pagination") or {}).get("last_page") or 1)
+        page += 1
+    return rows
 
 
 def format_rows(rows: list) -> list:
