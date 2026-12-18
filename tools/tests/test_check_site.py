@@ -214,3 +214,27 @@ def test_main_stops_before_opening_a_browser_when_a_path_is_mangled(capsys):
 def test_uses_an_ordinary_browser_user_agent():
     assert "Headless" not in cs.BROWSER_USER_AGENT
     assert "Chrome/" in cs.BROWSER_USER_AGENT
+
+
+FAINT_PAGE = """<!doctype html><html><body style="background:#fff;margin:0">
+<header style="background:#2a1d15"><span style="color:#3f2c1f;font-size:14px">머리 글자 흐림</span></header>
+<main><p style="color:#eeeeee;font-size:14px">본문 글자 흐림</p></main>
+<footer style="background:#2a1d15;padding:20px"><div data-footer-bottom><button type="button" style="background:transparent;border:0"><span style="color:#3f2c1f;font-size:14px">KRW 통화</span></button></div>
+<nav><a href="/terms" style="color:#3a2a20;font-size:14px">이용약관 링크</a></nav></footer>
+</body></html>"""
+
+
+def test_contrast_survey_measures_footer_text_but_not_the_header():
+    # 짙은 꼬리 위 통화·언어 단추가 1.2 대비로 묻혀도 통과하던 것 — 꼬리는 단색 바탕이라 잴 수 있다. 머리는 히어로 그림 위라 뺀다
+    sync_api = pytest.importorskip("playwright.sync_api")
+    with sync_api.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": 1200, "height": 800})
+            page.set_content(FAINT_PAGE)
+            faint = " ".join(page.evaluate(cs.SURVEY_JS, [list(cs.KEY_ROOTS)])["faint"])
+        finally:
+            browser.close()
+
+    assert "본문 글자" in faint and "KRW 통화" in faint and "이용약관 링크" in faint
+    assert "머리 글자" not in faint

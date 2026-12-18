@@ -1,6 +1,7 @@
 """apply_header 의 구간 갈아 끼우기 시험(기본 템플릿의 표식 문장만 가진 작은 본보기로 본다)."""
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -475,3 +476,13 @@ def test_every_fragment_the_tool_reads_exists():
     for name in ("DIAGRAM", "STATE", "EFFECTS", "SEARCH_HANDLER", "RENDER_HEAD", "RENDER_TAIL", "GUEST",
                  "FOOTER_IMPORTS", "FOOTER_PROPS", "FOOTER_ARGS", "FOOTER_SETUP", "FOOTER_UTILITIES", "CSS", "LAYOUT_ATTRS"):
         assert fragments[name].strip()
+
+
+def test_footer_bottom_controls_follow_the_footer_text_color(template):
+    # 머리에서 꼬리 맨 아래 줄로 옮긴 통화·언어 단추는 자기 회색 글자를 가져서, 테마가 꼬리를 짙게 하면 묻혔다(대비 1.2)
+    ah.apply_one_row_header(template)
+    style = read(template, ah.STYLE_FILE)
+    block = style[style.index("g7-harness:one-row-header:begin"):style.index("g7-harness:one-row-header:end")]
+
+    assert re.search(r"footer \[data-footer-bottom\] button\s*\{[^}]*color:\s*inherit", block)
+    assert re.search(r"footer \[data-footer-bottom\] button:hover\s*\{[^}]*currentColor", block)

@@ -11,7 +11,7 @@
     b-rawkey    번역 키 원문이 화면에 그대로 보임
     b-hidden    등장 연출을 단 요소가 맨 아래까지 내려도 숨은 채 남음
     b-edge      바탕색이 있는 큰 면 안의 글이 면의 왼쪽이나 오른쪽 끝에 붙음(안쪽 여백 없음)
-    b-contrast  화면에 그려진 글자색과 바탕색의 대비가 4.5(큰 글자 3) 미만(그림 위 글자, 머리, 꼬리는 빼고 본다)
+    b-contrast  화면에 그려진 글자색과 바탕색의 대비가 4.5(큰 글자 3) 미만(그림 위 글자, 머리, 꼬리 밖의 nav 는 빼고 본다. 꼬리는 본다)
     b-empty-heading  읽을 것이 없는 제목(h1~h6). 크기가 0 이어도 화면 읽기 프로그램은 빈 제목으로 읽는다
     b-word-break     keep-all 이 걸린 낱말이 두 줄에 걸쳐 끊김(칸이 낱말보다 좁다. 「무료 / 배송」, 「38,00 / 0원」)
     b-korean-break   keep-all 이 안 걸린 한국어가 낱말 가운데서 끊김(「확인하 / 세요」. main.css 의 body 규칙이 없다)
@@ -113,6 +113,9 @@ SURVEY_JS = """([keyRoots]) => {
   const nearPage = (el) => { const c = rgb(getComputedStyle(el).backgroundColor);
     return c.length === 3 && pageRgb.length === 3 && c.reduce((sum, v, i) => sum + Math.abs(v - pageRgb[i]), 0) < 30; };
   const chrome = (el) => !!el.closest('header, footer, nav, .g7-site-header, [role="dialog"]');
+  // 대비는 꼬리도 잰다(단색 바탕이라 잴 수 있고, 짙은 꼬리 위 통화·언어 단추가 묻혀도 통과하던 것). 머리는 히어로 그림 위라,
+  // 꼬리 밖의 nav 는 메가 메뉴 판·서랍이라 뺀다
+  const contrastSkip = (el) => !!el.closest('header, .g7-site-header, [role="dialog"]') || (!!el.closest('nav') && !el.closest('footer'));
   const leaves = (box) => [...box.querySelectorAll('p, h1, h2, h3, h4, li, dd, dt, span')]
     .filter((t) => t.children.length === 0 && (t.textContent || '').trim().length > 1 && shown(t, 1));
   const edges = blocks.filter(([el, r]) => r.width >= 320 && r.width < window.innerWidth - 2 && r.height >= 120 && !chrome(el)
@@ -127,7 +130,7 @@ SURVEY_JS = """([keyRoots]) => {
       if (s.backgroundImage !== 'none') return null; if (painted(n)) return rgb(s.backgroundColor); }
     return rgb(getComputedStyle(document.body).backgroundColor); };
   const faint = [...document.querySelectorAll('p, h1, h2, h3, h4, li, dd, dt, td, th, label, span, a')]
-    .filter((t) => t.children.length === 0 && (t.textContent || '').trim().length > 1 && shown(t, 1) && !chrome(t) && !inSlider(t)
+    .filter((t) => t.children.length === 0 && (t.textContent || '').trim().length > 1 && shown(t, 1) && !contrastSkip(t) && !inSlider(t)
       && !t.closest('[aria-hidden="true"], [disabled], .sr-only'))
     .map((t) => { const s = getComputedStyle(t); const fg = rgb(s.color); const bg = backdrop(t);
       if (!bg || alpha(s.color) < 1 || parseFloat(s.opacity) < 1) return null;

@@ -426,6 +426,16 @@ footer [data-footer-bottom] {
   padding-top: 1.5rem !important;
 }
 
+/* 맨 아래 줄로 옮긴 통화·언어 선택 단추는 자기 회색 글자(text-gray-600·700)를 가져서, 테마가 꼬리를 짙게 하면 묻힌다.
+   꼬리의 글자색을 따르게 하고, 올렸을 때의 바탕도 그 색을 옅게 써서 밝은 꼬리와 짙은 꼬리 모두에 맞춘다 */
+footer [data-footer-bottom] button {
+  color: inherit;
+}
+
+footer [data-footer-bottom] button:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
 #user_global_footer_slot:has(#ecommerceFooterBusinessInfo) {
   background: var(--color-gray-50);
 }
