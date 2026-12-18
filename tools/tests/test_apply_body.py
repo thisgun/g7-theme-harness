@@ -215,6 +215,17 @@ def test_card_is_rebuilt_from_base_with_korean_layout(folders):
     assert "// 상세로 가는 카드는 링크" in card
 
 
+def test_card_draws_an_image_icon_when_the_product_has_no_photo(folders):
+    # 원본 카드는 사진 주소가 없어도 <Img> 를 그려 깨진 그림의 대체 글이 보였다
+    template, _ = folders
+    ab.apply_body(template)
+    card = read(template, ab.CARD_FILE)
+    test = read(template, ab.CARD_TEST_FILE)
+
+    assert "product.thumbnail_url ? (" in card and "data-product-photo-missing" in card and '<Icon name="image"' in card
+    assert "data-product-photo-missing" in test
+
+
 def test_card_test_swaps_the_star_block(folders):
     template, _ = folders
     ab.apply_body(template)

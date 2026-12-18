@@ -19,14 +19,21 @@
   const content = (
     <>
       <Div className="g7-product-card-media relative aspect-square overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-800">
-        <Img
-          src={product.thumbnail_url}
-          alt={displayName}
-          className={`w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105 ${isNotOnSale ? 'opacity-60 grayscale' : ''}`}
-          // 카드 표시 폭은 최대 약 315px — md(가로 640)에 2배 밀도는 srcset 의 lg
-          thumbPreset="md"
-          loading="lazy"
-        />
+        {/* 사진 주소가 없는 상품은 <Img> 대신 그림 아이콘 자리 — 그리면 깨진 그림의 대체 글(상품 이름)이 칸에 찍힌다 */}
+        {product.thumbnail_url ? (
+          <Img
+            src={product.thumbnail_url}
+            alt={displayName}
+            className={`w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105 ${isNotOnSale ? 'opacity-60 grayscale' : ''}`}
+            // 카드 표시 폭은 최대 약 315px — md(가로 640)에 2배 밀도는 srcset 의 lg
+            thumbPreset="md"
+            loading="lazy"
+          />
+        ) : (
+          <Div data-product-photo-missing="" className="w-full h-full flex items-center justify-center text-gray-400 dark:text-gray-500">
+            <Icon name="image" className="text-[2.5rem]" aria-hidden="true" />
+          </Div>
+        )}
         {isNotOnSale && (
           <Span className="absolute left-2 bottom-2 px-2 py-1 rounded-sm bg-gray-900/85 text-white text-xs font-semibold">
             {product.sales_status_label ?? product.sales_status}
@@ -136,6 +143,12 @@
       );
       expect(screen.queryByText('30%')).not.toBeInTheDocument();
       expect(screen.getByText('품절')).toBeInTheDocument();
+    });
+
+    it('사진이 없는 상품은 깨진 그림 대신 그림 아이콘 자리를 그린다', () => {
+      const { container } = render(<ProductCard product={{ ...baseProduct, thumbnail_url: '' }} />);
+      expect(container.querySelector('.g7-product-card-media img')).toBeNull();
+      expect(container.querySelector('.g7-product-card-media [data-product-photo-missing]')).not.toBeNull();
     });
   });
 
