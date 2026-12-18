@@ -20,6 +20,8 @@
     5. 건수 줄의 번역 키(board.list_total, board.list_page)를 ko/en 에 없을 때만 더한다.
     6. 확장의 색 — 확장(쿠키 안내, 쇼핑몰의 현금영수증·통화 선택·배송지 카드, 주소 찾기…)이 자기 이름의 변수로 따로 든
        파랑·회색을 테마의 같은 단계에 잇는 규칙을 표식 구간 끝에 만든다(EXTENSION_NAMESPACES 에 설치본에서 찾은 것을 더한다).
+    7. 사진 부품(Img.tsx) — 테마에 넣은 사진의 주소(`/api/templates/assets/<식별자>/images/…`)를 서버의 자산 주소 모드에
+       맞춘다. 확장자 없는 모드에서는 `?file=` 꼴로 바꾼다(authoring 1절의 「테마에 넣는 사진」).
 
 상품 카드는 늘 기본 템플릿의 원본에서 다시 만든다(--base, 기본값은 템플릿 폴더 옆의 sirsoft-basic).
 그래서 처음 적용과 갱신이 같은 명령이고 몇 번 돌려도 결과가 같다. 두 파일을 손으로 고친 내용은 사라진다.
@@ -225,6 +227,18 @@ RAIL_HEAD_NEW = (
     "          </H2>\n"
     "        ) : null}\n"
 )
+IMG_FILE = Path("src/components/basic/Img.tsx")
+IMG_SRC_OLD = "  const finalSrc = sited !== undefined && preset ? thumbUrl(sited, preset) : sited;\n"
+# 테마에 넣은 사진(public/images → dist/images)의 주소는 레이아웃이 확장자 꼴로 적는다. 서버가 확장자 없는 자산 주소
+# 모드면 그 꼴이 404 라, 코어가 확장 번들에 열어 둔 변환기로 `?file=` 꼴로 바꾼다(다른 모드에서는 그대로 돌려준다)
+IMG_SRC_NEW = (
+    "  // 테마에 넣은 사진(`/api/templates/assets/<식별자>/images/…`)은 서버의 자산 주소 모드를 따른다 — 확장자 없는\n"
+    "  // 모드면 `?file=` 꼴로 바꾼다(코어 `G7Core.asset.convertToCurrentMode`, 다른 모드에서는 그대로 돌려준다)\n"
+    "  const bundled = sited !== undefined && sited.includes('/api/templates/assets/')\n"
+    "    ? ((window as any).G7Core?.asset?.convertToCurrentMode?.(sited) ?? sited)\n"
+    "    : sited;\n"
+    "  const finalSrc = sited !== undefined && preset ? thumbUrl(sited, preset) : bundled;\n"
+)
 # 글 보기의 겉모양만 바꾸는 자리 — (파일, 옛 글, 새 글). 글 보기 조각에는 비밀글·반응·신고 같은 동작이 촘촘해
 # 통째로 갈아 끼우지 않고, 상자(둥근 모서리·그림자)를 굵은 윗선의 평면으로 바꾸고 상자 안쪽 여백만 줄인다.
 # 테마의 지금 파일에서 바꾸므로 다른 곳을 고친 내용은 남는다. 새 글이 이미 있으면 바꾼 것으로 본다.
@@ -323,6 +337,7 @@ RESTYLES = (
         for relative in (CART_ITEM_FILE, Path("layouts/partials/shop/_checkout_items.g7.html"))
     ),
     *((TAB_FILE, old, new) for old, new in TAB_SWAPS),
+    (IMG_FILE, IMG_SRC_OLD, IMG_SRC_NEW),
 )
 
 SEARCH_TEST_FILE = Path("__tests__/layouts/board-list-search-field.test.tsx")

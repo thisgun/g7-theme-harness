@@ -44,7 +44,7 @@
 시안의 표와 그림 자리는 다음처럼 옮긴다(치과 테마에서 확인한 모양이다).
 
 - **표**(진료시간, 요금, 일정): `<table>`, `<thead>`, `<tbody>`, `<tr>`, `<th>`, `<td>`를 그대로 쓴다. 줄마다 `border-b border-gray-100 dark:border-gray-700`, 칸마다 `py-3 pr-4`를 주고 `card p-6` 안에 넣는다. 칸의 문구도 하나씩 번역 키로 쓴다. 휴대폰 폭에서는 카드 여백만 줄인다(`<responsive on="mobile" class="card p-4"/>`).
-- **그림 자리**(사진, 약도, 인물): 사진이 없다고 빼지 않는다. 색 면과 아이콘으로 자리를 잡아 둔다. 주석에 "사진이 준비되면 이 색 면을 이미지로 바꾼다"고 적는다.
+- **그림 자리**(사진, 약도, 인물): 시안에 실제 사진이 있으면 아래 「테마에 넣는 사진」으로 그 사진을 쓴다. 사진이 없는 자리만 색 면과 아이콘으로 잡아 둔다. 빼지 않는다. 주석에 "사진이 준비되면 이 색 면을 이미지로 바꾼다"고 적는다.
 
 ```html
 <!-- 그림 자리 — 사진이 준비되면 이 색 면을 이미지로 바꾼다 -->
@@ -58,6 +58,31 @@
   본문 바탕이 `bg-gray-50`(어두운 테마 `gray-900`)이라 같은 색의 면은 보이지 않는다. 구역 면과 그림 자리는 포인트 색의 연한 단계(`bg-blue-50`)나 흰 카드(`bg-white`)로 둔다.
 
   인물은 `w-24 h-24 shrink-0 rounded-xl`, 약도는 `h-64 rounded-xl bg-gray-100 dark:bg-gray-800`처럼 크기만 바꾼다. 아이콘 크기의 대괄호 값은 `text-[2rem]`, `text-[2.5rem]`, `text-[4rem]`만 쓸 수 있다(원본 CSS가 이 셋만 등록해 둔다).
+- **테마에 넣는 사진**(시안의 실제 사진을 홈 구역에 쓸 때):
+  - 파일은 테마의 `public/images/`에 둔다. 빌드가 `dist/`를 `vendor`만 남기고 지운 뒤 `public/`을 `dist/`로 옮기므로, `dist/`에 직접 넣으면 다음 빌드에서 사라진다. 형식은 jpg, png, webp다.
+  - 레이아웃에는 주소를 `src="/api/templates/assets/<식별자>/images/<파일>"`로 적는다. 레이아웃 식은 `G7Core`에 닿지 못해 주소를 만드는 함수를 부를 수 없다. 확장자 없는 자산 주소 모드의 서버와 하위 폴더 설치는 사진 부품(`Img.tsx`)이 맞춘다(`apply_body.py`의 7번).
+  - `<img>`에는 `width`·`height`(원본 픽셀), `alt`, `loading="lazy"`, `decoding="async"`, `class="h-full w-full object-cover"`를 준다. `alt`는 꾸밈 사진이면 비우고, 내용을 보여 주는 사진이면 번역 키로 쓴다. 첫 화면에 보이는 사진만 `loading="eager"`로 둔다.
+  - `<img>`는 빈 요소라 폭마다 바뀌는 크기는 감싼 칸에 준다. 이 템플릿에는 `figure`·`figcaption` 부품이 없으니 `div`와 `p`로 쓴다.
+  - 사진 위에 글을 얹을 때, 넓은 화면에서는 사진을 한쪽에 두고 글 쪽만 짙은 면으로 덮는다. 휴대폰에서는 사진을 위에, 글을 아래 단색 면에 둔다. 사진 전체를 덮지 않는다.
+  - 새로 쓴 클래스(`aspect-4/5`, 그라데이션 위치 `from-45%` 등)가 `safelist.txt`에 없으면 CSS에 생기지 않는다. 빌드한 `dist/css/components.css`에서 찾아보고, 없으면 `src/styles/safelist.txt`의 하네스 표식 구간 밖에 더한다.
+  - 반영한 뒤 사진 주소가 200과 `image/jpeg`로 오는지 확인한다.
+
+```html
+<!-- 계절 기획전 — 넓은 화면은 사진을 오른쪽에 두고 글 쪽만 덮는다. 휴대폰은 사진 위, 글 아래 -->
+<div class="relative overflow-hidden rounded-3xl bg-blue-900 text-blue-50">
+  <div class="absolute inset-y-0 right-0 w-3/5">
+    <responsive on="mobile" class="relative h-56 w-full"/>
+    <img src="/api/templates/assets/acme-shop/images/season.jpg" width="1024" height="576" alt="" loading="lazy" decoding="async" class="h-full w-full object-cover"/>
+  </div>
+  <div aria-hidden="true" class="absolute inset-0 bg-gradient-to-r from-blue-900 from-45% via-blue-900/60 via-60% to-transparent to-80%">
+    <responsive on="mobile" class="hidden"/>
+  </div>
+  <div class="relative max-w-xl px-12 py-16">
+    <responsive on="mobile" class="relative px-6 pt-6 pb-10"/>
+    <h2 class="font-serif text-3xl font-bold text-white break-keep">$t:home.season.title</h2>
+  </div>
+</div>
+```
 - **인용문과 약력**: 인용문은 왼쪽 선(`border-l-2 border-blue-600 dark:border-blue-400 pl-3`), 약력은 `<ul class="space-y-1 text-sm …">`로 둔다.
 - **휴대폰 폭**: 사진 자리와 글을 가로로 놓은 카드(`flex items-start gap-5`)는 휴대폰에서 위아래로 쌓는다(`<responsive on="mobile" class="card p-5 flex flex-col items-start gap-4"/>`). 그대로 두면 글이 좁은 칸에 갇힌다. 표는 휴대폰에서 글자를 한 단계 줄인다(`<responsive on="mobile" class="w-full text-left text-sm"/>`를 `<table>`의 첫 자식으로). 구역을 만든 뒤 375px에서 한 번 본다.
 - **높이가 다른 두 칸**: 표와 짧은 카드처럼 높이가 크게 다른 것을 나란히 두면 짧은 쪽 아래가 비어 보인다. 짧은 쪽에 관련 내용을 더 두어 높이를 맞추거나(진료시간표 옆에 예약 상자와 야간·토요일 안내를 함께), 폭 비율을 바꿔 긴 쪽을 넓힌다. 빈 카드를 세로로 늘려 채우지 않는다.
@@ -334,6 +359,7 @@
 | 상품 상세 | 탭 줄(상품 정보·리뷰·문의)을 폭 전체의 같은 칸으로, 위에 굵은 선, 지금 탭 굵게. 스크롤해도 머리 바로 아래에 붙는다. 1024px 미만은 탭 부품이 펼침 목록이라 붙는 높이만 맞춘다. 사진·구매 칸: 1024px 이상에서 사진 칸을 55%로 넓히고 제목·가격을 키운다. 정보 줄(옵션 값·브랜드·배송)의 이름표 폭을 하나로 맞추고 「배송 정보」 머리글은 화면 읽기 프로그램에만 남긴다. 구매 상자는 상자를 걷어 굵은 윗선 아래에 펼치고, 768px 이상에서 옵션을 「이름표 왼쪽, 선택 칸 오른쪽」 줄로, 총액은 크게, 두 단추는 높게(56px) 둔다. 휴대폰의 선택 시트는 같은 옵션 조각을 쓰지만 표식이 없어 그대로다 | 자리만 바꿈(탭 노드에 `data-ref="productDetailTabs"`, 두 칸 틀·사진 칸·정보 칸·구매 상자에 `data-product-detail`·`data-product-gallery`·`data-product-summary`·`data-product-info`·`data-purchase-card`) + CSS 구간 |
 | 할인율 색(상품 상세·휴대폰 가격·장바구니·주문서) | 원본의 빨강을 테마의 세일 색(`text-sale-600`, 어두운 테마 `sale-400`)으로. 상품 카드와 같은 색이 된다. 세일 색은 테마가 2단계의 `@theme`에 `--color-sale-600`·`400`을 정하면 그 색이고, 정하지 않으면 `main.css` 표식 구간의 `@theme default`가 포인트 색(blue 단계)으로 채운다. 재고 부족·배송 불가 같은 오류 문구의 색은 그대로. 할인율 색은 다섯 곳 모두 도구가 맡는다: 테마가 그 자리의 클래스를 손으로 바꿔 두었어도 다시 돌리면 세일 색으로 맞춘다. 색을 바꾸려면 클래스가 아니라 `--color-sale-*` 값을 바꾼다 | 글자색만 바꿈(할인율 식이 글자 전부인 요소를 찾아 그 글자색 클래스만) |
 | 상품 줄(`ProductRail.tsx`) | 제목이 없으면 빈 `<h2>`를 그리지 않고 넘김 단추만 오른쪽에 둔다(홈의 새 구역처럼 머리글을 바깥 조각이 가질 때). 제목이 있으면 원본 그대로 | 자리만 바꿈 |
+| 사진 부품(`Img.tsx`) | 테마에 넣은 사진의 주소(`/api/templates/assets/<식별자>/images/…`)를 서버의 자산 주소 모드에 맞춘다. 확장자 없는 모드면 `?file=` 꼴로 바꾸고, 다른 주소와 썸네일은 그대로다(1절 「테마에 넣는 사진」) | 자리만 바꿈 |
 | 장바구니·주문서·주문 완료 | 주문 단계(01 장바구니 › 02 주문서 작성 › 03 주문 완료, 지금 단계만 짙게·`aria-current`)와 굵은 선. 장바구니 상품 목록의 그림자를 걷음. 휴대폰 폭에서는 장바구니 한 줄을 감싸 내려 소계를 정보 아래 한 줄로 보냄(원본은 체크·사진·정보·소계가 한 줄이라 375px 에서 정보 칸이 94px 로 줄어 「무료 / 배송」처럼 낱말이 끊겼다). 장바구니·주문서의 배송 정책 줄(정책 이름 · / · 배송비)은 넘치면 다음 줄로 감쌈. 요약 상자는 원본 그대로(원본 시험이 넓은 화면과 휴대폰의 상자 모양이 같은지 잰다). 주문서 왼쪽 칸(주문 상품·할인·적립금·주문자·배송지·결제)은 구획 상자를 걷어 굵은 윗선으로 나누고, 768px 이상에서 입력칸을 「왼쪽 회색 이름표 칸(9rem), 오른쪽 입력칸」 줄로 펼친다. 나란히 놓인 이름·연락처도 한 줄씩 쌓고, 주소 줄 안의 상세 주소처럼 칸 안의 칸은 작은 이름표로 둔다. 휴대폰은 상자만 걷히고 이름표는 위에 쌓인다 | 자리만 바꿈(주문서 왼쪽 칸에 `data-checkout-form="korean"`) + CSS 구간 |
 | 마이페이지(탭이 있는 열세 화면) | 위 서브 비주얼 띠에 회원 요약 줄(인사, 진행 중 주문·쿠폰·적립금·찜 숫자 — `apply_header.py`의 `SubPageHeader`가 그린다). 1024px 이상에서 「왼쪽 메뉴(제목과 세로 탭, 지금 메뉴는 왼쪽 선과 바탕), 오른쪽 본문」. 메뉴 열세 개를 쇼핑(주문내역·취소·반품·교환·적립금·쿠폰·찜·리뷰·상품 문의)·활동(게시판 활동·스크랩·활동기록)·회원 정보(내 정보·배송지·알림)로 묶고, 세로 메뉴에서만 묶음 이름을 작게 보인다(가로 탭 줄과 휴대폰 펼침 목록은 같은 순서로 이름 없이). 기능이 꺼져 탭이 모두 숨은 묶음은 이름도 없다. 시안의 마이페이지가 탭 대여섯 개여도 그누보드7은 화면이 열세 개라 메뉴를 줄이지 않고 이 세 묶음으로 둔다(7단계 대조에서 결함으로 보지 않는다). 탭 줄이 없는 상세 화면(주문 상세, 정보 수정 등)은 그대로 | CSS 구간(열여섯 레이아웃이 모두 「제목 → 탭 줄 `#mypageTabNavigation` → 본문」이라 파일을 고치지 않는다) + 탭 조각의 탭 목록을 통째로 바꿈(`_tab_navigation.g7.html`) + 탭 부품(`TabNavigation.tsx`)에 묶음 이름(`group`) |
 

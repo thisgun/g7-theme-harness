@@ -371,6 +371,16 @@ def test_a_spot_an_earlier_tool_already_swapped_is_brought_to_the_current_text(f
     assert read(template, relative) == f"{new}\n"
 
 
+def test_bundled_photo_src_follows_the_asset_url_mode(folders):
+    template, _ = folders
+    changed = ab.apply_body(template)
+    text = read(template, ab.IMG_FILE)
+    assert ab.IMG_FILE.as_posix() in changed
+    assert "G7Core?.asset?.convertToCurrentMode?.(sited)" in text
+    assert "'/api/templates/assets/'" in text
+    assert "thumbUrl(sited, preset) : bundled;" in text
+
+
 def test_post_view_stops_when_a_spot_is_gone(folders):
     template, _ = folders
     write(template, ab.REPLY_FILE, "<partial>달라진 답글 조각</partial>\n")
