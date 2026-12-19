@@ -286,6 +286,18 @@ html.dark[data-header-overlay-active] .g7-site-header.g7-header-open {
 }
 
 /*
+ * 배너 위가 아닐 때(스크롤한 뒤, 서브 화면) 머리 바탕은 흰색이 아니라 페이지 바탕(회색 50)을 살짝 비치게 따른다.
+ * 흰색이면 미색·회색 바탕의 테마에서 흰 띠가 페이지 위에 떠 보인다. 휴대폰 머리(기본 레이아웃)도 같은 클래스라 함께 따른다.
+ */
+html:not([data-header-overlay-active]) .g7-site-header {
+  background-color: color-mix(in srgb, var(--color-gray-50) 96%, transparent);
+}
+
+html.dark:not([data-header-overlay-active]) .g7-site-header {
+  background-color: color-mix(in srgb, var(--color-gray-900) 96%, transparent);
+}
+
+/*
  * 한 줄 머리의 움직임 — 메가 메뉴와 검색 판(`g7-header-panel`)은 머리 아래에서 펼쳐지듯 열리고, 안의 내용이 뒤따라 떠오른다.
  * 메가 메뉴의 단(`g7-header-panel-item`)은 왼쪽부터 차례로 나온다. 현재 메뉴의 밑줄(`g7-menu-bar`)은 왼쪽에서 자란다.
  * 펼칠 때 clip-path 를 쓰는 까닭: 판을 위로 밀어 올렸다 내리면 머리 줄을 잠깐 덮는다. 끝값의 아래쪽 음수는 그림자 자리다.

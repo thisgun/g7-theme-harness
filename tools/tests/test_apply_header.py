@@ -486,3 +486,13 @@ def test_footer_bottom_controls_follow_the_footer_text_color(template):
 
     assert re.search(r"footer \[data-footer-bottom\] button\s*\{[^}]*color:\s*inherit", block)
     assert re.search(r"footer \[data-footer-bottom\] button:hover\s*\{[^}]*currentColor", block)
+
+
+def test_header_off_the_banner_takes_the_page_background_not_white(template):
+    # 머리가 흰색으로 고정돼 미색 페이지 위에서 흰 띠로 떠 보였다. 휴대폰 머리(기본 레이아웃 것)도 같은 클래스라 함께 따른다
+    ah.apply_one_row_header(template)
+    style = read(template, ah.STYLE_FILE)
+    block = style[style.index("g7-harness:one-row-header:begin"):style.index("g7-harness:one-row-header:end")]
+
+    assert re.search(r"html:not\(\[data-header-overlay-active\]\) \.g7-site-header\s*\{[^}]*var\(--color-gray-50\)", block)
+    assert re.search(r"html\.dark:not\(\[data-header-overlay-active\]\) \.g7-site-header\s*\{[^}]*var\(--color-gray-900\)", block)
