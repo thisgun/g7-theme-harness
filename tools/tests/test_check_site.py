@@ -371,3 +371,14 @@ def test_parallel_survey_reports_the_same_findings_in_the_same_order_as_one_by_o
 
     assert parallel == one_by_one
     assert [(item.key, item.path, item.width) for item in parallel] == [("b-overflow", "/wide", 375), ("b-overflow", "/wide", 1024)]
+
+
+def test_json_tour_keeps_stdout_a_plain_list_and_prints_the_seen_paths_to_stderr(monkeypatch, capsys):
+    # 스킬은 첫 결과를 --json 으로 남기고 보고에 「본 경로」 줄을 적으라 하는데, --json 출력에 그 줄이 없어 검사를 두 번 돌렸다
+    capture_run(monkeypatch)
+
+    assert cs.main(["http://example.test", "--tour", "--path", ".", "--path", "shop/cart", "--json"]) == 0
+
+    out, err = capsys.readouterr()
+    assert json.loads(out) == []
+    assert "본 경로: /  /shop/cart" in err

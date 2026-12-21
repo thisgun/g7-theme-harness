@@ -717,6 +717,14 @@ def run(
     return survey_all(base_url, checks, state, workers), paths
 
 
+def tour_lines(paths: list, credentials) -> list:
+    """둘러보기에서 본 경로 줄과, 장바구니는 봤는데 주문서에 못 들어갔으면 그 까닭 줄."""
+    lines = ["본 경로: " + "  ".join(paths)]
+    if checkout_path(paths) and not any(path.endswith("/checkout") for path in paths):
+        lines.append(CHECKOUT_UNSEEN if credentials else "주문서: 보지 못함(--login 으로 로그인해야 들어간다)")
+    return lines
+
+
 def use_utf8_output() -> None:
     """Windows 콘솔(cp949)에서도 한글 출력이 깨지지 않게 한다."""
     for stream in (sys.stdout, sys.stderr):
@@ -785,6 +793,9 @@ def main(argv: list | None = None) -> int:
         return 2
     if args.json:
         print(json.dumps([asdict(item) for item in found], ensure_ascii=False, indent=2))
+        # 결과 파일(표준 출력)은 지적 목록 그대로 두고, 보고에 적을 본 경로 줄은 오류 출력으로 낸다
+        for line in tour_lines(paths, credentials) if args.tour else []:
+            print(line, file=sys.stderr)
         return 1 if found else 0
     lines = group_findings(found)
     signed = ", 로그인함" if credentials else ""
@@ -792,10 +803,8 @@ def main(argv: list | None = None) -> int:
         print(f"검사 대상: 앞 결과에서 지적이 난 화면 {len(pairs)}개({', '.join(f'{p} {w}px' for p, w in pairs)})" + signed)
     else:
         print(f"검사 대상: 경로 {len(paths)}개 × 폭 {len(widths)}개({'·'.join(str(w) for w in widths)}px)" + signed)
-    if args.tour:
-        print("본 경로: " + "  ".join(paths))
-        if checkout_path(paths) and not any(path.endswith("/checkout") for path in paths):
-            print(CHECKOUT_UNSEEN if credentials else "주문서: 보지 못함(--login 으로 로그인해야 들어간다)")
+    for line in tour_lines(paths, credentials) if args.tour else []:
+        print(line)
     for line in lines:
         print(line)
     print(f"오류 {len(lines)}개")
