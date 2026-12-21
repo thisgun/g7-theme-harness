@@ -22,6 +22,8 @@
        파랑·회색을 테마의 같은 단계에 잇는 규칙을 표식 구간 끝에 만든다(EXTENSION_NAMESPACES 에 설치본에서 찾은 것을 더한다).
     7. 사진 부품(Img.tsx) — 테마에 넣은 사진의 주소(`/api/templates/assets/<식별자>/images/…`)를 서버의 자산 주소 모드에
        맞춘다. 확장자 없는 모드에서는 `?file=` 꼴로 바꾼다(authoring 1절의 「테마에 넣는 사진」).
+    8. 홈 본문의 좌우 여백(layouts/home.g7.html) — 원본은 본문 상자 여백 안에 컨테이너 좌우 여백을 한 번 더 둬서 본문이 머리
+       로고보다 안쪽(데스크톱 32px)에서 시작한다. 컨테이너는 위아래 여백만 두고, 히어로 글 상자 값도 본문 상자 값 한 번으로(RESTYLES 표).
 
 상품 카드는 늘 기본 템플릿의 원본에서 다시 만든다(--base, 기본값은 템플릿 폴더 옆의 sirsoft-basic).
 그래서 처음 적용과 갱신이 같은 명령이고 몇 번 돌려도 결과가 같다. 두 파일을 손으로 고친 내용은 사라진다.
@@ -240,6 +242,30 @@ IMG_SRC_NEW = (
     "    : sited;\n"
     "  const finalSrc = sited !== undefined && preset ? thumbUrl(sited, preset) : bundled;\n"
 )
+# 홈 본문의 좌우 여백 — 홈은 공통 틀의 본문 상자(main_content: px-4, 데스크톱 max-w-7xl mx-auto px-8) 안에 들어가는데, 원본은
+# 그 안의 컨테이너에 좌우 여백(px-4 · 태블릿 px-6 · 데스크톱 px-8)을 한 번 더 둔다. 그래서 본문이 머리 로고보다 데스크톱 32px ·
+# 태블릿 24px · 휴대폰 16px 안쪽에서 시작하고 휴대폰 글 칸이 32px 좁아진다. 컨테이너는 위아래 여백만 두고, 두 여백을 더한
+# 값으로 맞춰 둔 히어로 글 상자(home_hero 의 contentClass)도 본문 상자 값 한 번으로(쇼핑몰 메인 shop_hero 와 같은 값) 바꾼다.
+# 테마가 홈 구역을 새로 짜도 이 세 자리(설명 주석, 히어로 자리 줄, 컨테이너 줄과 그 폭 분기 두 줄)는 원본 그대로 남는다
+HOME_FILE = Path("layouts/home.g7.html")
+HOME_HERO_OLD = (
+    "      홈 본문은 _user_base main_content 여백(px-4, 데스크톱 px-8) 안에 아래 컨테이너 여백(px-4, 태블릿 px-6, 데스크톱 px-8)을 한 번 더 두므로,\n"
+    "      히어로가 카드 영역과 같은 폭이 되게 두 여백을 더한 값을 넘긴다(휴대폰 32px · 태블릿 40px · 데스크톱 64px). 폭마다 바뀌는 값은 Tailwind 폭 접두가 아니라\n"
+    "      기기별 속성(contentClass 기본 · contentClassTablet 태블릿 · contentClassDesktop 데스크톱)으로 넘기고, 조각이 엔진 responsive 로 고른다 -->\n"
+    '    <extension-point name="home_hero" data-ref="home_hero_slot" contentClass="px-8" contentClassTablet="px-10" contentClassDesktop="max-w-7xl mx-auto px-16">\n'
+)
+HOME_HERO_NEW = (
+    "      홈 본문은 _user_base main_content 여백(px-4, 데스크톱 px-8) 한 번만 쓴다 — 아래 컨테이너는 위아래 여백만 두어 본문이 머리 로고·꼬리와\n"
+    "      같은 선에서 시작한다(한국형 본문, apply_body.py). 히어로도 본문 상자와 같은 값을 넘겨 글 상자가 같은 선에 선다(휴대폰·태블릿 16px · 데스크톱 32px).\n"
+    "      폭마다 바뀌는 값은 Tailwind 폭 접두가 아니라 기기별 속성(contentClass 기본 · contentClassDesktop 데스크톱)으로 넘기고, 조각이 엔진 responsive 로 고른다 -->\n"
+    '    <extension-point name="home_hero" data-ref="home_hero_slot" contentClass="px-4" contentClassDesktop="max-w-7xl mx-auto px-8">\n'
+)
+HOME_CONTAINER_OLD = (
+    '    <container data-type="layout" class="py-6 px-4">\n'
+    '      <responsive on="tablet" class="py-6 px-6"/>\n'
+    '      <responsive on="desktop" class="py-6 px-8"/>\n'
+)
+HOME_CONTAINER_NEW = '    <container data-type="layout" class="py-6">\n'
 # 글 보기의 겉모양만 바꾸는 자리 — (파일, 옛 글, 새 글). 글 보기 조각에는 비밀글·반응·신고 같은 동작이 촘촘해
 # 통째로 갈아 끼우지 않고, 상자(둥근 모서리·그림자)를 굵은 윗선의 평면으로 바꾸고 상자 안쪽 여백만 줄인다.
 # 테마의 지금 파일에서 바꾸므로 다른 곳을 고친 내용은 남는다. 새 글이 이미 있으면 바꾼 것으로 본다.
@@ -346,12 +372,46 @@ RESTYLES = (
         '<div class="mb-6">\n        <h1 class="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">',
         '<div data-shop-list-title="" class="mb-6">\n        <h1 class="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">',
     ),
+    (HOME_FILE, HOME_HERO_OLD, HOME_HERO_NEW),
+    (HOME_FILE, HOME_CONTAINER_OLD, HOME_CONTAINER_NEW),
 )
 
 SEARCH_TEST_FILE = Path("__tests__/layouts/board-list-search-field.test.tsx")
 # 원본 시험이 기본 목록의 구조(검색 줄을 오른쪽으로 미는 ml-auto)를 모집단에 있어야 한다고 본다. 한국형 목록은 검색을
 # 목록 아래 가운데로 옮겨 그 자리가 없으므로, 같은 뜻(검색칸의 폭 분기가 모집단에 있다)을 새 자리로 잰다.
 THUMB_TEST_FILE = Path("__tests__/layouts/thumbnail-preset-layouts.test.tsx")
+# 원본 시험이 홈 컨테이너의 좌우 여백과 그 두 배인 히어로 값을 그대로 잰다. 홈 본문의 여백을 한 번으로 줄였으므로(HOME_FILE)
+# 같은 뜻(히어로 글 상자가 아래 본문과 같은 폭)을 「컨테이너는 위아래 여백만, 히어로는 본문 상자 값」으로 잰다
+HERO_TEST_FILE = Path("__tests__/layouts/hero-extension-points.test.tsx")
+HERO_TEST_OLD = (
+    "    // 홈 본문은 공통 틀 본문 상자(px-4 · 데스크톱 max-w-7xl mx-auto px-8) 안에 컨테이너 여백을 한 번 더 둔다 —\n"
+    "    // 히어로는 두 여백을 더한 값이라야 아래 카드 줄과 같은 폭이 된다(휴대폰 16+16 · 태블릿 16+24 · 데스크톱 32+32)\n"
+    "    const main = mainContent();\n"
+    "    expect(main.props.className).toContain('px-4');\n"
+    "    expect(main.responsive.desktop.props.className).toContain('max-w-7xl mx-auto px-8');\n"
+    "    const container = (home.slots.content as Node[])[0];\n"
+    "    expect(container.name).toBe('Container');\n"
+    "    expect(container.props.className).toBe('py-6 px-4');\n"
+    "    expect(container.responsive.tablet.props.className).toBe('py-6 px-6');\n"
+    "    expect(container.responsive.desktop.props.className).toBe('py-6 px-8');\n"
+    "    // 폭마다 다른 값은 Tailwind 폭 접두(md:)가 아니라 기기별 속성으로 넘긴다 — 히어로 조각이 엔진 responsive 로 고른다\n"
+    "    expect(top[0].props).toEqual({ contentClass: 'px-8', contentClassTablet: 'px-10', contentClassDesktop: 'max-w-7xl mx-auto px-16' });\n"
+)
+HERO_TEST_NEW = (
+    "    // 홈 본문은 공통 틀 본문 상자(px-4 · 데스크톱 max-w-7xl mx-auto px-8)의 여백 한 번만 쓴다 — 컨테이너는 위아래 여백만 두어\n"
+    "    // 본문이 머리 로고·꼬리와 같은 선에서 시작하고, 히어로도 본문 상자와 같은 클래스를 넘긴다(한국형 본문, apply_body.py)\n"
+    "    const main = mainContent();\n"
+    "    expect(main.props.className).toContain('px-4');\n"
+    "    expect(main.responsive.desktop.props.className).toContain('max-w-7xl mx-auto px-8');\n"
+    "    const container = (home.slots.content as Node[])[0];\n"
+    "    expect(container.name).toBe('Container');\n"
+    "    expect(container.props.className).toBe('py-6');\n"
+    "    expect(container.responsive ?? {}).toEqual({});\n"
+    "    // 폭마다 다른 값은 Tailwind 폭 접두(md:)가 아니라 기기별 속성으로 넘긴다 — 히어로 조각이 엔진 responsive 로 고른다\n"
+    "    expect(top[0].props).toEqual({ contentClass: 'px-4', contentClassDesktop: 'max-w-7xl mx-auto px-8' });\n"
+    "    expect(main.props.className).toContain(top[0].props.contentClass);\n"
+    "    expect(main.responsive.desktop.props.className).toContain(top[0].props.contentClassDesktop);\n"
+)
 TEST_SWAPS = (
     # 마이페이지 메뉴를 쇼핑·활동·회원 정보로 묶어 순서가 바뀌었다. 원본의 다른 순서 규칙(취소는 주문 바로 뒤, 적립금은
     # 주문과 찜 사이, 스크랩은 게시판 바로 뒤)은 새 순서에서도 지킨다
@@ -381,6 +441,7 @@ TEST_SWAPS = (
         "        // 검색 줄을 오른쪽으로 미는 자리가 모집단에 들어 있다.\n        expect(tokens).toContain('ml-auto');",
         "        // 목록 아래 가운데 검색칸의 폭 분기가 모집단에 들어 있다(한국형 목록, apply_body.py).\n        expect(tokens).toContain('w-64');",
     ),
+    (HERO_TEST_FILE, HERO_TEST_OLD, HERO_TEST_NEW),
 )
 
 # 할인율 색 — 원본은 늘 빨강이라 테마마다 같은 색이다. 테마의 포인트 색(이 템플릿에서 blue 단계가 곧 포인트 색)으로 바꿔

@@ -525,6 +525,28 @@ def test_files_saved_with_windows_line_endings_are_not_rewritten(folders):
     assert ab.apply_body(template, dry_run=True) == []
 
 
+def test_home_body_and_hero_text_start_on_the_header_line_with_one_gutter(folders):
+    # 홈 본문이 공통 틀 본문 상자의 좌우 여백 안에 컨테이너 좌우 여백을 한 번 더 두어 머리 로고·꼬리보다 (데스크톱) 32px 안쪽에서
+    # 시작했고(휴대폰에서는 글 칸이 좁아져 줄이 늘었다), 히어로 글 상자도 그 두 여백을 더한 값으로 맞춰져 있었다
+    template, _ = folders
+    home = template / ab.HOME_FILE
+    home.write_text(home.read_text(encoding="utf-8") + '  <include src="partials/home/_acme_best.g7.html"/>\n', encoding="utf-8")
+
+    changed = ab.apply_body(template)
+
+    text = read(template, ab.HOME_FILE)
+    assert ab.HOME_FILE.as_posix() in changed
+    assert '<container data-type="layout" class="py-6">\n' in text
+    assert 'class="py-6 px-' not in text
+    assert 'contentClass="px-4" contentClassDesktop="max-w-7xl mx-auto px-8">' in text
+    assert "contentClassTablet" not in text and "px-16" not in text
+    assert "_acme_best.g7.html" in text
+    hero_test = read(template, ab.HERO_TEST_FILE)
+    assert "toEqual({ contentClass: 'px-4', contentClassDesktop: 'max-w-7xl mx-auto px-8' })" in hero_test
+    assert "toBe('py-6')" in hero_test
+    assert ab.apply_body(template) == []
+
+
 def test_shop_list_title_is_hidden_from_sight_only_when_the_sub_visual_names_the_page(folders):
     # 상품 목록에서 서브 비주얼(「디저트」, 「전체 상품」 탭) 아래에 원본 제목 줄 「쇼핑 / 다양한 상품을 만나보세요」가 또 나왔다
     template, _ = folders
