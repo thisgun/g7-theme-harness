@@ -638,7 +638,8 @@ def apply_body(template: Path, base: Path | None = None, asset_dir: Path = ASSET
     writes = {
         relative: content.encode("utf-8")
         for relative, content in planned.items()
-        if (template / relative).read_bytes() != content.encode("utf-8")
+        # 줄 끝(CRLF·LF)만 다른 파일은 같다고 본다 — Windows 에서 저장한 테마를 다시 쓰지 않게
+        if (template / relative).read_bytes().replace(b"\r\n", b"\n") != content.encode("utf-8").replace(b"\r\n", b"\n")
     }
     if not dry_run:
         for relative, content in writes.items():

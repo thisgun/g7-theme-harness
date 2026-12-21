@@ -83,7 +83,10 @@ def apply_motion(template: Path, asset_dir: Path = ASSET_DIR, dry_run: bool = Fa
     elif update and replace_marked(style, STYLE_MARK, rules, "main.css") != style:
         planned[STYLE_FILE] = replace_marked(style, STYLE_MARK, rules, "main.css")
     script = template / SCRIPT_FILE
-    copy_script = not script.is_file() or (update and script.read_bytes() != (asset_dir / SCRIPT_NAME).read_bytes())
+    # 줄 끝(CRLF·LF)만 다른 스크립트는 같다고 본다 — Windows 에서 저장한 테마를 다시 쓰지 않게
+    copy_script = not script.is_file() or (
+        update and script.read_bytes().replace(b"\r\n", b"\n") != (asset_dir / SCRIPT_NAME).read_bytes().replace(b"\r\n", b"\n")
+    )
     changed = [relative.as_posix() for relative in planned] + ([SCRIPT_FILE.as_posix()] if copy_script else [])
     if dry_run or not changed:
         return changed

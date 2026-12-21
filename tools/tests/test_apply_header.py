@@ -496,3 +496,17 @@ def test_header_off_the_banner_takes_the_page_background_not_white(template):
 
     assert re.search(r"html:not\(\[data-header-overlay-active\]\) \.g7-site-header\s*\{[^}]*var\(--color-gray-50\)", block)
     assert re.search(r"html\.dark:not\(\[data-header-overlay-active\]\) \.g7-site-header\s*\{[^}]*var\(--color-gray-900\)", block)
+
+
+def to_crlf(folder: Path) -> None:
+    for path in folder.rglob("*"):
+        if path.is_file() and path.suffix in {".css", ".json", ".tsx", ".ts", ".html"}:
+            path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+
+
+def test_files_saved_with_windows_line_endings_are_not_reported_as_edited(template, base):
+    # 다른 에이전트가 Windows 에서 CRLF 로 저장한 테마를 검사가 「손으로 고쳤다」고 알려, --update 를 꺼리게 했다
+    ah.apply_one_row_header(template)
+    to_crlf(template)
+
+    assert ah.apply_one_row_header(template, update=True, base=base, dry_run=True) == []

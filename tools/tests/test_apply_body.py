@@ -513,3 +513,13 @@ def test_extension_found_in_the_install_also_follows_the_theme_palette(tmp_path)
 def test_main_reports_failure_with_exit_code(tmp_path, capsys):
     assert ab.main([str(tmp_path / "nope")]) == 1
     assert "template.json" in capsys.readouterr().err
+
+
+def test_files_saved_with_windows_line_endings_are_not_rewritten(folders):
+    template, _ = folders
+    ab.apply_body(template)
+    for path in template.rglob("*"):
+        if path.is_file() and path.suffix in {".css", ".json", ".tsx", ".ts", ".html"}:
+            path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+
+    assert ab.apply_body(template, dry_run=True) == []

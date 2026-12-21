@@ -138,3 +138,12 @@ def test_missing_marker_stops_before_any_file_is_written(template):
 def test_main_reports_failure_with_exit_code_one(tmp_path, capsys):
     assert am.main([str(tmp_path)]) == 1
     assert "template.json" in capsys.readouterr().err
+
+
+def test_files_saved_with_windows_line_endings_are_not_rewritten_on_update(template):
+    am.apply_motion(template)
+    for path in template.rglob("*"):
+        if path.is_file() and path.suffix in {".css", ".json", ".tsx", ".ts", ".html"}:
+            path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+
+    assert am.apply_motion(template, update=True, dry_run=True) == []

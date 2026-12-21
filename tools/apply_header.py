@@ -593,7 +593,8 @@ def plan_update(template: Path, base: Path, fragments: dict) -> dict:
 
 
 def differs(target: Path, content: bytes) -> bool:
-    return not target.is_file() or target.read_bytes() != content
+    """줄 끝(CRLF·LF)만 다른 파일은 같다고 본다 — Windows 에서 저장한 테마를 「손으로 고쳤다」고 알리지 않게."""
+    return not target.is_file() or target.read_bytes().replace(b"\r\n", b"\n") != content.replace(b"\r\n", b"\n")
 
 
 def apply_one_row_header(
