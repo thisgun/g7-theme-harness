@@ -49,7 +49,11 @@ CONTRAST_PAIRS = (
     ("gray-400", "gray-800", "어두운 테마 카드 위 보조 글자"),
     ("gray-400", "gray-900", "어두운 테마 바탕 위 보조 글자"),
     ("#ffffff", "cta-600", "행동 유도 버튼의 흰 글자"),
+    ("red-600", "gray-50", "밝은 바탕의 오류·판매중지 글자(장바구니·주문서)"),
 )
+# 테마가 정하지 않았으면 Tailwind 4 기본값으로 재는 색. 원본 화면은 오류·판매중지 글자에 red-600 을 쓰는데,
+# 테마가 페이지 바탕(gray-50)을 물들이면 기본 빨강이 그 위에서 대비가 모자란다. 짝의 두 색을 모두 테마가 정하지 않았으면 보지 않는다
+TAILWIND_DEFAULTS = {"red-600": "#e7000b"}
 # 운영자에게 하는 말 — 화면 문구에 들어가면 방문자에게 그대로 보인다
 OPERATOR_NOTE = re.compile(r"(?:입력해\s*주세요|입력하세요|교체해\s*주세요|교체하세요|교체해야|바꿔\s*주세요|준비된\s*뒤\s*연결|실제\s*[^\s]+\s*정보로)")
 DEFAULT_ACCENT = "blue"
@@ -408,8 +412,11 @@ def check_contrast(root: Path) -> list:
         if back_name == CTA_SURFACE and cta_ink:
             text_name, usage = cta_ink, "행동 유도 버튼의 글자(.btn-cta 의 color)"
         text_color, back_color = resolve_color(text_name, colors), resolve_color(back_name, colors)
+        if text_color is None and back_color is None:
+            continue  # 템플릿이 두 색을 모두 바꾸지 않았으면 원본 짝이라 보지 않는다
+        text_color, back_color = text_color or TAILWIND_DEFAULTS.get(text_name), back_color or TAILWIND_DEFAULTS.get(back_name)
         if text_color is None or back_color is None:
-            continue  # 템플릿이 이 색을 바꾸지 않았으면 원본 값이라 보지 않는다
+            continue  # 한쪽이 원본 값이고 그 값을 모르면 보지 않는다
         ratio = contrast(text_color, back_color)
         if ratio < MIN_CONTRAST:
             found.append(

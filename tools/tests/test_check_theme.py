@@ -166,6 +166,19 @@ def test_reports_low_contrast_pair_and_skips_colors_the_template_did_not_set(pai
     assert [item.key for item in ck.check_contrast(root)] == ["contrast", "contrast"]
 
 
+def test_reports_default_red_error_text_on_a_tinted_page_and_passes_a_darker_theme_red(pair):
+    # 장바구니·주문서의 「판매중지」는 테마가 정하지 않은 Tailwind 기본 red-600(#e7000b). 미색 페이지(#fbf6ee)에서 대비 4.43 이었다
+    root, _ = pair
+    write(root / "src" / "styles" / "main.css", "@theme {\n  --color-gray-50: #fbf6ee;\n}\n")
+
+    found = ck.check_contrast(root)
+
+    assert keys(found) == ["contrast"]
+    assert "red-600" in found[0].message
+    write(root / "src" / "styles" / "main.css", "@theme {\n  --color-gray-50: #fbf6ee;\n  --color-red-600: #c10007;\n}\n")
+    assert ck.check_contrast(root) == []
+
+
 def test_reports_accent_text_that_passes_on_the_page_but_not_on_a_gray_100_panel(pair):
     root, _ = pair
     write(root / "src" / "styles" / "main.css", "@theme {\n  --color-blue-600: #b4532a;\n  --color-gray-50: #fbfaf7;\n  --color-gray-100: #f3efe8;\n}\n")
