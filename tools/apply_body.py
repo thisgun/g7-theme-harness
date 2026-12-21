@@ -111,6 +111,7 @@ CART_LIST = Path("layouts/partials/shop/_cart_list.g7.html")
 # 장바구니 한 줄 — 원본은 체크·사진·정보·소계가 한 줄이라 375px 에서 정보 칸이 94px 로 줄어 「무료 / 배송」처럼 낱말이 끊겼다.
 # 휴대폰에서는 줄을 감싸 내려 소계를 정보 아래 한 줄로 보낸다(정보 칸 약 180px)
 CART_ITEM_FILE = Path("layouts/partials/shop/_cart_item.g7.html")
+SHOP_INDEX_FILE = Path("layouts/shop/index.g7.html")
 SHIPPING_ROW = 'applied_shipping_policy}}" class='
 # 옛 글은 여는 줄과 그 다음 줄을 함께 잡는다 — 새 글 안에 옛 글이 그대로 들어 있으면 다시 돌릴 때 또 넣는다
 CART_ITEM_ROOT = ('  <div data-testid="cart-item" class="flex gap-4 p-4">\n', "    <!-- 체크박스 -->\n")
@@ -338,6 +339,13 @@ RESTYLES = (
     ),
     *((TAB_FILE, old, new) for old, new in TAB_SWAPS),
     (IMG_FILE, IMG_SRC_OLD, IMG_SRC_NEW),
+    # 상품 목록의 원본 제목 줄(「쇼핑 / 다양한 상품을 만나보세요」) — 서브 비주얼이 구역 이름과 탭을 보여 주면 같은 말을 한 번 더 한다.
+    # 표식만 달고, 서브 비주얼이 있을 때 눈에서만 숨기는 것은 body.css 가 한다(화면 읽기에는 h1 을 남긴다)
+    (
+        SHOP_INDEX_FILE,
+        '<div class="mb-6">\n        <h1 class="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">',
+        '<div data-shop-list-title="" class="mb-6">\n        <h1 class="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">',
+    ),
 )
 
 SEARCH_TEST_FILE = Path("__tests__/layouts/board-list-search-field.test.tsx")

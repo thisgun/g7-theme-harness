@@ -523,3 +523,14 @@ def test_files_saved_with_windows_line_endings_are_not_rewritten(folders):
             path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
 
     assert ab.apply_body(template, dry_run=True) == []
+
+
+def test_shop_list_title_is_hidden_from_sight_only_when_the_sub_visual_names_the_page(folders):
+    # 상품 목록에서 서브 비주얼(「디저트」, 「전체 상품」 탭) 아래에 원본 제목 줄 「쇼핑 / 다양한 상품을 만나보세요」가 또 나왔다
+    template, _ = folders
+
+    ab.apply_body(template)
+
+    assert 'data-shop-list-title=""' in read(template, ab.SHOP_INDEX_FILE)
+    style = read(template, ab.STYLE_FILE)
+    assert re.search(r'body:has\(\[data-testid="sub-page-header"\]\) \[data-shop-list-title\]\s*\{[^}]*clip-path:\s*inset\(50%\)', style)
