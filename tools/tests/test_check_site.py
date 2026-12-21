@@ -181,6 +181,116 @@ def test_reports_headings_with_nothing_to_read():
     assert "h2 · 상품 줄" in found[0].message
 
 
+# 사이트 자료의 기본값 — 두 재현 시험과 실제 사이트가 사이트 이름 「그누보드7」, 「[테스트]」 상품, 설치 예시 공지를 그대로 두었는데
+# 테마 검사가 모두 통과해서 아무도 몰랐다. 테마를 고쳐서는 없어지지 않으므로 오류와 따로 운영자 할 일로 알린다
+DEFAULT_SITE = {
+    "title": "인기 상품 - 그누보드7",
+    "lines": ["그누보드7", "Powered by 그누보드7", "[테스트] CBT 일본 결제", "[공지] 서비스 점검 안내", "서버 이전 공지"],
+}
+
+
+def test_reports_default_site_name_test_products_and_sample_posts_as_site_data():
+    found = cs.judge_page("/", 1440, {**CLEAN, "siteTexts": DEFAULT_SITE}, [])
+
+    assert set(keys(found)) == {"b-default-content"}
+    messages = " / ".join(item.message for item in found)
+    assert "탭 제목" in messages and "「그누보드7」" in messages
+    assert "[테스트] CBT 일본 결제" in messages
+    assert "서비스 점검 안내" in messages and "서버 이전 공지" in messages
+    assert all(item.key in cs.SITE_DATA_KEYS for item in found)
+
+
+def test_platform_credit_in_the_footer_is_not_the_site_name():
+    survey = {**CLEAN, "siteTexts": {"title": "보늬제과", "lines": ["Powered by 그누보드7"]}}
+
+    assert cs.judge_page("/", 1440, survey, []) == []
+
+
+def test_renamed_site_without_samples_has_no_site_data_findings():
+    survey = {**CLEAN, "siteTexts": {"title": "보늬제과", "lines": ["보늬제과", "딸기 생크림 케이크"]}}
+
+    assert cs.judge_page("/", 375, survey, []) == []
+
+
+def test_sample_post_titles_come_from_the_board_seeder_notice_list():
+    # 근거: modules/_bundled/sirsoft-board/database/seeders/Sample/PostSampleSeeder.php 의 BOARD_CONTENT_TEMPLATES['notice']
+    for title in ("서비스 점검 안내", "서버 이전 공지", "앱 업데이트 안내", "개인정보 처리방침 변경 안내"):
+        assert title in cs.SAMPLE_POST_TITLES
+    assert len(cs.SAMPLE_POST_TITLES) == 10
+
+
+def site_data(path: str, message: str) -> cs.Finding:
+    return cs.Finding("b-default-content", path, 1440, message)
+
+
+def test_site_data_is_listed_apart_and_does_not_fail_the_run(monkeypatch, capsys):
+    capture_run(monkeypatch, [
+        site_data("/", "사이트 이름이 설치 기본값 「그누보드7」 그대로: 탭 제목"),
+        site_data("/boards", "사이트 이름이 설치 기본값 「그누보드7」 그대로: 탭 제목"),
+        cs.Finding("b-default-content", "/", 375, "사이트 이름이 설치 기본값 「그누보드7」 그대로: 탭 제목"),
+    ])
+
+    assert cs.main(["http://example.test"]) == 0
+
+    out = capsys.readouterr().out.strip().splitlines()
+    assert out[-1].startswith("오류 0개") and "사이트 자료 1개" in out[-1]
+    listed = [line for line in out if line.startswith("[b-default-content]")]
+    assert listed == ["[b-default-content] 사이트 이름이 설치 기본값 「그누보드7」 그대로: 탭 제목 — 화면 2곳: /, /boards"]
+    assert any("운영자 할 일" in line for line in out)
+
+
+def test_theme_errors_still_fail_when_site_data_is_also_found(monkeypatch, capsys):
+    capture_run(monkeypatch, [site_data("/", "예시 글"), cs.Finding("b-overflow", "/", 375, "가로 넘침")])
+
+    assert cs.main(["http://example.test"]) == 1
+    assert capsys.readouterr().out.strip().splitlines()[-1].startswith("오류 1개")
+
+
+def test_json_keeps_site_data_but_only_theme_errors_set_the_exit_code(monkeypatch, capsys):
+    capture_run(monkeypatch, [site_data("/", "예시 글")])
+
+    assert cs.main(["http://example.test", "--json"]) == 0
+    assert [item["key"] for item in json.loads(capsys.readouterr().out)] == ["b-default-content"]
+
+
+def test_failed_from_does_not_reopen_pages_that_only_had_site_data(tmp_path, monkeypatch, capsys):
+    calls = capture_run(monkeypatch)
+    before = previous_result(tmp_path, [
+        {"key": "b-default-content", "path": "/", "width": 1440, "message": "예시 글"},
+        {"key": "b-edge", "path": "/shop/cart", "width": 375, "message": "표"},
+    ])
+
+    assert cs.main(["http://example.test", "--failed-from", before]) == 0
+    assert calls["pairs"] == [("/shop/cart", 375)]
+
+
+SITE_DATA_PAGE = """<!doctype html><html><head><title>쇼핑 - 그누보드7</title></head><body style="background:#fff;margin:0">
+<header><a href="/"><span>그누보드7</span></a></header>
+<main><ul><li>[테스트] CBT 일본 결제</li><li>딸기 생크림 케이크</li></ul>
+<table><tr><td>1</td><td>[공지] 서비스 점검 안내</td><td>관리자</td></tr></table>
+<p style="display:none">서버 이전 공지</p></main>
+<footer><p data-testid="footer-powered-by">Powered by 그누보드7</p></footer>
+</body></html>"""
+
+
+def test_survey_collects_the_tab_title_and_visible_lines_with_default_content():
+    sync_api = pytest.importorskip("playwright.sync_api")
+    with sync_api.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": 1200, "height": 800})
+            page.set_content(SITE_DATA_PAGE)
+            survey = page.evaluate(cs.SURVEY_JS, [list(cs.KEY_ROOTS), list(cs.SITE_TEXT_NEEDLES)])
+        finally:
+            browser.close()
+
+    messages = " / ".join(item.message for item in cs.judge_page("/shop", 1200, {**CLEAN, **survey, "textLength": 800}, []))
+    assert "탭 제목" in messages and "화면 글 「그누보드7」" in messages
+    assert "[테스트] CBT 일본 결제" in messages and "서비스 점검 안내" in messages
+    assert "서버 이전 공지" not in messages  # 숨은 글은 방문자가 보지 못한다
+    assert "Powered by" not in messages
+
+
 def test_empty_page_is_reported_alone_because_other_measurements_mean_nothing():
     survey = {**CLEAN, "textLength": 3, "scrollWidth": 999}
 

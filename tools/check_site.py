@@ -19,6 +19,10 @@
     b-popup-offscreen  꼬리의 펼침 목록(통화·언어 선택 등)이 화면 밖으로 열림. 홈에서만 맨 아래로 내려 단추를 눌러 본다
     b-image-contrast   히어로 그림 위 글자(작은 머리글·제목·설명)의 대비가 모자람. 글자를 지우고 찍은 그림으로 잰다
 
+사이트 자료(오류에 세지 않고 따로 묶어 알린다 — 테마가 아니라 운영자가 관리 화면에서 고칠 것):
+    b-default-content  설치 때의 기본값이 남음: 사이트 이름 「그누보드7」(탭 제목·화면 글. 「Powered by」 줄은 뺀다),
+                       「[테스트]」 시험 상품, 공지 게시판의 설치 예시 글(「서비스 점검 안내」 등)
+
 사용법:
     python tools/check_site.py <사이트 주소> [--path . --path boards --path login ...] [--json]
     python tools/check_site.py <사이트 주소> --tour --login --json > 결과.json     첫 결과를 파일로 남긴다
@@ -36,7 +40,8 @@
 
 경로는 앞의 빗금 없이 쓴다(홈은 `.`). Git Bash 가 빗금으로 시작하는 인자를 Windows 경로로 바꾸기 때문이다.
 주소는 인자로만 받고 어디에도 저장하지 않는다.
-종료 코드: 오류가 있으면 1, 없으면 0, 브라우저를 열 수 없으면 2.
+종료 코드: 오류가 있으면 1, 없으면 0, 브라우저를 열 수 없으면 2. 사이트 자료 지적만 있으면 0 이다.
+--json 결과에는 사이트 자료 지적도 들어가고, --failed-from 은 그 지적만 난 화면을 다시 열지 않는다.
 """
 
 from __future__ import annotations
@@ -69,7 +74,23 @@ INSTALL_HINT ="설치하려면: pip install playwright && python -m playwright i
 KEY_ROOTS = ("common", "user", "nav", "auth", "home", "board", "shop", "claim", "mypage", "search",
              "policy", "error", "upload", "footer", "userinfo", "settings", "member")
 
-SURVEY_JS = """([keyRoots]) => {
+# 사이트 자료의 기본값 — 테마가 아니라 관리 화면에서 운영자가 바꿀 것이라, 오류로 세지 않고 따로 알린다(종료 코드에 들지 않는다).
+# 사이트 이름: 그누보드7 설치본 config/settings/defaults.json 의 general.site_name. 꼬리의 「Powered by 그누보드7」 같은
+# 플랫폼 표기에는 정당하게 나오므로 그 줄은 뺀다.
+# 시험 상품: 결제 플러그인의 시험 상품 만들기 기능(관리 화면의 CBT 시험 상품)이 만드는 상품 이름의 머리말(ko·en).
+# 예시 글: sirsoft-board 의 database/seeders/Sample/PostSampleSeeder.php 가 공지 게시판(notice)에 넣는 글 제목 열 개.
+SITE_DATA_KEYS = frozenset({"b-default-content"})
+DEFAULT_SITE_NAME = "그누보드7"
+PLATFORM_CREDIT = re.compile(r"powered\s+by", re.I)
+TEST_PRODUCT_MARKS = ("[테스트]", "[Test]")
+SAMPLE_POST_TITLES = (
+    "서비스 점검 안내", "이용약관 개정 공지", "신규 기능 출시 안내", "회원 등급 제도 안내", "커뮤니티 가이드라인",
+    "보안 업데이트 완료", "연말 이벤트 안내", "앱 업데이트 안내", "서버 이전 공지", "개인정보 처리방침 변경 안내",
+)
+SITE_TEXT_NEEDLES = (DEFAULT_SITE_NAME, *TEST_PRODUCT_MARKS, *SAMPLE_POST_TITLES)
+SITE_LINE_LIMIT = 40
+
+SURVEY_JS = """([keyRoots, needles = []]) => {
   const style = document.createElement('style');
   style.textContent = '* { transition: none !important; animation: none !important; }'
     + ' .g7-reveal, .g7-reveal-group > * { opacity: 1 !important; transform: none !important; }';
@@ -191,13 +212,16 @@ SURVEY_JS = """([keyRoots]) => {
     .filter(Boolean);
   const text = document.body.innerText || '';
   const keyPattern = new RegExp('(?:\\\\$t:[\\\\w.-]+|\\\\b(?:' + keyRoots.join('|') + ')\\\\.[a-z0-9_]+(?:\\\\.[a-z0-9_]+)*\\\\b)', 'g');
+  // 사이트 자료의 기본값(사이트 이름, 시험 상품, 설치 예시 글)이 든 화면 글 — 줄·표 칸마다 나눠 짧은 것만. 판정은 파이썬이 한다
+  const siteLines = [...new Set(text.split(/[\\n\\t]+/).map((l) => l.trim().replace(/\\s+/g, ' '))
+    .filter((l) => l && l.length <= 80 && needles.some((n) => l.includes(n))))].slice(0, 12);
   style.remove();
   return { scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth,
     textLength: text.replace(/\\s+/g, '').length, squeezed: [...new Set(squeezed)], overlaps: [...new Set(overlaps)],
     rawKeys: [...new Set(text.match(keyPattern) || [])].slice(0, 10), edges: [...new Set(edges)].slice(0, 6),
     faint: [...new Set(faint)].slice(0, 6), emptyHeadings: [...new Set(emptyHeadings)].slice(0, 6),
     brokenWords: [...new Set(brokenWords)].slice(0, 6), looseWords: [...new Set(looseWords)].slice(0, 6),
-    clippedPlaceholders: [...new Set(clippedPlaceholders)].slice(0, 6) };
+    clippedPlaceholders: [...new Set(clippedPlaceholders)].slice(0, 6), siteTexts: { title: document.title, lines: siteLines } };
 }"""
 
 
@@ -425,7 +449,47 @@ def judge_page(path: str, width: int, survey: dict, console_errors: list) -> lis
         Finding("b-hash", path, width, f"구역 링크를 눌러도 그 구역으로 내려가지 않음(머리의 해시 감시 — useHashScroll): {text}")
         for text in survey.get("hashMisses", [])
     )
+    found.extend(Finding("b-default-content", path, width, text) for text in default_content(survey.get("siteTexts") or {}))
     return found
+
+
+def default_content(site_texts: dict) -> list:
+    """탭 제목과 화면 글 줄에서 설치 때의 기본값(사이트 이름, 시험 상품, 예시 글)을 찾아 알릴 문장으로 돌려준다.
+
+    문장은 화면이 달라도 같게 만든다(예시 글은 줄 전체가 아니라 시더의 제목으로) — 여러 화면의 같은 지적을 한 줄로 묶는다.
+    """
+    title = site_texts.get("title") or ""
+    lines = [line for line in site_texts.get("lines") or [] if isinstance(line, str)]
+    name = f"사이트 이름이 설치 기본값 「{DEFAULT_SITE_NAME}」 그대로"
+    out = [f"{name}: 탭 제목"] if DEFAULT_SITE_NAME in title else []
+    out += [
+        f"{name}: 화면 글 「{line[:SITE_LINE_LIMIT]}」"
+        for line in lines if DEFAULT_SITE_NAME in line and not PLATFORM_CREDIT.search(line)
+    ]
+    out += [
+        f"시험 상품이 진열돼 있음: 「{line[:SITE_LINE_LIMIT]}」"
+        for line in lines if any(mark in line for mark in TEST_PRODUCT_MARKS)
+    ]
+    out += [f"설치 때 들어간 예시 글이 남아 있음: 「{post}」" for post in SAMPLE_POST_TITLES if any(post in line for line in lines)]
+    return list(dict.fromkeys(out))
+
+
+def is_site_data(item: Finding) -> bool:
+    """사이트 자료 지적인가 — 테마를 고쳐서는 없어지지 않고, 운영자가 관리 화면에서 고친다."""
+    return item.key in SITE_DATA_KEYS
+
+
+def group_site_data(found: list) -> list:
+    """사이트 자료 지적은 사이트 전체의 일이라 화면·폭을 가리지 않고 문장마다 한 줄로 묶고, 나온 화면을 몇 곳만 붙인다."""
+    groups: dict = {}
+    for item in found:
+        groups.setdefault((item.key, item.message), {})[item.path] = None
+    lines = []
+    for (key, message), paths in groups.items():
+        shown = list(paths)
+        more = f" 외 {len(shown) - 5}곳" if len(shown) > 5 else ""
+        lines.append(f"[{key}] {message} — 화면 {len(shown)}곳: {', '.join(shown[:5])}{more}")
+    return lines
 
 
 def group_findings(found: list) -> list:
@@ -455,7 +519,8 @@ def load_failed_pairs(file: str) -> list:
     )
     if not valid:
         raise FailedFromError("앞 결과가 --json 출력(지적 목록)이 아닙니다")
-    return list(dict.fromkeys((item["path"], item["width"]) for item in data))
+    # 사이트 자료 지적은 테마를 고쳐도 그대로라 그 화면을 다시 열지 않는다
+    return list(dict.fromkeys((item["path"], item["width"]) for item in data if item.get("key") not in SITE_DATA_KEYS))
 
 
 class PathError(Exception):
@@ -508,7 +573,7 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
         page.goto(base_url.rstrip("/") + path, wait_until="networkidle", timeout=LOAD_TIMEOUT_MS)
         page.wait_for_timeout(SETTLE_MS)
         stuck_hidden = page.evaluate(MOTION_JS, MOTION_SETTLE_MS)
-        survey = page.evaluate(SURVEY_JS, [list(KEY_ROOTS)])
+        survey = page.evaluate(SURVEY_JS, [list(KEY_ROOTS), list(SITE_TEXT_NEEDLES)])
         # 꼬리는 어느 화면이나 같으므로 홈에서만 눌러 본다
         popups = page.evaluate(FOOTER_POPUP_JS, POPUP_SETTLE_MS) if path == "/" else []
         image_contrast = hero_text_contrast(page)
@@ -791,13 +856,17 @@ def main(argv: list | None = None) -> int:
     except Exception as error:
         print(f"브라우저를 열지 못했습니다: {str(error).splitlines()[0][:200]}", file=sys.stderr)
         return 2
+    # 종료 코드와 「오류 N개」는 테마 쪽 지적만 센다. 사이트 자료 지적은 테마를 고쳐서는 없어지지 않아, 섞으면 오류 0 까지
+    # 고치라는 절차가 끝나지 않거나 사이트 자료를 바꾸게 된다
+    theme = [item for item in found if not is_site_data(item)]
     if args.json:
         print(json.dumps([asdict(item) for item in found], ensure_ascii=False, indent=2))
         # 결과 파일(표준 출력)은 지적 목록 그대로 두고, 보고에 적을 본 경로 줄은 오류 출력으로 낸다
         for line in tour_lines(paths, credentials) if args.tour else []:
             print(line, file=sys.stderr)
-        return 1 if found else 0
-    lines = group_findings(found)
+        return 1 if theme else 0
+    lines = group_findings(theme)
+    site_lines = group_site_data([item for item in found if is_site_data(item)])
     signed = ", 로그인함" if credentials else ""
     if pairs:
         print(f"검사 대상: 앞 결과에서 지적이 난 화면 {len(pairs)}개({', '.join(f'{p} {w}px' for p, w in pairs)})" + signed)
@@ -807,8 +876,12 @@ def main(argv: list | None = None) -> int:
         print(line)
     for line in lines:
         print(line)
-    print(f"오류 {len(lines)}개")
-    return 1 if found else 0
+    if site_lines:
+        print("사이트 자료(오류 아님 — 테마가 아니라 관리 화면에서 고칠 것. 보고의 운영자 할 일로 옮긴다):")
+    for line in site_lines:
+        print(line)
+    print(f"오류 {len(lines)}개" + (f" · 사이트 자료 {len(site_lines)}개(운영자 할 일)" if site_lines else ""))
+    return 1 if theme else 0
 
 
 if __name__ == "__main__":

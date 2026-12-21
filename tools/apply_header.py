@@ -8,6 +8,7 @@
     1. 새 컴포넌트 세 개와 시험 하나를 템플릿에 복사한다(assets/one-row-header/).
     2. Header.tsx 의 탭 줄·언어 목록·검색칸을 걷어 내고 한 줄 배치를 끼운다.
     3. Footer.tsx 에 주문조회·통화·언어를 넣고, 한국형 꼬리 배치를 위해 묶음·문서 링크·아래 줄에 이름 속성을 붙인다.
+       꼬리 상자의 좌우 여백을 머리·본문 상자와 같게 맞춘다(1024px 미만 px-4).
     4. 베이스 레이아웃의 꼬리에 필요한 값(언어·쇼핑몰·로그인, 회사 정보)을 넘긴다.
     5. main.css 에 판이 열렸을 때의 머리 바탕 규칙과 한국형 꼬리 배치를 더한다.
     6. 템플릿 설정 「꼬리」에 회사 정보 칸과 이름표를 더하고, 그와 부딪치는 원본 시험 한 줄을 바꿔 넣는다.
@@ -152,6 +153,13 @@ FOOT_POWERED_BY = (
     "              {t('footer.powered_by')}\n"
     "            </P>\n"
     "          )}\n"
+)
+# 꼬리 상자의 좌우 여백 — 원본은 공용 도움 함수(640px 미만 px-4, 640~1023px px-6, 1024px 이상 px-8)를 쓴다. 그런데 1024px 미만의
+# 휴대폰 머리와 본문 상자(_user_base 의 main_content)는 px-4 라, 640~1023px 에서 꼬리만 8px 안쪽에서 시작했다(768 에서 로고 16,
+# 꼬리 24). 1024px 미만은 px-4 로 맞추고, 그 위는 데스크톱 머리와 같은 도움 함수를 그대로 쓴다(본문 상자도 px-8)
+FOOT_BOX = (
+    "      <Div className={`max-w-7xl mx-auto ${containerPaddingClass(width)} py-12`}>",
+    "      <Div className={`max-w-7xl mx-auto ${isDesktop ? containerPaddingClass(width) : 'px-4'} py-12`}>",
 )
 LAYOUT_FOOTER_ATTR = 'documentAvailability="{{pageAvailability?.data?.items ?? null}}"'
 
@@ -328,7 +336,7 @@ def rewrite_footer(source: str, fragments: dict) -> str:
     text = text[:position] + fragments["FOOTER_ARGS"] + FOOT_ARGS_BEFORE + fragments["FOOTER_SETUP"] + text[position + len(FOOT_ARGS_BEFORE):]
     position = find_once(text, FOOT_POWERED_BY, label)
     text = text[:position] + fragments["FOOTER_UTILITIES"] + text[position + len(FOOT_POWERED_BY):]
-    for old, new in FOOT_MARKS:
+    for old, new in (*FOOT_MARKS, FOOT_BOX):
         find_once(text, old, label)
         text = text.replace(old, new)
     return text

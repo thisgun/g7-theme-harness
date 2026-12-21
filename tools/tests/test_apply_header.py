@@ -95,7 +95,7 @@ const Footer = ({
   editorAttrs,
 }) => {
   return (
-        <Div>
+""" + "      <Div className={`max-w-7xl mx-auto ${containerPaddingClass(width)} py-12`}>\n" + """        <Div>
           {showPoweredBy && (
             <P className="text-sm text-muted" data-testid="footer-powered-by">
               {t('footer.powered_by')}
@@ -206,6 +206,22 @@ def test_footer_marks_groups_links_brand_and_bottom_for_the_korean_layout(templa
     assert "registration_label?: string | null;" in footer
     assert "key: 'registration', label: text(info.registration_label), value: text(info.registration_label) ? text(info.registration_number) : ''" in footer
     assert "footer:has([data-footer-brand])" in read(template, ah.STYLE_FILE)
+
+
+def test_footer_box_starts_on_the_same_line_as_the_header_and_body_at_every_width(template, base):
+    # 원본 꼬리는 640~1023px 에서 px-6 이라, px-4 인 휴대폰 머리·본문 상자(_user_base 의 main_content)보다 8px 안쪽에서
+    # 시작했다(768 에서 로고·본문 16, 꼬리 24). 1024 이상은 데스크톱 머리와 같은 도움 함수(px-8)를 그대로 쓴다
+    original = "${containerPaddingClass(width)} py-12"
+    aligned = "max-w-7xl mx-auto ${isDesktop ? containerPaddingClass(width) : 'px-4'} py-12"
+
+    ah.apply_one_row_header(template)
+    footer = read(template, ah.FOOTER_FILE)
+
+    assert original not in footer
+    assert footer.count(aligned) == 1
+    (template / ah.FOOTER_FILE).write_text(footer.replace(aligned, "max-w-7xl mx-auto px-6 py-12"), encoding="utf-8")
+    assert ah.apply_one_row_header(template, update=True, base=base) == [ah.FOOTER_FILE.as_posix()]
+    assert read(template, ah.FOOTER_FILE).count(aligned) == 1
 
 
 def test_layout_passes_company_info_from_settings_unless_the_shop_draws_its_own(template):
