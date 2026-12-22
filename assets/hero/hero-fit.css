@@ -1,0 +1,35 @@
+/*
+ * 히어로 글 상자에 스크롤이 생기지 않게 한다 — 배너 높이는 「그림 비율 높이」와 「글이 다 보이는 높이」 중 큰 쪽이다.
+ * 확장의 원래 규칙은 높이를 그림 비율(1920:640)로만 정하고 넘치는 글을 상자 안에서 스크롤시킨다. 그래서 폭 768~1400px 에서
+ * 제목이나 단추가 잘렸다. 여기서는 비율과 최대 높이를 밑받침 칸(::before)이 맡고, 글을 흐름 안에 두어 높이를 함께 정한다.
+ * 관리 화면에서 정한 최대 높이보다 글이 길면 글이 이긴다. 그림 칸을 따로 두는 프로모션형은 확장의 배치를 그대로 쓴다.
+ */
+.hs-slider:not(.hs-slider--promo),
+.hs-slider:not(.hs-slider--promo) > .hs-slider__track,
+.hs-slider:not(.hs-slider--promo) .swiper-slide,
+.hs-slider:not(.hs-slider--promo) .hs-slider__slide {
+  display: grid;
+  grid-template: 1fr / minmax(0, 1fr);
+}
+.hs-slider:not(.hs-slider--promo) { aspect-ratio: auto; max-height: none; }
+.hs-slider:not(.hs-slider--promo)::before {
+  content: '';
+  grid-area: 1 / 1;
+  width: 100%;
+  aspect-ratio: var(--hs-ratio-pc, 1920 / 640);
+  max-height: var(--hs-max-height-pc, none);
+}
+.hs-slider--full:not(.hs-slider--promo)::before { max-height: var(--hs-max-height-pc, var(--hs-max-height-full, 640px)); }
+.hs-slider--mobile:not(.hs-slider--promo)::before { aspect-ratio: var(--hs-ratio-mobile, 750 / 1000); max-height: var(--hs-max-height-mobile, none); }
+.hs-slider--full.hs-slider--mobile:not(.hs-slider--promo)::before { max-height: var(--hs-max-height-mobile, var(--hs-max-height-full, 640px)); }
+/* 머리가 겹치는 배너의 보통 문구(작은 머리글·제목 두 줄·설명·단추)에 필요한 높이. 받는 중 자리에도 같이 걸려 배너가 와도 본문이 밀리지 않는다 */
+.hs-slider--header-overlay:not(.hs-slider--promo):not(.hs-slider--mobile)::before { min-height: min(calc(19vw + 226px), var(--hs-max-height-pc, 480px)); }
+
+.hs-slider:not(.hs-slider--promo) > .hs-slider__track { grid-area: 1 / 1; }
+.hs-slider:not(.hs-slider--promo) > .hs-slider__track,
+.hs-slider:not(.hs-slider--promo) .hs-slider__wrapper,
+.hs-slider:not(.hs-slider--promo) .swiper-slide,
+.hs-slider:not(.hs-slider--promo) .hs-slider__slide { height: auto; }
+.hs-slider:not(.hs-slider--promo) .hs-slider__slide > .hs-slider__picture { position: absolute; inset: 0; }
+.hs-slider:not(.hs-slider--promo) .hs-slider__slide > .hs-slider__text { position: relative; grid-area: 1 / 1; align-self: start; max-height: none; }
+.hs-slider:not(.hs-slider--promo) .hs-slider__scroll { overflow: visible; }

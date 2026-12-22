@@ -227,6 +227,8 @@
 
 3. `vite.config.ts`에 덮기 파일을 `dist/css/overrides/`로 옮기는 플러그인이 없으면, 그누보드7의 학습용 사용자 템플릿(`templates/_bundled/gnuboard7-hello_user_template/vite.config.ts`)의 `extensionCssOverrides` 함수를 옮겨 `plugins`에 더한다. 함수가 쓰는 가져오기도 함께 더한다(`import fs from 'fs'`, `vite`에서 `type Plugin`).
 
+4. `python tools/apply_hero.py <템플릿 폴더>`를 돌린다. 1번 파일 끝에 `g7-harness:hero-fit` 구간(원본 `assets/hero/hero-fit.css`)을 넣고, 2번 선언이 없으면 더한다. 배너 높이가 「그림 비율 높이」와 「글이 다 보이는 높이」 중 큰 쪽이 되어 글 상자에 스크롤이 생기지 않는다. 구간 안은 손으로 고치지 않는다. `.hs-slider`의 높이, 최대 높이, `overflow`를 구간 밖에서 다시 정하지 않는다(글이 다시 잘린다).
+
 덮기 CSS는 5단계의 빌드와 반영 뒤에 화면에 나타난다.
 
 ## 5. 움직임(스크롤 등장, 카드 떠오름)

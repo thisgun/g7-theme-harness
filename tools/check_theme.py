@@ -22,6 +22,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import apply_header
+import apply_hero
 
 ERROR = "오류"
 WARNING = "주의"
@@ -491,6 +492,20 @@ def check_css_overrides(root: Path) -> list:
     return found
 
 
+def check_hero_fit(root: Path) -> list:
+    """히어로 글 상자에 스크롤이 생기지 않게 하는 덮기 CSS 가 지금의 자산과 같고 화면까지 실리는지 본다."""
+    try:
+        planned = apply_hero.plan_hero(root)
+    except apply_header.ApplyError as error:
+        return [Finding(ERROR, "hero-fit", f"히어로 덮기 CSS 의 표식이 어긋났습니다: {error}")]
+    if planned:
+        names = ", ".join(relative.as_posix() for relative in planned)
+        return [Finding(ERROR, "hero-fit", f"히어로 글이 좁은 폭에서 스크롤되거나 잘립니다. tools/apply_hero.py 를 돌리세요: {names}")]
+    if not apply_hero.ships_overrides(root):
+        return [Finding(ERROR, "hero-fit", "vite.config.ts 가 덮기 CSS 를 dist/ 로 옮기지 않아 화면에 실리지 않습니다(authoring 4절)")]
+    return []
+
+
 def check_dark_surfaces(root: Path) -> list:
     """어두운 테마에서 회색 900 은 페이지 바탕, 800 은 카드 바탕이다. 둘이 거의 같으면 카드가 바탕에 묻힌다."""
     colors = theme_colors(root)
@@ -795,6 +810,7 @@ def run_checks(root: Path, base: Path) -> list:
         *check_color_format(root),
         *check_accent_setting(root),
         *check_css_overrides(root),
+        *check_hero_fit(root),
         *check_dark_surfaces(root),
         *check_override_button(root),
         *check_shape(root),

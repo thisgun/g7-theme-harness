@@ -9,6 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import apply_hero  # noqa: E402
 import check_theme as ck  # noqa: E402
 
 HOME = (
@@ -39,6 +40,8 @@ def make_template(root: Path, identifier: str) -> Path:
     for name, text in (("home", HOME), ("errors/404", '<layout name="errors/404" extends="_user_base"/>\n')):
         write(root / "layouts" / f"{name}.g7.html", text)
         write(root / "layouts" / f"{name}.json", "{}")
+    write(root / "vite.config.ts", "const sourceDir = 'src/styles/overrides';\n")
+    apply_hero.apply_hero(root)
     return root
 
 
@@ -215,6 +218,21 @@ def test_reports_declared_css_override_without_source_file(pair):
     write(root / "src" / "styles" / "overrides" / "some-plugin.css", ".x{}")
     write(root / "template.json", json.dumps({**manifest, "extension_css_overrides": [{**override, "path": "dist/css/x.css"}]}))
     assert ck.check_css_overrides(root) == []
+
+
+def test_reports_hero_without_the_fit_rules_or_with_rules_that_never_ship(pair):
+    root, _ = pair
+    override = root / apply_hero.STYLE_FILE
+    fitted = override.read_text(encoding="utf-8")
+
+    assert ck.check_hero_fit(root) == []
+    write(override, fitted.replace("max-height: none", "max-height: 100%"))
+    assert keys(ck.check_hero_fit(root)) == ["hero-fit"]
+    override.unlink()
+    assert keys(ck.check_hero_fit(root)) == ["hero-fit"]
+    write(override, fitted)
+    write(root / "vite.config.ts", "export default {};\n")
+    assert keys(ck.check_hero_fit(root)) == ["hero-fit"]
 
 
 def test_warns_when_dark_page_and_card_surfaces_are_nearly_the_same(pair):
