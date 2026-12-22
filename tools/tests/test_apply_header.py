@@ -114,10 +114,17 @@ SETTINGS = json.dumps({
     "frontend_schema": {"footer": {"expose": True}},
 }, ensure_ascii=False, indent=4)
 
+# 기본 템플릿의 휴대폰 머리 로고 세 줄(사이트 로고, 사이트 이름, 다크 로고)
+MOBILE_LOGO = (
+    "        <div data-if=\"{{_global.settings?.general?.site_logo_url}}\" class=\"min-w-0 {{_global.templateSettings?.branding?.logo_dark_url ? 'dark:hidden' : ''}}\"></div>\n"
+    "        <span class=\"truncate {{_global.templateSettings?.branding?.logo_dark_url ? 'dark:hidden' : ''}}\">이름</span>\n"
+    '        <div data-ref="mobile_header_logo_dark" data-if="{{!!_global.templateSettings?.branding?.logo_dark_url}}" class="hidden dark:block min-w-0"></div>\n'
+)
 LAYOUT = (
     "  <!-- 로그인 사용자 — initGlobal 로 _global.currentUser 에 올라간다 -->\n"
     '  <data-source id="current_user"/>\n'
     '    <header data-type="composite" data-ref="desktop_header" boards="{{boards.data ?? []}}" maxVisibleBoards="5"/>\n'
+    + MOBILE_LOGO
     + ah.DRAWER_SHOP_OLD
     + "          <a data-if=\"{{item.kind === 'coupons' &amp;&amp; true}}\" href=\"/shop/coupons\"></a>\n"
     + '    <div data-ref="main_content_area" class="flex-1">\n'
@@ -396,6 +403,33 @@ def test_sub_page_header_is_registered_once_for_layout_tags(template, base):
     assert read(template, ah.LAYOUT_FILE).count('data-ref="sub_page_header"') == 1
     assert [item["name"] for item in json.loads(read(template, ah.COMPONENTS_FILE))["components"]["composite"]].count("SubPageHeader") == 1
     assert read(template, ah.COMPOSITE_INDEX).count("SubPageHeader: () =>") == 1
+
+
+def test_logos_are_marked_once_so_the_banner_decides_which_one_shows(template, base):
+    ah.apply_one_row_header(template)
+
+    header, layout, style = (read(template, path) for path in (ah.HEADER_FILE, ah.LAYOUT_FILE, ah.STYLE_FILE))
+    for text in (header, layout):
+        assert text.count("'g7-logo-base dark:hidden'") == 2
+        assert text.count("g7-logo-dark hidden dark:block") == 1
+    assert 'html[data-header-overlay-active="dark"] .g7-site-header:not(.g7-header-open) .g7-logo-dark' in style
+    assert ah.apply_one_row_header(template, update=True, base=base) == []
+
+
+def test_update_marks_the_mobile_logos_of_a_theme_made_before_the_rule(template, base):
+    ah.apply_one_row_header(template)
+    current = read(template, ah.LAYOUT_FILE)
+    (template / ah.LAYOUT_FILE).write_text(current.replace("g7-logo-base ", "").replace("g7-logo-dark ", ""), encoding="utf-8")
+
+    assert ah.apply_one_row_header(template, update=True, base=base) == [ah.LAYOUT_FILE.as_posix()]
+    assert read(template, ah.LAYOUT_FILE) == current
+
+
+def test_layout_without_a_dark_logo_is_kept_but_a_changed_logo_line_stops():
+    assert ah.mark_mobile_logos("<header></header>") == "<header></header>"
+
+    with pytest.raises(ah.ApplyError):
+        ah.mark_mobile_logos(MOBILE_LOGO.replace("hidden dark:block min-w-0", "hidden dark:flex"))
 
 
 def test_header_passes_shop_categories_to_the_menu(template):

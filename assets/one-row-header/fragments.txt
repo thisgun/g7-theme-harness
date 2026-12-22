@@ -121,11 +121,11 @@ export type { HeaderMenuItem } from './headerMenuModel';
             {/* 다크 로고가 있으면 어두운 화면에서는 그것만 보인다 — 밝은 화면은 사이트 로고(없으면 이름) */}
             {logo ? (
               // 로고는 첫 화면이라 지연 로딩하지 않는다(Img 기본 lazy). 높이 32px — md(가로 640)면 충분하다
-              <Img src={logo} alt={siteName} className={`h-8 max-w-full object-contain object-left ${logoDark ? 'dark:hidden' : ''}`} thumbPreset="md" loading="eager" />
+              <Img src={logo} alt={siteName} className={`h-8 max-w-full object-contain object-left ${logoDark ? 'g7-logo-base dark:hidden' : ''}`} thumbPreset="md" loading="eager" />
             ) : (
-              <Span className={`text-xl font-bold text-gray-900 dark:text-white truncate ${logoDark ? 'dark:hidden' : ''}`}>{siteName}</Span>
+              <Span className={`text-xl font-bold text-gray-900 dark:text-white truncate ${logoDark ? 'g7-logo-base dark:hidden' : ''}`}>{siteName}</Span>
             )}
-            {logoDark && <Img src={logoDark} alt={siteName} className="hidden dark:block h-8 max-w-full object-contain object-left" thumbPreset="md" loading="eager" data-testid="header-logo-dark" />}
+            {logoDark && <Img src={logoDark} alt={siteName} className="g7-logo-dark hidden dark:block h-8 max-w-full object-contain object-left" thumbPreset="md" loading="eager" data-testid="header-logo-dark" />}
           </LinkButton>
 
           {/* 주메뉴와 메가 메뉴 — 남는 폭을 모두 받고, 넘치면 이 칸 안에서 가로로 민다 */}
@@ -283,6 +283,21 @@ html.dark[data-header-overlay-active] .g7-site-header.g7-header-open {
   border-color: var(--color-gray-800) !important;
   --g7-header-ink: var(--color-white);
   --g7-header-hover: transparent;
+}
+
+/*
+ * 배너 위에서 투명한 동안에는 로고도 화면 테마가 아니라 배너 바탕에 맞춘다 — 어두운 배너 위에서는 밝은 화면에서도 다크 로고를,
+ * 밝은 배너 위에서는 어두운 화면에서도 사이트 로고를 보인다. 두 표식은 다크 로고(템플릿 설정 「브랜딩」)가 있을 때만 붙는다.
+ * 판이 열려 머리 바탕이 채워지면 다시 화면 테마를 따른다. 휴대폰 머리(기본 레이아웃)도 같은 표식을 쓴다.
+ */
+html[data-header-overlay-active="dark"] .g7-site-header:not(.g7-header-open) .g7-logo-base,
+html[data-header-overlay-active="light"] .g7-site-header:not(.g7-header-open) .g7-logo-dark {
+  display: none;
+}
+
+html[data-header-overlay-active="dark"] .g7-site-header:not(.g7-header-open) .g7-logo-dark,
+html[data-header-overlay-active="light"] .g7-site-header:not(.g7-header-open) .g7-logo-base {
+  display: block;
 }
 
 /*

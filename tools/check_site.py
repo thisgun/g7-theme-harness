@@ -21,10 +21,13 @@
     b-hero-scroll      히어로 글 상자에 스크롤이 생기거나 글·단추가 배너 밖으로 잘림. 홈에서 창 폭을 320~1920 사이로 바꿔 가며 모든 장을
                        지금 문구와 가장 긴 문구로 잰다(hero_text_fit.py). 고치는 도구는 apply_hero.py
     b-hero-arrow       히어로의 넘김 화살표가 글에 닿음(간격 4px 미만). 위와 같은 폭·장·문구로 잰다
+    b-logo             머리 로고가 바탕에 묻힘. 홈에서 배너의 장마다, 그리고 스크롤한 뒤에 밝은 화면과 어두운 화면으로 잰다
+                       (header_logo.py). 배너 바탕에 맞춰 로고를 바꾸는 규칙은 apply_header.py 가 넣는다
 
 사이트 자료(오류에 세지 않고 따로 묶어 알린다 — 테마가 아니라 운영자가 관리 화면에서 고칠 것):
     b-default-content  설치 때의 기본값이 남음: 사이트 이름 「그누보드7」(탭 제목·화면 글. 「Powered by」 줄은 뺀다),
                        「[테스트]」 시험 상품, 공지 게시판의 설치 예시 글(「서비스 점검 안내」 등)
+    b-logo-image       머리 로고 그림이 바탕에 묻히는데 바꿔 끼울 로고가 없음. 대개 템플릿 설정의 「다크 모드 로고」가 비어 있다
 
 사용법:
     python tools/check_site.py <사이트 주소> [--path . --path boards --path login ...] [--json]
@@ -57,6 +60,7 @@ import re
 import sys
 from dataclasses import asdict, dataclass
 
+from header_logo import header_logo
 from hero_text_fit import hero_text_fit
 
 WIDTHS = (375, 768, 1440)
@@ -84,7 +88,7 @@ KEY_ROOTS = ("common", "user", "nav", "auth", "home", "board", "shop", "claim", 
 # 플랫폼 표기에는 정당하게 나오므로 그 줄은 뺀다.
 # 시험 상품: 결제 플러그인의 시험 상품 만들기 기능(관리 화면의 CBT 시험 상품)이 만드는 상품 이름의 머리말(ko·en).
 # 예시 글: sirsoft-board 의 database/seeders/Sample/PostSampleSeeder.php 가 공지 게시판(notice)에 넣는 글 제목 열 개.
-SITE_DATA_KEYS = frozenset({"b-default-content"})
+SITE_DATA_KEYS = frozenset({"b-default-content", "b-logo-image"})
 DEFAULT_SITE_NAME = "그누보드7"
 PLATFORM_CREDIT = re.compile(r"powered\s+by", re.I)
 TEST_PRODUCT_MARKS = ("[테스트]", "[Test]")
@@ -94,6 +98,10 @@ SAMPLE_POST_TITLES = (
 )
 SITE_TEXT_NEEDLES = (DEFAULT_SITE_NAME, *TEST_PRODUCT_MARKS, *SAMPLE_POST_TITLES)
 SITE_LINE_LIMIT = 40
+LOGO_IMAGE_HINT = (
+    "머리 로고 그림이 바탕에 묻히는 자리가 있음: 어두운 배너 위와 어두운 화면에는 템플릿 설정 「브랜딩」의 「다크 모드 로고」(밝은 색 그림)를, "
+    "밝은 바탕에는 환경설정의 사이트 로고(짙은 색 그림)를 등록한다"
+)
 
 SURVEY_JS = """([keyRoots, needles = []]) => {
   const style = document.createElement('style');
@@ -459,6 +467,12 @@ def judge_page(path: str, width: int, survey: dict, console_errors: list) -> lis
         for text in survey.get("heroArrows", [])
     )
     found.extend(
+        Finding("b-logo", path, width, f"머리 로고가 바탕에 묻힘(tools/apply_header.py --update 를 돌리고 다시 빌드): {text}")
+        for text in survey.get("faintLogos", [])
+    )
+    if survey.get("faintLogoImages"):
+        found.append(Finding("b-logo-image", path, width, LOGO_IMAGE_HINT))
+    found.extend(
         Finding("b-hash", path, width, f"구역 링크를 눌러도 그 구역으로 내려가지 않음(머리의 해시 감시 — useHashScroll): {text}")
         for text in survey.get("hashMisses", [])
     )
@@ -592,6 +606,7 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
         image_contrast = hero_text_contrast(page)
         # 구역 링크도 홈의 본문에만 있다. 맨 위에서 눌러 내려가는지 본다(히어로 대비를 잰 뒤에 — 스크롤을 옮긴다)
         hash_misses = page.evaluate(HASH_LINK_JS, {"waitMs": HASH_WAIT_MS, "reachRatio": HASH_REACH_RATIO}) if path == "/" else []
+        logo = header_logo(page) if path == "/" else {}
         # 창 폭과 문구를 바꾸므로 맨 마지막에 잰다
         hero_fit = hero_text_fit(page, width) if path == "/" else {}
         extra = {
@@ -599,6 +614,7 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
             "offscreenPopups": popups,
             "imageContrast": image_contrast,
             "hashMisses": hash_misses,
+            **logo,
             **hero_fit,
         }
         return judge_page(path, width, {**survey, **extra}, errors)

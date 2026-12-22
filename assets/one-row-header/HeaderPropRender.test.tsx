@@ -74,6 +74,18 @@ describe('Header prop 렌더링 — 편집기 속성이 사용자 화면에 반�
     expect(img.getAttribute('src')).toBe('/custom-logo.png');
   });
 
+  // 투명 머리글에서 배너 바탕에 맞는 로고를 고르는 규칙(main.css)이 잡는 표식
+  it('다크 로고가 있을 때만 두 로고에 표식이 붙는다', () => {
+    const { container, rerender } = render(<Header siteName="S" logo="/logo.png" logoDark="/logo-dark.png" currentLocale="ko" />);
+    const base = () => container.querySelector('img[src="/logo.png"]')!;
+    expect(base().className).toContain('g7-logo-base dark:hidden');
+    expect(screen.getByTestId('header-logo-dark').className).toContain('g7-logo-dark hidden dark:block');
+
+    rerender(<Header siteName="S" logo="/logo.png" currentLocale="ko" />);
+    expect(base().className).not.toContain('g7-logo-base');
+    expect(screen.queryByTestId('header-logo-dark')).toBeNull();
+  });
+
   // 한 줄 머리: 게시판은 탭으로 늘어놓지 않고 낱말 하나로 묶는다
   it('게시판은 낱말 하나로 묶이고, 판을 열면 전부 나온다', () => {
     const { container } = render(<Header siteName="S" boards={boards as any} menu={[{ id: 'boards', kind: 'boards' }]} currentLocale="ko" />);

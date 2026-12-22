@@ -144,6 +144,14 @@ DRAWER_SHOP_OLD = (
     "          </a>\n"
 )
 
+# 휴대폰 머리의 로고 — 배너 위에서 투명한 동안 화면 테마가 아니라 배너 바탕에 맞는 로고를 보이게, CSS 조각이 잡을 표식을 붙인다.
+# 데스크톱 머리의 표식은 RENDER_HEAD 조각에 있다. 다크 로고가 없는 옛 레이아웃에는 바꿀 것이 없다
+MOBILE_LOGO_SIGN = 'data-ref="mobile_header_logo_dark"'
+MOBILE_LOGO_MARKS = (
+    ("logo_dark_url ? 'dark:hidden' : ''", "logo_dark_url ? 'g7-logo-base dark:hidden' : ''"),
+    ('logo_dark_url}}" class="hidden dark:block', 'logo_dark_url}}" class="g7-logo-dark hidden dark:block'),
+)
+
 FOOT_IMPORT_AFTER = "import { Span } from '../basic/Span';\n"
 FOOT_PROPS_BEFORE = "  /** 추가 CSS 클래스 */\n  className?: string;\n  /** 레이아웃 편집기 식별 속성(data-editor-*) — 시각적 루트에 spread */\n  editorAttrs?: Record<string, unknown>;\n}\n\n/** 푸터에 싣는 사업자 정보"
 FOOT_ARGS_BEFORE = "  className = '',\n  editorAttrs,\n}) => {\n"
@@ -431,6 +439,18 @@ def add_category_menu(source: str, fragments: dict) -> str:
     return replace_span(text, (DRAWER_SHOP_START, DRAWER_SHOP_END), fragments["DRAWER_SHOP"], label)
 
 
+def mark_mobile_logos(source: str) -> str:
+    """베이스 레이아웃의 휴대폰 머리 로고에 표식을 붙인다(이미 있으면 그대로)."""
+    if MOBILE_LOGO_SIGN not in source:
+        return source
+    text = source
+    for old, new in MOBILE_LOGO_MARKS:
+        text = text.replace(old, new)
+        if new not in text:
+            raise ApplyError(f"_user_base.g7.html: 휴대폰 머리 로고의 문장을 찾지 못했습니다: {old}")
+    return text
+
+
 def add_sub_header(source: str) -> str:
     """베이스 레이아웃의 본문 자리 바로 앞에 서브 비주얼 태그를 넣는다(이미 있으면 그대로)."""
     if SUB_HEADER_SIGN in source:
@@ -582,7 +602,7 @@ def plan_lang(template: Path) -> dict:
 def plan(template: Path, fragments: dict) -> dict:
     """처음 적용할 때 고칠 파일의 새 내용을 모두 만든다. 하나라도 만들 수 없으면 아무것도 쓰기 전에 멈춘다."""
     planned = {relative: rewrite(read_required(template, relative), fragments) for relative, rewrite in REWRITES}
-    layout = add_business_info(add_category_menu(planned[LAYOUT_FILE], fragments), fragments)
+    layout = mark_mobile_logos(add_business_info(add_category_menu(planned[LAYOUT_FILE], fragments), fragments))
     return {**planned, **plan_sub_header(template, layout), **plan_lang(template), **plan_settings(template)}
 
 
@@ -596,7 +616,7 @@ def plan_update(template: Path, base: Path, fragments: dict) -> dict:
     layout = read_required(template, LAYOUT_FILE)
     if fragments["LAYOUT_ATTRS"].strip() not in layout:
         layout = rewrite_layout(layout, fragments)
-    layout = add_business_info(add_category_menu(layout, fragments), fragments)
+    layout = mark_mobile_logos(add_business_info(add_category_menu(layout, fragments), fragments))
     return {**planned, **plan_sub_header(template, layout), **plan_lang(template), **plan_settings(template)}
 
 
