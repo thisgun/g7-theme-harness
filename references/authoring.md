@@ -132,7 +132,7 @@
 ```
 
 - `kind`는 자동 항목(`home`, `new`, `popular`, `shop`, `coupons`, `boards`)이거나 직접 주소 항목(`link`)이다. `link`의 `url`은 사이트 안 경로(`/…`)나 http(s) 주소만 된다. 페이지 안 위치(`#…`)는 쓰지 않는다. 자동 항목도 `label`은 바꿔도 된다(쇼핑몰의 「쇼핑」을 「카테고리」로). 메뉴 이름이 그 값으로 나온다.
-- 주소는 그 사이트에 실제로 있는 것만 쓴다. 문서 주소는 `defaults.documents`의 값(`/page/about`, `/page/faq`, `/page/contact` 등)을 쓰면 안전하다. 문서가 실제로 만들어져 있는지 확인하고, 없으면 보고에 적는다. 테마의 `defaults.documents` 값 자체는 바꾸지 않는다(비우면 템플릿 시험 `template-settings-bindings`가 실패한다). 업종에 맞지 않는 꼬리 링크(병원의 환불 정책 등)는 운영자가 관리 화면의 템플릿 설정 「문서」에서 그 주소를 비우도록 보고에 적는다.
+- 주소는 그 사이트에 실제로 있는 것만 쓴다. 문서 주소는 `defaults.documents`의 값(`/page/about`, `/page/faq`, `/page/contact` 등)을 쓰면 안전하다. 문서가 실제로 만들어져 있는지 확인하고, 없으면 보고에 적는다(반영한 뒤에는 `check_site --tour`의 `b-missing-page`가 없는 게시판과 문서를 잡는다). 테마의 `defaults.documents` 값 자체는 바꾸지 않는다(비우면 템플릿 시험 `template-settings-bindings`가 실패한다). 업종에 맞지 않는 꼬리 링크(병원의 환불 정책 등)는 운영자가 관리 화면의 템플릿 설정 「문서」에서 그 주소를 비우도록 보고에 적는다.
 - 한 줄 머리(`tools/apply_header.py`를 적용한 템플릿)에서는 상위 항목 하나가 낱말 하나이고, 하위(`children`)가 있는 항목들이 메가 메뉴의 단이 된다. 하위는 한 단계만 된다.
 
 ```json

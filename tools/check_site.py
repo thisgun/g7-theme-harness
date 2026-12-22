@@ -23,10 +23,14 @@
     b-hero-arrow       히어로의 넘김 화살표가 글에 닿음(간격 4px 미만). 위와 같은 폭·장·문구로 잰다
     b-logo             머리 로고가 바탕에 묻힘. 홈에서 배너의 장마다, 그리고 스크롤한 뒤에 밝은 화면과 어두운 화면으로 잰다
                        (header_logo.py). 배너 바탕에 맞춰 로고를 바꾸는 규칙은 apply_header.py 가 넣는다
+    b-hero-align       전체 폭 배너의 왼쪽 정렬 글이 머리 로고와 다른 선에서 시작함(4px 초과). 배너의 위치 값 탓은 뺀 나머지다(hero_align.py)
+    b-missing-page     없는 화면(404)이 열림. 서버는 200 으로 답하므로 그려진 화면과 문서 요청의 응답으로 본다. --tour 는 메뉴가 여는 화면까지 연다(menu_pages.py)
 
 사이트 자료(오류에 세지 않고 따로 묶어 알린다 — 테마가 아니라 운영자가 관리 화면에서 고칠 것):
     b-default-content  설치 때의 기본값이 남음: 사이트 이름 「그누보드7」(탭 제목·화면 글. 「Powered by」 줄은 뺀다),
-                       「[테스트]」 시험 상품, 공지 게시판의 설치 예시 글(「서비스 점검 안내」 등)
+                       「[테스트]」 시험 상품, 공지 게시판의 설치 예시 글(「서비스 점검 안내」 등), 채우지 않은 문서(「[… 입력하세요.]」)와
+                       설치 때의 소개·자주 묻는 질문 문서
+    b-hero-position    배너에 저장된 글 가로 위치 값(1~20) 때문에 글이 로고보다 안쪽에서 시작함. 더 큰 값은 일부러 옮긴 것으로 본다
     b-logo-image       머리 로고 그림이 바탕에 묻히는데 바꿔 끼울 로고가 없음. 대개 템플릿 설정의 「다크 모드 로고」가 비어 있다
 
 사용법:
@@ -38,7 +42,7 @@
     G7_EMAIL=<관리자> G7_PASSWORD=<비밀번호> python tools/check_site.py <사이트 주소> --tour --login
 
 --tour 는 서브 화면을 스스로 찾아 둘러본다: 홈, 게시판 모음, 첫 게시판의 목록과 글 하나, 다른 게시판 셋의 목록, 통합검색, 로그인, 가입,
-상품 목록과 상품 하나, 장바구니. --login 을 함께 주면 글쓰기와 마이페이지(내 정보, 주문, 쿠폰, 리뷰, 상품 문의, 배송지, 알림, 찜, 내 글)도 본다.
+상품 목록과 상품 하나, 장바구니, 그리고 홈의 머리(펼치는 메뉴까지)·본문·꼬리가 여는 나머지 화면. --login 을 함께 주면 글쓰기와 마이페이지(내 정보, 주문, 쿠폰, 리뷰, 상품 문의, 배송지, 알림, 찜, 내 글)도 본다.
 로그인·가입 화면은 로그인한 채 열면 홈으로 돌아가므로 --login 이어도 손님으로 본다.
 로그인한 계정의 장바구니에 상품이 있으면 「주문하기」를 눌러 주문서도 본다(임시 주문이 생기고 결제는 하지 않는다).
 들어가지 못하면 「주문서: 보지 못함」으로 알린다.
@@ -61,7 +65,9 @@ import sys
 from dataclasses import asdict, dataclass
 
 from header_logo import header_logo
+from hero_align import hero_align
 from hero_text_fit import hero_text_fit
+from menu_pages import DOCUMENT_NEEDLES, default_documents, is_missing_document, is_missing_screen, menu_links, menu_paths
 
 WIDTHS = (375, 768, 1440)
 WORKERS = 3  # 화면을 동시에 여는 브라우저 수. 화면마다 안정화 대기가 길어 하나씩 보면 둘러보기가 9분 걸린다
@@ -88,7 +94,7 @@ KEY_ROOTS = ("common", "user", "nav", "auth", "home", "board", "shop", "claim", 
 # 플랫폼 표기에는 정당하게 나오므로 그 줄은 뺀다.
 # 시험 상품: 결제 플러그인의 시험 상품 만들기 기능(관리 화면의 CBT 시험 상품)이 만드는 상품 이름의 머리말(ko·en).
 # 예시 글: sirsoft-board 의 database/seeders/Sample/PostSampleSeeder.php 가 공지 게시판(notice)에 넣는 글 제목 열 개.
-SITE_DATA_KEYS = frozenset({"b-default-content", "b-logo-image"})
+SITE_DATA_KEYS = frozenset({"b-default-content", "b-logo-image", "b-hero-position"})
 DEFAULT_SITE_NAME = "그누보드7"
 PLATFORM_CREDIT = re.compile(r"powered\s+by", re.I)
 TEST_PRODUCT_MARKS = ("[테스트]", "[Test]")
@@ -96,7 +102,7 @@ SAMPLE_POST_TITLES = (
     "서비스 점검 안내", "이용약관 개정 공지", "신규 기능 출시 안내", "회원 등급 제도 안내", "커뮤니티 가이드라인",
     "보안 업데이트 완료", "연말 이벤트 안내", "앱 업데이트 안내", "서버 이전 공지", "개인정보 처리방침 변경 안내",
 )
-SITE_TEXT_NEEDLES = (DEFAULT_SITE_NAME, *TEST_PRODUCT_MARKS, *SAMPLE_POST_TITLES)
+SITE_TEXT_NEEDLES = (DEFAULT_SITE_NAME, *TEST_PRODUCT_MARKS, *SAMPLE_POST_TITLES, *DOCUMENT_NEEDLES)
 SITE_LINE_LIMIT = 40
 LOGO_IMAGE_HINT = (
     "머리 로고 그림이 바탕에 묻히는 자리가 있음: 어두운 배너 위와 어두운 화면에는 템플릿 설정 「브랜딩」의 「다크 모드 로고」(밝은 색 그림)를, "
@@ -389,6 +395,7 @@ TOUR_PUBLIC = ("/", "/boards", "/search?q=test", "/login", "/register")
 GUEST_PATHS = ("/login", "/register")  # 로그인한 둘러보기에서도 손님으로 본다(로그인한 채면 홈으로 돌아간다)
 TOUR_MEMBER = ("/mypage/profile", "/mypage/orders", "/mypage/coupons", "/mypage/reviews", "/mypage/inquiries", "/mypage/addresses", "/mypage/notifications", "/mypage/wishlist", "/mypage/board")
 SHOP_BASE = "/shop"
+DOCUMENT_BASE = "/page/"
 BOARD_LIST_PATH = re.compile(r"^/board/[^/?#]+$")
 # 둘러볼 게시판 목록의 수 — 첫 게시판은 목록·글·글쓰기를, 나머지는 목록만. 게시판마다 유형(일반·갤러리·웹진)이 달라
 # 첫 게시판 하나만 보면 쇼핑몰이 아닌 사이트의 핵심 게시판(시공 사례 같은 갤러리형)이 빠진다
@@ -399,6 +406,8 @@ ORDER_BUTTON = "#cart_order_button"  # 장바구니 요약 칸의 「주문하�
 CHECKOUT_TIMEOUT_MS = 15000
 CHECKOUT_UNSEEN = "주문서: 보지 못함(장바구니가 비었거나 「주문하기」가 막혀 있다. 그 계정으로 상품을 하나 담고 다시 돌린다)"
 RATE_LIMIT_SIGN = "status of 429"
+MISSING_REQUEST_SIGN = "status of 404"
+MISSING_PAGE_HINT = "없는 화면(404)이 열림: 이 주소로 가는 메뉴·링크를 빼거나, 그 게시판·문서를 만든다"
 QUERY_LINK_LIMIT = 8
 LINKS_JS = """(withQuery) => [...new Set([...document.querySelectorAll('a[href]')]
   .map((a) => { try { const u = new URL(a.href, location.href);
@@ -414,9 +423,17 @@ class Finding:
     message: str
 
 
+def judge_console(path: str, width: int, errors: list) -> list:
+    return [Finding("b-console", path, width, f"콘솔 오류: {text[:160]}") for text in errors]
+
+
 def judge_page(path: str, width: int, survey: dict, console_errors: list) -> list:
     """한 화면·한 폭의 조사 결과를 지적 목록으로 바꾼다(브라우저 없이 시험할 수 있게 순수 함수로 둔다)."""
-    found = [Finding("b-console", path, width, f"콘솔 오류: {text[:160]}") for text in console_errors]
+    if survey.get("missing"):
+        # 없는 화면이 낸 404 요청 오류는 같은 일이라 따로 세지 않는다
+        others = [text for text in console_errors if MISSING_REQUEST_SIGN not in text]
+        return [*judge_console(path, width, others), Finding("b-missing-page", path, width, MISSING_PAGE_HINT)]
+    found = judge_console(path, width, console_errors)
     if survey.get("textLength", 0) < MIN_TEXT_LENGTH:
         return [*found, Finding("b-empty", path, width, f"화면이 비어 있습니다(글자 {survey.get('textLength', 0)}자)")]
     if survey.get("scrollWidth", 0) > survey.get("innerWidth", 0):
@@ -470,26 +487,35 @@ def judge_page(path: str, width: int, survey: dict, console_errors: list) -> lis
         Finding("b-logo", path, width, f"머리 로고가 바탕에 묻힘(tools/apply_header.py --update 를 돌리고 다시 빌드): {text}")
         for text in survey.get("faintLogos", [])
     )
+    found.extend(
+        Finding("b-hero-align", path, width, f"히어로 글이 머리 로고와 다른 선에서 시작함(홈의 겹친 여백은 tools/apply_body.py 가 걷는다): {text}")
+        for text in survey.get("heroOffLine", [])
+    )
+    found.extend(
+        Finding("b-hero-position", path, width, f"배너의 위치 값 때문에 글이 로고보다 안쪽에서 시작함(로고 선에 맞추려면 0): {text}")
+        for text in survey.get("heroNudged", [])
+    )
     if survey.get("faintLogoImages"):
         found.append(Finding("b-logo-image", path, width, LOGO_IMAGE_HINT))
     found.extend(
         Finding("b-hash", path, width, f"구역 링크를 눌러도 그 구역으로 내려가지 않음(머리의 해시 감시 — useHashScroll): {text}")
         for text in survey.get("hashMisses", [])
     )
-    found.extend(Finding("b-default-content", path, width, text) for text in default_content(survey.get("siteTexts") or {}))
+    found.extend(Finding("b-default-content", path, width, text) for text in default_content(survey.get("siteTexts") or {}, path.startswith(DOCUMENT_BASE)))
     return found
 
 
-def default_content(site_texts: dict) -> list:
+def default_content(site_texts: dict, in_document: bool = False) -> list:
     """탭 제목과 화면 글 줄에서 설치 때의 기본값(사이트 이름, 시험 상품, 예시 글)을 찾아 알릴 문장으로 돌려준다.
 
+    문서 본문(in_document)은 플랫폼 이름을 말할 수 있어 사이트 이름은 탭 제목으로만 본다(머리·꼬리의 이름은 홈에서 걸린다).
     문장은 화면이 달라도 같게 만든다(예시 글은 줄 전체가 아니라 시더의 제목으로) — 여러 화면의 같은 지적을 한 줄로 묶는다.
     """
     title = site_texts.get("title") or ""
     lines = [line for line in site_texts.get("lines") or [] if isinstance(line, str)]
     name = f"사이트 이름이 설치 기본값 「{DEFAULT_SITE_NAME}」 그대로"
     out = [f"{name}: 탭 제목"] if DEFAULT_SITE_NAME in title else []
-    out += [
+    out += [] if in_document else [
         f"{name}: 화면 글 「{line[:SITE_LINE_LIMIT]}」"
         for line in lines if DEFAULT_SITE_NAME in line and not PLATFORM_CREDIT.search(line)
     ]
@@ -498,7 +524,7 @@ def default_content(site_texts: dict) -> list:
         for line in lines if any(mark in line for mark in TEST_PRODUCT_MARKS)
     ]
     out += [f"설치 때 들어간 예시 글이 남아 있음: 「{post}」" for post in SAMPLE_POST_TITLES if any(post in line for line in lines)]
-    return list(dict.fromkeys(out))
+    return list(dict.fromkeys([*out, *default_documents(lines)]))
 
 
 def is_site_data(item: Finding) -> bool:
@@ -597,8 +623,11 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
         errors: list = []
         page.on("console", lambda message: errors.append(message.text) if is_page_error(message.type, message.text) else None)
         page.on("pageerror", lambda error: errors.append(str(error)))
+        not_found = []
+        page.on("response", lambda response: not_found.append(response.url) if response.status == 404 else None)
         page.goto(base_url.rstrip("/") + path, wait_until="networkidle", timeout=LOAD_TIMEOUT_MS)
         page.wait_for_timeout(SETTLE_MS)
+        missing = is_missing_screen(page) or is_missing_document(path, not_found)
         stuck_hidden = page.evaluate(MOTION_JS, MOTION_SETTLE_MS)
         survey = page.evaluate(SURVEY_JS, [list(KEY_ROOTS), list(SITE_TEXT_NEEDLES)])
         # 꼬리는 어느 화면이나 같으므로 홈에서만 눌러 본다
@@ -607,6 +636,7 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
         # 구역 링크도 홈의 본문에만 있다. 맨 위에서 눌러 내려가는지 본다(히어로 대비를 잰 뒤에 — 스크롤을 옮긴다)
         hash_misses = page.evaluate(HASH_LINK_JS, {"waitMs": HASH_WAIT_MS, "reachRatio": HASH_REACH_RATIO}) if path == "/" else []
         logo = header_logo(page) if path == "/" else {}
+        align = hero_align(page) if path == "/" else {}
         # 창 폭과 문구를 바꾸므로 맨 마지막에 잰다
         hero_fit = hero_text_fit(page, width) if path == "/" else {}
         extra = {
@@ -614,7 +644,9 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
             "offscreenPopups": popups,
             "imageContrast": image_contrast,
             "hashMisses": hash_misses,
+            "missing": missing,
             **logo,
+            **align,
             **hero_fit,
         }
         return judge_page(path, width, {**survey, **extra}, errors)
@@ -705,6 +737,21 @@ def page_links(browser, base_url: str, path: str, state=None, with_query: bool =
         context.close()
 
 
+def discover_menu(browser, base_url: str, seen: list, state=None) -> list:
+    """홈의 메뉴가 여는 화면 가운데 둘러보기가 아직 보지 않는 것. 넓은 폭에서 펼치는 메뉴까지 연다."""
+    context = browser.new_context(viewport={"width": 1440, "height": VIEW_HEIGHT}, user_agent=BROWSER_USER_AGENT, storage_state=state)
+    try:
+        page = context.new_page()
+        page.goto(base_url.rstrip("/") + "/", wait_until="networkidle", timeout=LOAD_TIMEOUT_MS)
+        page.wait_for_timeout(SETTLE_MS)
+        return menu_paths(menu_links(page), seen)
+    except Exception as error:  # 메뉴를 못 읽어도 나머지는 본다. 다만 못 본 것을 숨기지 않는다
+        print(f"메뉴가 여는 화면을 찾지 못했습니다: {str(error).splitlines()[0][:160]}", file=sys.stderr)
+        return []
+    finally:
+        context.close()
+
+
 def discover_tour(browser, base_url: str, state=None) -> list:
     board_index = page_links(browser, base_url, "/boards", state)
     board = first_match(board_index, BOARD_LIST_PATH)
@@ -712,7 +759,8 @@ def discover_tour(browser, base_url: str, state=None) -> list:
     shop_list = page_links(browser, base_url, f"{SHOP_BASE}/products", state)
     tour = build_tour(board_index, board_list, shop_list, signed_in=state is not None)
     # 홈과 머리 메뉴가 거는 조건 붙은 주소(?sort=…, ?category=…)도 연다 — 지어낸 값이면 그 화면에서 서버 오류가 난다
-    return [*tour, *filtered_links(page_links(browser, base_url, "/", state, with_query=True))]
+    filtered = filtered_links(page_links(browser, base_url, "/", state, with_query=True))
+    return [*tour, *filtered, *discover_menu(browser, base_url, tour, state)]
 
 
 class SignInError(Exception):
