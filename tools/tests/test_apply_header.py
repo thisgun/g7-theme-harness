@@ -274,7 +274,20 @@ def test_original_footer_test_now_checks_the_company_info_is_never_drawn_twice(t
 
     text = test_file.read_text(encoding="utf-8")
     assert ah.SETTINGS_TEST_OLD not in text and text.count(ah.SETTINGS_TEST_NEW) == 1
-    assert ah.swap_settings_test(text) == text
+    assert ah.swap_test(text, ah.SETTINGS_TEST_OLD, ah.SETTINGS_TEST_NEW, "") == text
+
+
+def test_original_width_test_now_expects_the_footer_margin_the_tool_writes(template, base):
+    test_file = template / ah.WIDTH_TEST_FILE
+    test_file.parent.mkdir(parents=True, exist_ok=True)
+    test_file.write_text(f"const CASES = [\n  {{\n{ah.WIDTH_TEST_OLD}  }},\n  {{ expectAt: padding }},\n];\n", encoding="utf-8")
+
+    ah.apply_one_row_header(template)
+
+    text = test_file.read_text(encoding="utf-8")
+    assert ah.WIDTH_TEST_NEW in text and ah.WIDTH_TEST_OLD not in text
+    assert "{ expectAt: padding }" in text
+    assert ah.apply_one_row_header(template, update=True, base=base) == []
 
 
 def test_layout_passes_locale_shop_and_login_to_the_footer(template):

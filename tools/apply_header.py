@@ -225,6 +225,20 @@ COMPANY_FIELDS = {
     ),
     "corp_reg_number": ({"type": "string", "max_length": 60, "label": "$t:settings.footer.business.reg_number"}, ""),
 }
+# 꼬리 상자의 여백을 재는 원본 시험 — FOOT_BOX 가 1024px 미만을 px-4 로 바꾸므로 시험의 기대값도 함께 바꾼다
+WIDTH_TEST_FILE = TEST_DIR / "ResponsiveWidthClasses.test.tsx"
+WIDTH_TEST_OLD = (
+    "    name: 'Footer 본문 칸 여백',\n"
+    "    ui: () => <Footer />,\n"
+    "    target: (c) => c.querySelector('footer .max-w-7xl'),\n"
+    "    expectAt: padding,\n"
+)
+WIDTH_TEST_NEW = (
+    "    name: 'Footer 본문 칸 여백(1024px 미만은 휴대폰 머리·본문 상자와 같은 px-4)',\n"
+    "    ui: () => <Footer />,\n"
+    "    target: (c) => c.querySelector('footer .max-w-7xl'),\n"
+    "    expectAt: (width) => padding(width >= 1024 ? width : 375),\n"
+)
 # 원본 시험 — 「푸터는 사업자 정보를 받지 않는다(쇼핑몰이 그린다)」. 뜻(같은 정보를 두 번 그리지 않는다)은 살려, 푸터의 회사 정보가
 # 모두 쇼핑몰이 그리는 조건에서 비워지고 쇼핑몰의 기본정보 값을 직접 읽지 않는지로 바꿔 잰다
 SETTINGS_TEST_FILE = Path("__tests__/layouts/public-settings-consumed-keys.test.ts")
@@ -388,19 +402,30 @@ def merge_missing(data: dict, additions: dict) -> dict:
     return merged
 
 
-def swap_settings_test(source: str) -> str:
-    """원본 시험의 「푸터는 사업자 정보를 받지 않는다」 두 줄을 「두 번 그리지 않는다」 시험으로 바꾼다. 이미 바꿨으면 그대로."""
-    if SETTINGS_TEST_NEW in source:
+def swap_test(source: str, old: str, new: str, label: str) -> str:
+    """원본 시험의 문장을 도구가 바꾼 동작에 맞는 문장으로 바꾼다. 이미 바꿨으면 그대로."""
+    if new in source:
         return source
-    find_once(source, SETTINGS_TEST_OLD, SETTINGS_TEST_FILE.name)
-    return source.replace(SETTINGS_TEST_OLD, SETTINGS_TEST_NEW)
+    find_once(source, old, label)
+    return source.replace(old, new)
+
+
+def plan_original_tests(template: Path) -> dict:
+    """도구가 바꾼 동작과 부딪치는 원본 시험의 새 내용. 파일이 있는 것만 고친다."""
+    swaps = (
+        # 「푸터는 사업자 정보를 받지 않는다」 → 「두 번 그리지 않는다」
+        (SETTINGS_TEST_FILE, SETTINGS_TEST_OLD, SETTINGS_TEST_NEW),
+        (WIDTH_TEST_FILE, WIDTH_TEST_OLD, WIDTH_TEST_NEW),
+    )
+    return {
+        relative: swap_test(read_required(template, relative), old, new, relative.name)
+        for relative, old, new in swaps if (template / relative).is_file()
+    }
 
 
 def plan_settings(template: Path) -> dict:
-    """회사 정보 칸(템플릿 설정)과 그 이름표(번역), 그것과 부딪치는 원본 시험의 새 내용. 파일이 있는 것만 고친다."""
+    """회사 정보 칸(템플릿 설정)과 그 이름표(번역)의 새 내용. 파일이 있는 것만 고친다."""
     planned = {}
-    if (template / SETTINGS_TEST_FILE).is_file():
-        planned[SETTINGS_TEST_FILE] = swap_settings_test(read_required(template, SETTINGS_TEST_FILE))
     if (template / SETTINGS_FILE).is_file():
         planned[SETTINGS_FILE] = merge_settings(read_required(template, SETTINGS_FILE))
     for lang, additions in SETTINGS_LANG_KEYS.items():
@@ -603,7 +628,7 @@ def plan(template: Path, fragments: dict) -> dict:
     """처음 적용할 때 고칠 파일의 새 내용을 모두 만든다. 하나라도 만들 수 없으면 아무것도 쓰기 전에 멈춘다."""
     planned = {relative: rewrite(read_required(template, relative), fragments) for relative, rewrite in REWRITES}
     layout = mark_mobile_logos(add_business_info(add_category_menu(planned[LAYOUT_FILE], fragments), fragments))
-    return {**planned, **plan_sub_header(template, layout), **plan_lang(template), **plan_settings(template)}
+    return {**planned, **plan_sub_header(template, layout), **plan_lang(template), **plan_settings(template), **plan_original_tests(template)}
 
 
 def plan_update(template: Path, base: Path, fragments: dict) -> dict:
@@ -617,7 +642,7 @@ def plan_update(template: Path, base: Path, fragments: dict) -> dict:
     if fragments["LAYOUT_ATTRS"].strip() not in layout:
         layout = rewrite_layout(layout, fragments)
     layout = mark_mobile_logos(add_business_info(add_category_menu(layout, fragments), fragments))
-    return {**planned, **plan_sub_header(template, layout), **plan_lang(template), **plan_settings(template)}
+    return {**planned, **plan_sub_header(template, layout), **plan_lang(template), **plan_settings(template), **plan_original_tests(template)}
 
 
 def differs(target: Path, content: bytes) -> bool:
