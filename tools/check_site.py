@@ -20,6 +20,7 @@
     b-image-contrast   히어로 그림 위 글자(작은 머리글·제목·설명)의 대비가 모자람. 글자를 지우고 찍은 그림으로 잰다
     b-hero-scroll      히어로 글 상자에 스크롤이 생기거나 글·단추가 배너 밖으로 잘림. 홈에서 창 폭을 320~1920 사이로 바꿔 가며 모든 장을
                        지금 문구와 가장 긴 문구로 잰다(hero_text_fit.py). 고치는 도구는 apply_hero.py
+    b-hero-arrow       히어로의 넘김 화살표가 글에 닿음(간격 4px 미만). 위와 같은 폭·장·문구로 잰다
 
 사이트 자료(오류에 세지 않고 따로 묶어 알린다 — 테마가 아니라 운영자가 관리 화면에서 고칠 것):
     b-default-content  설치 때의 기본값이 남음: 사이트 이름 「그누보드7」(탭 제목·화면 글. 「Powered by」 줄은 뺀다),
@@ -454,6 +455,10 @@ def judge_page(path: str, width: int, survey: dict, console_errors: list) -> lis
         for text in survey.get("heroCuts", [])
     )
     found.extend(
+        Finding("b-hero-arrow", path, width, f"히어로 넘김 화살표가 글에 닿음(tools/apply_hero.py 를 돌리고 다시 빌드): {text}")
+        for text in survey.get("heroArrows", [])
+    )
+    found.extend(
         Finding("b-hash", path, width, f"구역 링크를 눌러도 그 구역으로 내려가지 않음(머리의 해시 감시 — useHashScroll): {text}")
         for text in survey.get("hashMisses", [])
     )
@@ -588,13 +593,13 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
         # 구역 링크도 홈의 본문에만 있다. 맨 위에서 눌러 내려가는지 본다(히어로 대비를 잰 뒤에 — 스크롤을 옮긴다)
         hash_misses = page.evaluate(HASH_LINK_JS, {"waitMs": HASH_WAIT_MS, "reachRatio": HASH_REACH_RATIO}) if path == "/" else []
         # 창 폭과 문구를 바꾸므로 맨 마지막에 잰다
-        hero_cuts = hero_text_fit(page, width) if path == "/" else []
+        hero_fit = hero_text_fit(page, width) if path == "/" else {}
         extra = {
             "stuckHidden": stuck_hidden,
             "offscreenPopups": popups,
             "imageContrast": image_contrast,
             "hashMisses": hash_misses,
-            "heroCuts": hero_cuts,
+            **hero_fit,
         }
         return judge_page(path, width, {**survey, **extra}, errors)
     finally:

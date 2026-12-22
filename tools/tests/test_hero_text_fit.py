@@ -19,9 +19,12 @@ body { margin: 0; } * { box-sizing: border-box; }
 .hs-slider__track, .hs-slider__wrapper, .swiper-slide, .hs-slider__slide, .hs-slider__picture { width: 100%; height: 100%; }
 .hs-slider__wrapper { display: flex; } .swiper-slide { flex-shrink: 0; } .hs-slider__slide { position: relative; }
 .hs-slider__text { position: absolute; left: 0; right: 0; top: 100%; transform: translateY(-100%); max-height: 100%;
-  display: flex; flex-direction: column; padding: 110px 40px 76px; }
-.hs-slider__scroll { min-height: 0; overflow-y: auto; }
+  display: flex; flex-direction: column; padding: 110px 32px 76px; }
+.hs-slider__scroll { min-height: 0; overflow-y: auto; width: 100%; max-width: 1216px; margin: 0 auto; }
 .hs-slider__title { margin: 0; font-size: 36px; } .hs-slider__description { margin: 0; font-size: 18px; }
+.hs-slider__arrow { position: absolute; top: 50%; width: 32px; height: 32px; margin-top: -16px; }
+.hs-slider__prev { left: 4px; } .hs-slider__next { right: 4px; }
+@media (max-width: 1023px) { .hs-slider__arrow { display: none; } }
 """
 SLIDE = """<div class="swiper-slide"><div class="hs-slider__slide"><picture class="hs-slider__picture"></picture>
 <div class="hs-slider__text"><div class="hs-slider__scroll"><h2 class="hs-slider__title">{title}</h2>
@@ -32,7 +35,8 @@ def page_html(extra_css: str) -> str:
     slides = SLIDE.format(title="짧은 제목") + SLIDE.format(title="둘째 장<br>제목은<br>세 줄이다")
     return (
         f"<style>{PLUGIN_CSS}{extra_css}</style><section class='hs-slider hs-slider--full'>"
-        f"<div class='hs-slider__track'><div class='hs-slider__wrapper'>{slides}</div></div></section>"
+        f"<div class='hs-slider__track'><div class='hs-slider__wrapper'>{slides}</div></div>"
+        "<button class='hs-slider__arrow hs-slider__prev'></button><button class='hs-slider__arrow hs-slider__next'></button></section>"
     )
 
 
@@ -45,7 +49,7 @@ def browser():
         opened.close()
 
 
-def measure(browser, html: str, width: int) -> list:
+def measure(browser, html: str, width: int) -> dict:
     page = browser.new_page(viewport={"width": width, "height": 900})
     try:
         page.set_content(html)
@@ -55,33 +59,40 @@ def measure(browser, html: str, width: int) -> list:
 
 
 def test_reports_every_slide_whose_text_scrolls_between_the_standard_widths(browser):
-    found = measure(browser, page_html(""), 768)
+    found = measure(browser, page_html(""), 768)["heroCuts"]
 
     assert [text.split(" ·")[0] for text in found] == ["1장", "2장", "긴 문구 시험 1장", "긴 문구 시험 2장"]
     assert "768·820" in found[0] and "768·820·900·1024px" in found[1]
 
 
 @pytest.mark.parametrize("width", hf.FIT_WIDTHS)
-def test_fit_rules_show_all_text_even_at_the_length_limit(browser, width):
+def test_fit_rules_show_all_text_away_from_the_arrows_even_at_the_length_limit(browser, width):
     rules = ah.ASSET_FILE.read_text(encoding="utf-8")
 
-    assert measure(browser, page_html(rules), width) == []
+    assert measure(browser, page_html(rules), width) == {"heroCuts": [], "heroArrows": []}
+
+
+def test_reports_arrows_that_touch_the_text_only_where_arrows_are_shown(browser):
+    found = measure(browser, page_html(""), 768)["heroArrows"]
+
+    assert any(text.startswith("2장 · 창 폭 1024·1180·1280px") for text in found)
+    assert not any("768" in text for text in found)
 
 
 def test_hiding_the_scrollbar_without_making_room_is_still_reported(browser):
-    found = measure(browser, page_html(".hs-slider__scroll { overflow: visible !important; }"), 768)
+    found = measure(browser, page_html(".hs-slider__scroll { overflow: visible !important; }"), 768)["heroCuts"]
 
     assert found
 
 
 def test_page_without_a_hero_has_nothing_to_report(browser):
-    assert measure(browser, "<p>본문</p>", 768) == []
+    assert measure(browser, "<p>본문</p>", 768) == {}
 
 
-def test_site_check_turns_cut_text_into_an_error():
-    survey = {"scrollWidth": 768, "innerWidth": 768, "textLength": 800, "heroCuts": ["1장 · 창 폭 1180px 에서 스크롤되거나 잘림"]}
+def test_site_check_turns_cut_text_and_touching_arrows_into_errors():
+    survey = {"scrollWidth": 768, "innerWidth": 768, "textLength": 800, "heroCuts": ["1장 · 창 폭 1180px 에서 스크롤되거나 잘림"], "heroArrows": ["1장 · 창 폭 1024px"]}
 
     found = cs.judge_page("/", 768, survey, [])
 
-    assert [item.key for item in found] == ["b-hero-scroll"]
+    assert [item.key for item in found] == ["b-hero-scroll", "b-hero-arrow"]
     assert "1180px" in found[0].message and "apply_hero.py" in found[0].message

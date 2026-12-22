@@ -33,3 +33,15 @@
 .hs-slider:not(.hs-slider--promo) .hs-slider__slide > .hs-slider__picture { position: absolute; inset: 0; }
 .hs-slider:not(.hs-slider--promo) .hs-slider__slide > .hs-slider__text { position: relative; grid-area: 1 / 1; align-self: start; max-height: none; }
 .hs-slider:not(.hs-slider--promo) .hs-slider__scroll { overflow: visible; }
+
+/*
+ * 넘김 화살표가 글에 닿지 않게 한다 — 전체 폭 배너의 글은 머리 로고와 같은 선(32px)에서 시작하는데 확장의 화살표는 4~36px 를 쓴다.
+ * 본문 상자 양옆에 여백이 생기는 1304px 전까지만 화살표를 24px 로 좁혀 벽에 붙인다(위아래로는 48px 라 누르는 자리는 넉넉하다)
+ */
+@media (min-width: 1024px) and (max-width: 1303.98px) {
+  .hs-slider--full .hs-slider__arrow { width: 24px; height: 48px; margin-top: -24px; }
+  .hs-slider--full .hs-slider__arrow svg { height: 28px; }
+  .hs-slider--full .hs-slider__prev { left: 0; }
+  .hs-slider--full .hs-slider__next { right: 0; }
+  .hs-slider--full .hs-slider__arrow:focus-visible { outline-offset: -3px; }
+}
