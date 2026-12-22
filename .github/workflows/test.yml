@@ -1,0 +1,38 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pytest and Pillow
+        run: python -m pip install pytest pillow
+      # 브라우저(Playwright)는 설치하지 않는다. 브라우저가 필요한 시험은 건너뛴다.
+      - name: Run tests
+        run: python -m pytest tools/tests -p no:cacheprovider -q
+
+  # 화면을 직접 여는 사이트 검사 시험. Chromium이 필요해 따로 돌린다.
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pytest, Pillow and Playwright
+        run: |
+          python -m pip install pytest pillow playwright
+          python -m playwright install --with-deps chromium
+      - name: Run browser tests
+        run: python -m pytest tools/tests/test_check_site.py -p no:cacheprovider -q

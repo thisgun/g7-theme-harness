@@ -8,3 +8,12 @@ __pycache__/
 *.pyc
 .pytest_cache/
 node_modules/
+
+# SSH 키와 인증서(실수로 이 폴더에 둬도 올라가지 않게)
+id_*
+*.pub
+*.pem
+*.key
+*.ppk
+google_compute_engine*
+oci_*
