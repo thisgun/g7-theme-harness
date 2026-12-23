@@ -631,3 +631,24 @@ def test_reads_a_partial_inside_another_partial_where_it_is_shown(pair):
 
     add_partial(root, "_outer", outer.format(guard=""))
     assert [("_outer" in item.message, item.key) for item in ck.check_empty_sections(root, base)] == [(True, "empty-section")]
+
+
+def test_colors_changed_only_inside_the_footer_do_not_count_as_theme_colors(pair):
+    """짙은 꼬리는 꼬리 안에서만 회색 단계를 뒤집는다. 그 값을 화면 전체의 색으로 읽으면 멀쩡한 테마가 대비 오류가 된다."""
+    root, _ = pair
+    css = root / "src" / "styles" / "main.css"
+    write(css, CSS + "\nfooter {\n  --color-gray-50: #1b1c16;\n  --color-gray-500: #b9b7a8;\n  --color-gray-600: #b9b7a8;\n}\n")
+
+    assert ck.check_contrast(root) == []
+
+
+@pytest.mark.parametrize("css", [
+    "@theme inline {\n  --color-blue-600: #123456;\n}",
+    "@theme {\n  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }\n  --color-blue-600: #123456;\n}",
+    ":root {\n  --color-blue-600: #123456;\n}",
+])
+def test_reads_theme_colors_in_every_place_that_sets_them_for_the_whole_page(pair, css):
+    root, _ = pair
+    write(root / "src" / "styles" / "main.css", css)
+
+    assert ck.theme_colors(root) == {"blue-600": "#123456"}

@@ -60,7 +60,7 @@
 
   본문 바탕이 `bg-gray-50`(어두운 테마 `gray-900`)이라 같은 색의 면은 보이지 않는다. 구역 면과 그림 자리는 포인트 색의 연한 단계(`bg-blue-50`)나 흰 카드(`bg-white`)로 둔다.
 
-  인물은 `w-24 h-24 shrink-0 rounded-xl`, 약도는 `h-64 rounded-xl bg-gray-100 dark:bg-gray-800`처럼 크기만 바꾼다. 아이콘 크기의 대괄호 값은 `text-[2rem]`, `text-[2.5rem]`, `text-[4rem]`만 쓸 수 있다(원본 CSS가 이 셋만 등록해 둔다).
+  인물은 `w-24 h-24 shrink-0 rounded-xl`, 약도는 `h-64 rounded-xl bg-gray-100 dark:bg-gray-800`처럼 크기만 바꾼다. 아이콘 크기는 원본이 쓰는 `text-[2rem]`, `text-[2.5rem]`, `text-[4rem]` 가운데서 고른다. 다른 대괄호 값도 레이아웃에 글로 온전히 적으면 빌드된다(`g7-template.md` 6절).
 - **테마에 넣는 사진**(시안의 실제 사진을 홈 구역에 쓸 때):
   - 파일은 테마의 `public/images/`에 둔다. 빌드가 `dist/`를 `vendor`만 남기고 지운 뒤 `public/`을 `dist/`로 옮기므로, `dist/`에 직접 넣으면 다음 빌드에서 사라진다. 형식은 jpg, png, webp다.
   - 레이아웃에는 주소를 `src="/api/templates/assets/<식별자>/images/<파일>"`로 적는다. 레이아웃 식은 `G7Core`에 닿지 못해 주소를 만드는 함수를 부를 수 없다. 확장자 없는 자산 주소 모드의 서버와 하위 폴더 설치는 사진 부품(`Img.tsx`)이 맞춘다(`apply_body.py`의 7번).
@@ -139,6 +139,18 @@
 
   원본 본보기는 `layouts/partials/board/show/_post_attachments.g7.html`(첨부파일 목록 펼치고 접기, 처음은 펼침이라 `_local.showAttachments !== false`로 읽는다)이다. 탭의 내용은 고를 수 있는 것마다 HTML에 모두 두고 `data-if`로 하나만 그린다(스크립트로 그리지 않는다). 식 안 따옴표 문자열의 클래스도 빌드에 들어간다(`class-not-built`는 따옴표 안을 클래스로 읽는다).
 - **골라서 숨기는 구역과 메뉴 링크**: 종류 단추로 고르지 않은 구역을 숨길 때, 메뉴가 가리키는 `id`를 숨는 요소에 달면 숨은 동안 `/#single`이 갈 곳이 없다. `id`는 늘 그려지는 바깥 `<div>`에 달고 `data-if`는 그 안쪽 요소에 단다(`<div id="single"><div data-if="{{(_local.kind ?? 'all') === 'all' || _local.kind === 'single'}}">…</div></div>`).
+- **휴대폰 아래에 붙는 상담 바**(시안에 있을 때만): 홈의 맨 마지막 조각으로 둔다. `sticky`라서 본문이 끝나면 멈추고 꼬리를 가리지 않는다(`fixed`로 두면 꼬리의 저작권 줄을 덮는다). 바깥은 `hidden`이고 휴대폰·태블릿 폭에서만 보인다. 전화 단추는 번호가 있을 때만 그린다. 단추의 색 클래스(`btn-cta`)는 2단계에서 만든 의미 클래스다.
+
+```html
+<!-- 빠른 상담 바 — 휴대폰·태블릿 홈의 화면 아래에 붙어 있다가 본문이 끝나면 멈춘다 -->
+<partial description="빠른 상담 바 - 전화와 신청">
+  <div data-ref="<업종>_quick_bar" class="hidden">
+    <responsive on="portable" class="sticky bottom-0 z-20 -mx-4 flex gap-2 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-4 py-2.5 shadow-lg"/>
+    <a href="tel:{{_global.templateSettings?.footer?.cs_phone}}" data-if="{{!!_global.templateSettings?.footer?.cs_phone}}" class="btn btn-outline w-2/5 py-3 font-bold">$t:home.<업종>.bar.call</a>
+    <a href="/#apply" class="btn btn-cta flex-1 py-3 font-bold">$t:home.<업종>.bar.apply</a>
+  </div>
+</partial>
+```
 - **조각 나누기**: 구역 하나에 조각 하나를 권한다(`_<업종>_hours`, `_<업종>_tour`처럼). 한 조각이 150줄을 넘으면 나눈다. 편집기에서 구역 단위로 찾기 쉽다.
 
 ## 2. 머리 메뉴의 기본값
@@ -232,7 +244,7 @@
 
 슬라이더의 모양(버튼 색, 줄바꿈)은 덮기 CSS로 바꾼다. 세 곳을 고친다.
 
-1. `src/styles/overrides/sirsoft-hero_section.css`를 만든다. 플러그인의 클래스만 쓴다: `.hs-slider__title`, `.hs-slider__description`, `.hs-slider__eyebrow`, `.hs-slider__button`. 한글 문구에는 `word-break: keep-all; overflow-wrap: break-word;`를 준다. 제목, 설명, 작은 머리글의 글자색은 CSS로 덮지 말고 명세의 `title_color`, `description_color`, `eyebrow_color`로 정한다. 단추는 반대다. 명세에 단추 색 항목이 없으므로 덮기 CSS에서 **바탕색과 글자색을 함께** 정한다. 바탕만 바꾸면 밝은 배너(`tone: light`)에서 플러그인의 짙은 글자색이 남아 대비가 모자란다. 시안의 히어로 제목이 명조면 `.hs-slider__title { font-family: var(--font-serif); }`를 더한다(스킬 2단계의 명조 규칙). 글꼴은 색과 달리 명세에 항목이 없다.
+1. `src/styles/overrides/sirsoft-hero_section.css`를 만든다. 플러그인의 클래스만 쓴다: `.hs-slider__title`, `.hs-slider__description`, `.hs-slider__eyebrow`, `.hs-slider__button`. 한글 문구에는 `word-break: keep-all; overflow-wrap: break-word;`를 준다. 제목, 설명, 작은 머리글의 글자색은 CSS로 덮지 말고 명세의 `title_color`, `description_color`, `eyebrow_color`로 정한다. 단추는 반대다. 명세에 단추 색 항목이 없으므로 덮기 CSS에서 **바탕색과 글자색을 함께** 정한다. 바탕만 바꾸면 밝은 배너(`tone: light`)에서 플러그인의 짙은 글자색이 남아 대비가 모자란다. 시안의 히어로 제목이 명조면 `.hs-slider__title { font-family: var(--font-serif); }`를 더한다(스킬 2단계의 명조 규칙). 글꼴은 색과 달리 명세에 항목이 없다. 글자 크기와 단추 모양도 명세에 없으므로 아래 「확장의 기본 모양」과 시안을 견주어 다른 것만 덮는다.
 
 ```css
 .hs-slider__title, .hs-slider__description, .hs-slider__eyebrow { word-break: keep-all; overflow-wrap: break-word; }
@@ -252,6 +264,24 @@
 4. `python tools/apply_hero.py <템플릿 폴더>`를 돌린다. 1번 파일 끝에 `g7-harness:hero-fit` 구간(원본 `assets/hero/hero-fit.css`)을 넣고, 2번 선언이 없으면 더한다. 배너 높이가 「그림 비율 높이」와 「글이 다 보이는 높이」 중 큰 쪽이 되어 글 상자에 스크롤이 생기지 않는다. 폭 1024~1303px에서는 넘김 화살표를 좁혀 글과 떼어 놓는다. 구간 안은 손으로 고치지 않는다. `.hs-slider`의 높이, 최대 높이, `overflow`를 구간 밖에서 다시 정하지 않는다(글이 다시 잘린다).
 
 덮기 CSS는 5단계의 빌드와 반영 뒤에 화면에 나타난다.
+
+### 확장의 기본 모양
+
+덮지 않으면 다음 값으로 나온다(1.0 판에서 읽은 값). 시안과 다른 항목만 덮기 CSS의 표식 구간 밖에 적는다. 특히 단추는 흰 알약 모양이라 시안의 각진 단추와 다르게 보인다.
+
+| 요소 | 크기 | 굵기·줄 높이 | 그 밖 |
+| --- | --- | --- | --- |
+| 제목 `.hs-slider__title` | `clamp(1.25rem, 3.2vw, 2.75rem)` | 700, 1.2 | 글자 그림자 |
+| 작은 머리글 `.hs-slider__eyebrow` | `clamp(0.8125rem, 1.4vw, 1.25rem)` | 600 | 글자 그림자 |
+| 설명 `.hs-slider__description` | `clamp(0.875rem, 1.6vw, 1.25rem)` | 줄 높이 1.5 | 글자 그림자 |
+| 단추 `.hs-slider__button` | 안쪽 여백 `10px 20px` | 600 | 모서리 `9999px`, 바탕 `#fff`, 글자 `#111827` |
+
+```css
+.hs-slider__title { font-size: clamp(2rem, 1.1rem + 2.7vw, 3.5rem); line-height: 1.28; font-weight: 800; }
+.hs-slider__button { border-radius: 6px; }
+```
+
+제목을 키우면 배너 높이는 `apply_hero.py`의 구간이 글에 맞춰 늘린다. 키운 뒤 사이트 검사의 `b-hero-scroll`로 확인한다.
 
 ### 밝은 배너
 
@@ -339,6 +369,7 @@
 - 한 파일의 실패 건수는 테마마다 조금 다르다(메뉴 기본값, 새 조각 수).
 - 도구가 바꿔 넣는 원본 시험: `public-settings-consumed-keys`의 「푸터는 사업자 정보를 받지 않는다」는 한국형 꼬리가 템플릿 설정의 회사 정보를 넘기므로 `apply_header.py`가 「쇼핑몰이 그리는 사이트에서는 비우고 쇼핑몰 값을 직접 읽지 않는다」로 바꿔 잰다(같은 정보를 두 번 그리지 않는다는 뜻은 같다). `ResponsiveWidthClasses`의 「Footer 본문 칸 여백」도 도구가 꼬리 여백을 1024px 미만에서 `px-4`로 맞추므로 그 값을 기대하게 바꾼다.
 - 시간 제한을 늘리지 않고 돌리면(기본 5초) 느린 시험이 `Test timed out`으로 실패해 새 결함처럼 보인다. `popular-searches-widget`은 파일 하나에 1분쯤 걸린다. `--testTimeout=90000`을 주면 통과한다. 전에 「기본 템플릿에서도 실패」로 적었던 `popular-searches-widget`, `multilingualFieldRender`, `assetOrigin.directAsset`, `ImageGalleryDownloadHeaders`는 코어 7.2.2 에서 모두 통과하므로, 이제 실패하면 새 결함으로 본다.
+- 전체 시험과 사이트 검사(`check_site.py`)를 동시에 돌리지 않는다. 둘 다 컴퓨터를 꽉 써서 `popular-searches-widget`이 90초를 넘겨 실패한 적이 있다. 혼자 다시 돌려 통과하면 결함이 아니다.
 - 새 조각이 걸리는 시험: `productThumbnailFallback`은 실제 자료의 사진을 그리는 새 조각에 대체 아이콘 짝이 없으면 실패한다. 위 목록의 원인이 아니라 고칠 결함이다(1절의 그림 자리 모양).
 - `apply_body.py`까지 적용한 쇼핑몰 테마에서도 위 원인만 남았다(2026-12-23, 전체 5,067건 가운데 21개 파일 51건). 본문 짜임이 원본 시험과 부딪치는 곳은 도구가 시험을 바꿔 넣으므로(8절) 여기 목록에 더하지 않는다.
 - 시험을 돌리려면 그누보드7 뿌리에 `node_modules`가 있어야 한다(React와 시험 도구가 거기 있다). 템플릿 폴더에 `jsdom`을 따로 설치하지 않는다. 뿌리의 것과 버전이 어긋나 시험이 시작도 못 한다.
@@ -468,7 +499,8 @@
 <p data-if="{{!!$localized(_global.templateSettings?.footer?.corp_address)}}" class="text-muted break-keep">{{$localized(_global.templateSettings?.footer?.corp_address)}}</p>
 ```
 
-- **맨 아래 줄의 펼침 목록:** 주문조회·통화 선택·언어 선택은 한 줄 머리를 만들 때 머리에서 꼬리 맨 아래 줄로 옮긴 것이다. 꼬리는 페이지 끝이라 펼침 목록은 위로 열려야 한다. 언어 선택은 `placement="up"`으로, 통화 선택(쇼핑몰 모듈이 그리는 머리용 목록, 단추 바로 아래로 열림)은 도구가 넣는 CSS(`#header_currency_slot_footer` 안의 `ecommerce:top-full` 목록을 단추 위로)로 위로 연다. 1024px 미만에서는 통화가 흐름 안의 접이식 칸이라 해당하지 않는다. 꼬리에 펼침 단추를 새로 더하면 위로 열리게 하고, 사이트 검사의 `b-popup-offscreen`으로 확인한다. 맨 아래 줄 단추의 글자는 꼬리의 글자색을 따른다(도구가 넣는 CSS). 원래는 단추마다 회색 글자를 가져서, 꼬리를 짙게 한 테마에서 대비 1.2~1.8로 묻혔다. 꼬리를 짙게 하면 꼬리의 글자색(`footer { color: … }`)을 밝게 정하고, 사이트 검사의 `b-contrast`로 확인한다(꼬리도 잰다).
+- **맨 아래 줄의 펼침 목록:** 주문조회·통화 선택·언어 선택은 한 줄 머리를 만들 때 머리에서 꼬리 맨 아래 줄로 옮긴 것이다. 꼬리는 페이지 끝이라 펼침 목록은 위로 열려야 한다. 언어 선택은 `placement="up"`으로, 통화 선택(쇼핑몰 모듈이 그리는 머리용 목록, 단추 바로 아래로 열림)은 도구가 넣는 CSS(`#header_currency_slot_footer` 안의 `ecommerce:top-full` 목록을 단추 위로)로 위로 연다. 1024px 미만에서는 통화가 흐름 안의 접이식 칸이라 해당하지 않는다. 꼬리에 펼침 단추를 새로 더하면 위로 열리게 하고, 사이트 검사의 `b-popup-offscreen`으로 확인한다. 맨 아래 줄 단추의 글자는 꼬리의 글자색을 따른다(도구가 넣는 CSS). 펼친 목록 안의 글자와 바탕은 따르지 않으므로, 꼬리를 짙게 하면 아래 「짙은 꼬리」대로 한다.
+- **짙은 꼬리:** 시안의 꼬리가 짙은 바탕이면 `assets/one-row-header/dark-footer.css`를 `src/styles/main.css`의 표식 구간 밖에 옮겨 적고, 위의 두 묶음에 있는 `--foot-*` 값만 시안의 색으로 바꾼다(`:root`의 아홉 개와, 어두운 화면의 꼬리 바탕인 `html.dark`의 `--foot-bg`). 손으로 옮긴 것이라 도구의 `--update`가 고치지 않는다. 꼬리의 바탕색만 바꾸지 않는다. 링크와 가름선은 회색 단계를, 통화 선택과 쇼핑몰의 사업자 정보는 모듈의 색 변수(`--ecommerce-color-*`)를, 통화 목록의 판은 직접 적힌 흰색을 써서, 바탕만 바꾸면 군데군데 묻힌다. 빌드한 뒤 사이트 검사의 `b-contrast`(닫힌 꼬리)와 `b-popup-contrast`(통화·언어 목록을 펼친 글자, 밝은·어두운 화면 모두)로 확인한다.
 - **업종 등록번호:** 학원등록번호, 요양기관번호처럼 업종에만 있는 번호는 「등록번호 이름」(`corp_reg_label`, 예: 학원등록번호)과 「등록번호」(`corp_reg_number`) 한 쌍으로 넣는다. 둘 다 있어야 회사 정보 줄 끝에 「학원등록번호: 제0000호」로 나온다. 한 쌍뿐이라 둘째 번호(교습과목 등)는 넣을 칸이 없다. 7단계 대조표에 「옮기지 않음(칸 없음)」으로 적는다.
 
 ## 10. 캡처하기 전에 개인정보 가리기

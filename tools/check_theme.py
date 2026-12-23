@@ -81,7 +81,8 @@ TEXT_NODE = re.compile(r">([^<>{}]*[가-힣][^<>{}]*)<")
 THEME_COLOR = re.compile(r"--color-([a-z]+-\d{2,3}):\s*(#[0-9a-fA-F]{6})\b")
 THEME_COLOR_ANY = re.compile(r"--color-([a-z]+-\d{2,3}):\s*([^;]+);")
 HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
-THEME_BLOCK = re.compile(r"@theme\s*\{([^}]*)\}")
+THEME_OPENING = re.compile(r"@theme\b[^{};]*\{")
+ROOT_OPENING = re.compile(r"(?<![^\s};,]):root\s*\{")
 CSS_RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 MIN_SURFACE_CONTRAST = 1.08
 HERO_CLASS = re.compile(r"\bhs-slider")
@@ -383,11 +384,26 @@ def contrast(first: str, second: str) -> float:
     return (lighter + 0.05) / (darker + 0.05)
 
 
+def css_blocks(css: str, opening: re.Pattern) -> list:
+    """여는 줄이 opening 과 맞는 구간의 안쪽. 안에 다른 구간(@keyframes 등)이 있어도 짝이 맞는 중괄호까지 읽는다."""
+    blocks = []
+    for match in opening.finditer(css):
+        depth, end = 1, match.end()
+        while depth and end < len(css):
+            depth += {"{": 1, "}": -1}.get(css[end], 0)
+            end += 1
+        blocks.append(css[match.end() : end - 1 if depth == 0 else end])
+    return blocks
+
+
 def theme_colors(root: Path) -> dict:
+    """테마가 @theme 과 :root 에 정한 색. 꼬리처럼 한 곳에서만 바꾼 값은 화면 전체의 색이 아니라 읽지 않는다."""
     css = root / "src" / "styles" / "main.css"
     if not css.is_file():
         return {}
-    return {name: value.lower() for name, value in THEME_COLOR.findall(CSS_COMMENT.sub("", read(css)))}
+    text = CSS_COMMENT.sub("", read(css))
+    theme_css = "\n".join(css_blocks(text, THEME_OPENING) + css_blocks(text, ROOT_OPENING))
+    return {name: value.lower() for name, value in THEME_COLOR.findall(theme_css)}
 
 
 def resolve_color(name: str, colors: dict):
@@ -435,7 +451,7 @@ def check_accent_setting(root: Path) -> list:
     if not css.is_file() or not defaults.is_file():
         return []
     text = CSS_COMMENT.sub("", read(css))
-    in_theme = any(BLUE_TOKEN.search(block) for block in THEME_BLOCK.findall(text))
+    in_theme = any(BLUE_TOKEN.search(block) for block in css_blocks(text, THEME_OPENING))
     bound = sorted({name for name, body in ACCENT_RULE.findall(text) if BLUE_TOKEN.search(body) and not BASE_ACCENT_VALUE.search(body)})
     if bound and not in_theme:
         return [
@@ -467,7 +483,7 @@ def check_color_format(root: Path) -> list:
     watched = {name for pair in CONTRAST_PAIRS for name in pair[:2] if not name.startswith("#")}
     found = []
     # @theme 블록만 본다 — 포인트 색 선택 블록([data-g7-accent])은 원래 var() 로 적는 곳이다.
-    theme_css = "\n".join(THEME_BLOCK.findall(CSS_COMMENT.sub("", read(css))))
+    theme_css = "\n".join(css_blocks(CSS_COMMENT.sub("", read(css)), THEME_OPENING))
     for name, value in THEME_COLOR_ANY.findall(theme_css):
         if name in watched and not HEX_COLOR.fullmatch(value.strip()):
             found.append(
@@ -564,7 +580,7 @@ def check_shape(root: Path) -> list:
     css = root / "src" / "styles" / "main.css"
     if not css.is_file():
         return []
-    given = dict(RADIUS_TOKEN.findall(" ".join(THEME_BLOCK.findall(CSS_COMMENT.sub("", read(css))))))
+    given = dict(RADIUS_TOKEN.findall(" ".join(css_blocks(CSS_COMMENT.sub("", read(css)), THEME_OPENING))))
     if not given:
         return []
     missing = [step for step in RADIUS_STEPS if step not in given]

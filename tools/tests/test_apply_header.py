@@ -573,3 +573,14 @@ def test_files_saved_with_windows_line_endings_are_not_reported_as_edited(templa
     to_crlf(template)
 
     assert ah.apply_one_row_header(template, update=True, base=base, dry_run=True) == []
+
+
+def test_currency_label_and_value_in_the_footer_do_not_stick_together(template):
+    """1024px 미만에서 모듈은 「통화」와 「KRW」를 폭 전체 줄의 양 끝에 둔다. 꼬리에서는 줄이 글 폭뿐이라 둘이 붙는다."""
+    ah.main([str(template)])
+    css = (template / "src" / "styles" / "main.css").read_text(encoding="utf-8")
+    rule = css.index('#header_currency_slot_footer [data-testid="currency-switcher"]')
+
+    assert "gap: 0.5rem" in css[rule : css.index("}", rule)]
+    # 데스크톱의 단추는 모듈의 간격 그대로 둔다
+    assert css[:rule].rstrip().endswith("@media (max-width: 1023.98px) {")

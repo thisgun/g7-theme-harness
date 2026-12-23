@@ -142,7 +142,8 @@ php artisan template:activate <새 식별자>     # 같은 종류의 기존 활�
 4. **빌드와 반영**: `template:build <식별자> --production` → `template:update <식별자> --force --layout-strategy=keep`
    (처음 치과 시안 때는 전략 없이 `--force`만 썼다. 그때는 운영자 수정본이 없어 문제가 없었다).
    새 조각이 쓴 클래스는 safelist에 따로 넣지 않아도 빌드된 CSS에 들어간다(6절의 클래스 항목).
-   대괄호 임의값은 원본이 이미 쓰는 것(`text-[2rem]`, `text-[2.5rem]`, `text-[4rem]`, `text-[10px]`)만 쓴다.
+   대괄호 임의값(`aspect-[5/4]`, `tracking-[0.2em]`)도 마찬가지다. 다만 글자 크기는 테마의 단계와 어긋나지 않게
+   원본이 이미 쓰는 것(`text-[2rem]`, `text-[2.5rem]`, `text-[4rem]`, `text-[10px]`)에서 먼저 고른다.
 5. **히어로**: `python tools/hero_banner.py <명세.json>`으로 배너를 등록하고 위치 설정을 바꾼다.
    `settings.width`를 `full`, `header_overlay`를 `true`로 두면 머리가 맨 위에서 투명해지고 스크롤하면
    불투명해진다. 이 전환에 템플릿 코드는 필요 없었다.

@@ -1,0 +1,61 @@
+/* 짙은 꼬리 — 시안의 꼬리가 짙은 바탕일 때만 main.css 의 표식 구간 밖에 옮겨 적고 위의 두 묶음(:root, html.dark)의 값만 시안의 색으로 바꾼다.
+   꼬리 안에서만 회색 단계를 뒤집으므로 링크, 가름선, 펼침 목록이 함께 따라온다. 다른 화면의 색은 바뀌지 않는다. */
+:root {
+  --foot-bg: #1b1c1e;          /* 꼬리 바탕 */
+  --foot-panel: #2a2c2f;       /* 펼친 목록의 바탕(밝은 화면) */
+  --foot-hover: #36393d;       /* 목록에서 고른 줄, 가리킨 줄. 어두운 화면에서는 목록의 바탕 */
+  --foot-line: #3b3e42;        /* 옅은 가름선 */
+  --foot-line-strong: #565a60; /* 짙은 가름선 */
+  --foot-text-soft: #b8babd;   /* 보조 글자 */
+  --foot-text: #d9dadc;        /* 본문 글자 */
+  --foot-text-strong: #f3f3f4; /* 사이트 이름, 개인정보처리방침 */
+  --foot-accent: #f3f3f4;      /* 목록에서 고른 항목의 글자. 시안의 밝은 강조색이 있으면 그것으로 */
+}
+html.dark {
+  --foot-bg: #0e0f10;          /* 어두운 화면의 꼬리 바탕(페이지 바탕보다 조금 더 짙게) */
+}
+html:not(.dark) :is(footer:has([data-footer-brand]), #user_global_footer_slot:has(#ecommerceFooterBusinessInfo)) {
+  --color-white: var(--foot-panel);
+  --color-gray-50: var(--foot-bg);
+  --color-gray-100: var(--foot-hover);
+  --color-gray-200: var(--foot-line);
+  --color-gray-300: var(--foot-line-strong);
+  --color-gray-500: var(--foot-text-soft);
+  --color-gray-600: var(--foot-text-soft);
+  --color-gray-700: var(--foot-text);
+  --color-gray-900: var(--foot-text-strong);
+  --color-blue-50: var(--foot-hover);
+  --color-blue-600: var(--foot-accent);
+}
+html.dark :is(footer:has([data-footer-brand]), #user_global_footer_slot:has(#ecommerceFooterBusinessInfo)) {
+  --color-gray-900: var(--foot-bg);
+  --color-gray-800: var(--foot-hover);
+  --ecommerce-color-gray-900: var(--foot-bg);
+  --ecommerce-color-gray-800: var(--foot-hover);
+}
+footer:has([data-footer-brand]) {
+  color: var(--foot-text-strong);
+}
+/* 쇼핑몰 모듈이 꼬리에 그리는 것(통화 선택, 바로 아래 사업자 정보)은 제 이름의 색 변수를 쓴다 */
+html:not(.dark) :is(#header_currency_slot_footer, #user_global_footer_slot:has(#ecommerceFooterBusinessInfo)) {
+  --ecommerce-color-white: var(--foot-panel);
+  --ecommerce-color-gray-50: var(--foot-bg);
+  --ecommerce-color-gray-100: var(--foot-hover);
+  --ecommerce-color-gray-200: var(--foot-line);
+  --ecommerce-color-gray-400: var(--foot-text-soft);
+  --ecommerce-color-gray-500: var(--foot-text-soft);
+  --ecommerce-color-gray-600: var(--foot-text-soft);
+  --ecommerce-color-gray-700: var(--foot-text);
+  --ecommerce-color-gray-900: var(--foot-text-strong);
+  --ecommerce-color-blue-50: var(--foot-hover);
+  --ecommerce-color-blue-600: var(--foot-accent);
+  --ecommerce-color-blue-700: var(--foot-accent);
+}
+/* 모듈의 펼친 판과 보조 글자는 변수를 쓰지 않고 색을 직접 적어 두었다 */
+#header_currency_slot_footer .ecommerce-card-plain {
+  background-color: var(--foot-panel);
+  border-color: var(--foot-line-strong);
+}
+#header_currency_slot_footer .ecommerce-text-muted {
+  color: var(--foot-text-soft);
+}

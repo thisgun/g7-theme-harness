@@ -16,7 +16,8 @@
     b-word-break     keep-all 이 걸린 낱말이 두 줄에 걸쳐 끊김(칸이 낱말보다 좁다. 「무료 / 배송」, 「38,00 / 0원」)
     b-korean-break   keep-all 이 안 걸린 한국어가 낱말 가운데서 끊김(「확인하 / 세요」. main.css 의 body 규칙이 없다)
     b-placeholder    입력칸이 안내 글보다 좁아 안내 글이 잘림(한 줄에 칸이 여럿인 검색 줄이 휴대폰에서 줄 때. 「검색어 입」)
-    b-popup-offscreen  꼬리의 펼침 목록(통화·언어 선택 등)이 화면 밖으로 열림. 홈에서만 맨 아래로 내려 단추를 눌러 본다
+    b-popup-offscreen  꼬리의 펼침 목록(통화·언어 선택 등)이 화면 밖으로 열림. 홈에서만 맨 아래로 내려 단추를 눌러 본다(footer_popups.py)
+    b-popup-contrast   그 목록을 펼쳤을 때 새로 보이는 글자의 대비가 4.5 미만(밝은 화면과 어두운 화면). 짙은 꼬리에서 목록만 흰 바탕으로 남을 때
     b-image-contrast   히어로 그림 위 글자(작은 머리글·제목·설명)의 대비가 모자람. 글자를 지우고 찍은 그림으로 잰다
     b-hero-scroll      히어로 글 상자에 스크롤이 생기거나 글·단추가 배너 밖으로 잘림. 홈에서 창 폭을 320~1920 사이로 바꿔 가며 모든 장을
                        지금 문구와 가장 긴 문구로 잰다(hero_text_fit.py). 고치는 도구는 apply_hero.py
@@ -64,6 +65,7 @@ import re
 import sys
 from dataclasses import asdict, dataclass
 
+from footer_popups import footer_popups
 from header_logo import header_logo
 from hero_align import hero_align
 from hero_text_fit import hero_text_fit
@@ -261,37 +263,6 @@ MOTION_JS = """async (settleMs) => {
 }"""
 
 
-# 꼬리의 펼침 목록 — 꼬리는 페이지 맨 아래라, 아래로 열리는 목록(머리에서 옮겨 온 통화 선택 등)은 화면 밖으로 나간다.
-# 맨 아래까지 내린 채 꼬리의 펼침 단추를 하나씩 눌러, 새로 뜬 떠 있는 요소(absolute·fixed)가 화면 위아래 밖으로
-# 나가는지 잰다. 쿠키 안내 같은 덮개가 단추를 가려도 눌리게 요소에 직접 클릭을 보내고, 잰 뒤 다시 눌러 닫는다.
-FOOTER_POPUP_JS = """async (settleMs) => {
-  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const shown = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
-    return r.width > 8 && r.height > 8 && s.display !== 'none' && s.visibility !== 'hidden' && parseFloat(s.opacity) > 0.05; };
-  const floating = (el) => ['absolute', 'fixed'].includes(getComputedStyle(el).position) && shown(el);
-  const buttons = [...document.querySelectorAll('footer [aria-haspopup], footer [aria-expanded]')].filter(shown).slice(0, 6);
-  const out = [];
-  for (const button of buttons) {
-    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
-    await wait(200);
-    const scope = button.closest('footer');
-    const before = new Set([...scope.querySelectorAll('*')].filter(floating));
-    button.click();
-    await wait(settleMs);
-    const label = (button.getAttribute('aria-label') || button.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 14);
-    for (const el of [...scope.querySelectorAll('*')].filter((n) => floating(n) && !before.has(n) && !n.contains(button))) {
-      const r = el.getBoundingClientRect();
-      if (r.bottom > window.innerHeight + 1) { out.push(label + ' · 아래로 ' + Math.round(r.bottom - window.innerHeight) + 'px'); break; }
-      if (r.top < -1) { out.push(label + ' · 위로 ' + Math.round(-r.top) + 'px'); break; }
-    }
-    button.click();
-    await wait(200);
-  }
-  window.scrollTo({ top: 0, behavior: 'instant' });
-  return [...new Set(out)];
-}"""
-POPUP_SETTLE_MS = 500
-
 # 구역 링크 — 홈의 본문에서 같은 화면의 구역(#id, /#id)으로 가는 링크 하나를 눌러, 정해 둔 시간 안에 그 구역이 화면 위쪽에
 # 오는지 본다. 코어 라우터는 해시로 내려가지 않아 머리의 해시 감시가 맡는데, 그 감시가 폭에 따라 빠지면 링크가 아무 일도
 # 하지 않는다(메가 메뉴 안에 두었을 때 휴대폰 폭에서 그랬다). 머리·꼬리·서랍 안의 링크는 빼고, 화면 아래에 있는 구역만 고른다.
@@ -474,6 +445,10 @@ def judge_page(path: str, width: int, survey: dict, console_errors: list) -> lis
         for text in survey.get("offscreenPopups", [])
     )
     found.extend(
+        Finding("b-popup-contrast", path, width, f"꼬리의 펼침 목록을 열면 글자가 바탕에 묻힘(대비 4.5 미만): {text}")
+        for text in survey.get("faintPopups", [])
+    )
+    found.extend(
         Finding("b-image-contrast", path, width, f"히어로 그림 위 글자가 잘 안 읽힘(글자 자리의 가장 나쁜 10% 대비): {text}")
         for text in survey.get("imageContrast", [])
     )
@@ -633,7 +608,7 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
         stuck_hidden = page.evaluate(MOTION_JS, MOTION_SETTLE_MS)
         survey = page.evaluate(SURVEY_JS, [list(KEY_ROOTS), list(SITE_TEXT_NEEDLES)])
         # 꼬리는 어느 화면이나 같으므로 홈에서만 눌러 본다
-        popups = page.evaluate(FOOTER_POPUP_JS, POPUP_SETTLE_MS) if path == "/" else []
+        popups = footer_popups(page) if path == "/" else {}
         image_contrast = hero_text_contrast(page)
         # 구역 링크도 홈의 본문에만 있다. 맨 위에서 눌러 내려가는지 본다(히어로 대비를 잰 뒤에 — 스크롤을 옮긴다)
         hash_misses = page.evaluate(HASH_LINK_JS, {"waitMs": HASH_WAIT_MS, "reachRatio": HASH_REACH_RATIO}) if path == "/" else []
@@ -643,10 +618,10 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
         hero_fit = hero_text_fit(page, width) if path == "/" else {}
         extra = {
             "stuckHidden": stuck_hidden,
-            "offscreenPopups": popups,
             "imageContrast": image_contrast,
             "hashMisses": hash_misses,
             "missing": missing,
+            **popups,
             **logo,
             **align,
             **hero_fit,

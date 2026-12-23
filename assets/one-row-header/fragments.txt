@@ -521,6 +521,12 @@ footer [data-footer-bottom] button:hover {
   margin-top: 0;
   margin-bottom: 0.5rem;
 }
+/* 1024px 미만에서 모듈은 「통화」와 「KRW」를 폭 전체 줄의 양 끝에 둔다. 꼬리에서는 줄이 글 폭뿐이라 둘이 붙으므로 띄운다 */
+@media (max-width: 1023.98px) {
+  #header_currency_slot_footer [data-testid="currency-switcher"] {
+    gap: 0.5rem;
+  }
+}
 @@@@ LAYOUT_ATTRS
  availableLocales="{{$locales}}" currentLocale="{{$locale}}" shopEnabled="{{_global.activeModules?.includes('sirsoft-ecommerce') ?? true}}" loggedIn="{{!!_global.currentUser?.uuid}}"
 @@@@ CATEGORY_SOURCE

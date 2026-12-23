@@ -1,6 +1,6 @@
-"""사진 한 장으로 히어로 배너 그림 두 장(PC 1920×640, 휴대폰 750×1000)을 만든다.
+"""사진 한 장이나 HTML 한 장으로 히어로 배너 그림 두 장(PC 1920×640, 휴대폰 750×1000)을 만든다.
 
-시안의 히어로가 사진일 때 쓴다. 덮개는 글 쪽에만 깔고 사진은 밝게 둔다.
+시안의 히어로가 사진이면 사진을 준다. 덮개는 글 쪽에만 깔고 사진은 밝게 둔다.
     PC      바탕을 그 장의 짙은 색으로 채우고 사진을 글 반대쪽 72% 칸에 꽉 채운다. 덮개는 같은 색으로 글 쪽 30%까지
             꽉 차고, 42%에서 74% 농도로 옅어져 66%에서 사라진다. 위 150px 에는 투명 머리 아래 메뉴가 읽히게
             같은 색 띠(74% → 0)를 깐다. 그 밖에는 덮지 않는다.
@@ -8,10 +8,15 @@
             덮으므로 글은 단색 위에 놓인다. 위 띠는 PC 와 같다.
 사진은 칸에 꽉 차게 자른다(CSS object-fit: cover). 어느 쪽을 남길지는 --focus 로 정한다.
 
+히어로에 사진이 없고 모눈·도형·큰 글자로만 되어 있으면 그 바탕만 그린 HTML 을 준다(글과 단추는 배너가 얹으므로 넣지 않는다).
+    창을 1920×640 과 750×1000 으로 열어 찍는다. 휴대폰의 배치는 @media (max-width: 750px) 로 나눈다.
+    가는 선이 흐려지지 않게 두 배 크기(3840×1280, 1500×2000)로 쓴다.
+
 사용법:
+    python tools/hero_image.py <바탕.html> <출력 앞이름>
     python tools/hero_image.py <사진> <출력 앞이름> --color "#2c1012" [--focus 0.7,0.5] [--text-side left|right]
         <출력 앞이름>-pc.jpg 와 <출력 앞이름>-mobile.jpg 를 쓴다. 명세의 image, image_mobile 에 그 이름을 적는다.
-        --color      덮개·바탕 색. 시안 히어로의 짙은 색(그 장의 tint)
+        --color      (사진일 때 꼭) 덮개·바탕 색. 시안 히어로의 짙은 색(그 장의 tint)
         --focus      사진에서 남길 자리(가로,세로 0~1). 기본 0.5,0.5. 피사체가 오른쪽이면 0.7,0.5
         --text-side  배너 글자가 놓이는 쪽(명세의 align). 기본 left. right 면 PC 짜임을 좌우로 뒤집는다
 
@@ -23,12 +28,16 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from io import BytesIO
 from pathlib import Path
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from apply_header import use_utf8_output
 
+PAGE_SUFFIXES = (".html", ".htm")
+PAGE_SCALE = 2
+PAGE_SETTLE_MS = 400
 PC_W, PC_H = 1920, 640
 MOB_W, MOB_H = 750, 1000
 PHOTO_SHARE = 0.72
@@ -128,7 +137,7 @@ def save(image: Image.Image, path: Path) -> int:
     image.convert("RGB").save(path, quality=QUALITY, optimize=True)
     size = path.stat().st_size
     if size > MAX_BYTES:
-        raise HeroImageError(f"{path.name} 이 2MB 를 넘습니다({size} 바이트). 사진을 줄여 다시 만든다")
+        raise HeroImageError(f"{path.name} 이 2MB 를 넘습니다({size} 바이트). 사진이면 줄이고, HTML 이면 무늬를 단순하게 해서 다시 만든다")
     return size
 
 
@@ -149,16 +158,46 @@ def make(photo_path: Path, prefix: Path, color: tuple, focus: tuple, text_side: 
     return lines
 
 
+def draw(page_path: Path, prefix: Path) -> list:
+    """HTML 로 그린 바탕을 두 크기로 찍는다."""
+    if not page_path.is_file():
+        raise HeroImageError(f"HTML 파일이 없습니다: {page_path}")
+    try:
+        from playwright.sync_api import Error, sync_playwright
+    except ImportError:
+        raise HeroImageError("HTML 을 찍으려면 Playwright 가 필요합니다(pip install playwright, playwright install chromium)") from None
+    lines = []
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            for suffix, width, height in (("pc", PC_W, PC_H), ("mobile", MOB_W, MOB_H)):
+                page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=PAGE_SCALE)
+                page.goto(page_path.resolve().as_uri())
+                page.wait_for_timeout(PAGE_SETTLE_MS)
+                image = Image.open(BytesIO(page.screenshot()))
+                path = prefix.with_name(f"{prefix.name}-{suffix}.jpg")
+                lines.append(f"{path} {image.width}×{image.height} {save(image, path)} 바이트")
+            browser.close()
+    except Error as error:
+        raise HeroImageError(f"HTML 을 찍지 못했습니다: {error}") from None
+    return lines
+
+
 def main(argv: list | None = None) -> int:
     use_utf8_output()
-    parser = argparse.ArgumentParser(description="사진 한 장으로 히어로 배너 그림(PC·휴대폰)을 만든다")
-    parser.add_argument("photo", type=Path, help="사진 파일")
+    parser = argparse.ArgumentParser(description="사진이나 HTML 한 장으로 히어로 배너 그림(PC·휴대폰)을 만든다")
+    parser.add_argument("photo", type=Path, help="사진 파일, 또는 바탕을 그린 .html 파일")
     parser.add_argument("prefix", type=Path, help="출력 앞이름(<앞이름>-pc.jpg, <앞이름>-mobile.jpg)")
-    parser.add_argument("--color", required=True, help="덮개·바탕 색 #RRGGBB")
+    parser.add_argument("--color", help="덮개·바탕 색 #RRGGBB(사진일 때 꼭 준다)")
     parser.add_argument("--focus", default="0.5,0.5", help="사진에서 남길 자리 가로,세로(0~1)")
     parser.add_argument("--text-side", default="left", help="배너 글자가 놓이는 쪽: left | right")
     args = parser.parse_args(argv)
     try:
+        if args.photo.suffix.lower() in PAGE_SUFFIXES:
+            print("\n".join(draw(args.photo, args.prefix)))
+            return 0
+        if not args.color:
+            raise HeroImageError("사진으로 만들 때는 --color 가 필요합니다(시안 히어로에서 글 뒤에 깔린 색)")
         color = parse_color(args.color)
         focus = parse_focus(args.focus)
         if args.text_side not in TEXT_SIDES:
