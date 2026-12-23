@@ -1,7 +1,7 @@
 """복제해 만든 그누보드7 사용자 템플릿이 원본의 약속을 지키는지 검사한다.
 
 원본(복제한 기본 템플릿)과 비교해, 다른 확장과 편집기가 기대는 것(레이아웃 이름, 자리 이름,
-노드 이름, 라우트)이 사라지지 않았는지와 하네스 규칙(굽기, 번역 키, 폭 분기, 히어로, 색 대비, 움직임)을 본다.
+노드 이름, 라우트)이 사라지지 않았는지와 하네스 규칙(굽기, 번역 키, 폭 분기, 히어로, 색 대비, 움직임, 표현식의 중괄호, 자료가 없을 때 남는 빈 구역)을 본다.
 화면은 보지 않는다. 화면 확인은 브라우저로 따로 한다.
 
 사용법:
@@ -23,6 +23,7 @@ from pathlib import Path
 
 import apply_header
 import apply_hero
+import layout_expr
 
 ERROR = "오류"
 WARNING = "주의"
@@ -72,9 +73,6 @@ CTA_TEXT_RULE = re.compile(r"\.btn-cta\s*\{[^}]*?(?<![\w-])color:\s*(#[0-9a-fA-F
 COMMENT = re.compile(r"<!--.*?-->", re.S)
 CSS_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 CLASS_ATTR = re.compile(r'class="([^"]*)"')
-CLASS_EXPRESSION = re.compile(r"\{\{(.*?)\}\}", re.S)
-QUOTED = re.compile(r"'([^']*)'")
-COMPARISON = ("==", "!=")
 RESPONSIVE_PREFIX = re.compile(r"(?<![\w-])(?:sm|md|lg|xl|2xl):[a-z\[-]")
 EXTENSION_POINT = re.compile(r'<extension-point\s+name="([^"]+)"')
 DATA_REF = re.compile(r'data-ref="([^"]+)"')
@@ -102,6 +100,7 @@ RADIUS_STEPS = ("xs", "sm", "md", "lg", "xl", "2xl", "3xl")
 RADIUS_TOKEN = re.compile(r"--radius-([a-z0-9]+):\s*([^;]+);")
 LENGTH = re.compile(r"(\d*\.?\d+)(px|rem)?")
 ROOT_FONT_PX = 16
+HOME_LAYOUT = "layouts/home.g7.html"
 HOME_PARTIAL_DIR = "layouts/partials/home/"
 MOTION_SCRIPT = Path("src/support/scrollReveal.ts")
 MOTION_RULE = ".g7-reveal"
@@ -696,17 +695,6 @@ def is_built(name: str, css: str) -> bool:
     return f".{CSS_ESCAPE.sub(lambda match: chr(92) + match.group(0), name)}" in css
 
 
-def class_words(value: str) -> list:
-    """class 값의 클래스 후보. 식({{…}}) 안에서는 따옴표 문자열만 클래스로 읽고, 비교 대상('open' 같은 상태 값)과 연산자는 뺀다."""
-    words = CLASS_EXPRESSION.sub(" ", value).split()
-    for expression in CLASS_EXPRESSION.findall(value):
-        for match in QUOTED.finditer(expression):
-            before, after = expression[: match.start()].rstrip(), expression[match.end() :].lstrip()
-            if not before.endswith(COMPARISON) and not after.startswith(COMPARISON):
-                words.extend(word for word in match.group(1).split() if "$" not in word)
-    return words
-
-
 def check_classes_built(root: Path, base: Path) -> list:
     """새 레이아웃이 글로 적은 클래스가 빌드된 CSS 에 들어갔는지 본다. 빌드 전이면(dist 없음) 보지 않는다."""
     css = built_css(root)
@@ -715,12 +703,58 @@ def check_classes_built(root: Path, base: Path) -> list:
     used = set()
     for name in relative_names(root) - relative_names(base):
         for value in CLASS_ATTR.findall(strip_comments(read(root / name))):
-            used.update(class_words(value))
+            used.update(layout_expr.class_words(value))
     missing = sorted(name for name in used if not is_built(name, css))
     if not missing:
         return []
     shown = ", ".join(missing[:8]) + (" 등" if len(missing) > 8 else "")
     return [Finding(WARNING, "class-not-built", f"새 레이아웃의 클래스 {len(missing)}개가 빌드된 CSS 에 없습니다(오타이거나 다시 빌드해야 함): {shown}")]
+
+
+def check_single_braces(root: Path) -> list:
+    """식을 한 겹 중괄호로 쓴 곳. 굽기는 경고하지 않고, 표시 조건이면 뜻대로 듣지 않는다(견주는 식이면 구역이 영영 숨는다)."""
+    found = []
+    for path in layout_files(root):
+        name = path.relative_to(root).as_posix()
+        found.extend(
+            Finding(ERROR, "single-brace", f"식은 두 겹 중괄호로 씁니다({{{{…}}}}): {name} — {snippet}")
+            for snippet in dict.fromkeys(layout_expr.single_braces(read(path)))
+        )
+    return found
+
+
+def check_empty_sections(root: Path, base: Path) -> list:
+    """새 홈 조각이 자료 목록을 그리면서, 자료가 0건일 때 제목까지 함께 숨기지 않는 곳(머리글과 단추만 남는다).
+
+    조각이 부르는 조각은 그 자리에 펼쳐서 읽는다. 다른 새 조각만 부르는 조각은 따로 보지 않는다(바깥 조각의 조건을 모르기 때문).
+    """
+    home = root / HOME_LAYOUT
+    if not home.is_file():
+        return []
+    layout = read(home)
+    sources = layout_expr.source_ids(layout)
+
+    def load(src: str) -> str:
+        path = root / "layouts" / src
+        return read(path) if path.is_file() else ""
+
+    partials = {name.removeprefix("layouts/"): name for name in new_home_partials(root, base)}
+    nested = {src for own in partials for src in layout_expr.include_sources(load(own))} - layout_expr.include_sources(layout)
+    found = []
+    for src, name in partials.items():
+        if src in nested:
+            continue
+        guards = layout_expr.include_guards(layout, src)
+        found.extend(
+            Finding(
+                ERROR,
+                "empty-section",
+                f"자료({source})가 0건이면 머리글(과 안내 문장)만 남습니다. 제목까지 품은 바깥 요소에 자료가 있을 때만 보이는 data-if 를 답니다: {name}",
+            )
+            for source in layout_expr.unguarded_lists(layout_expr.expand(load(src), load, frozenset({src})), sources)
+            if not any(layout_expr.mentions(guard, source) for guard in guards)
+        )
+    return found
 
 
 def new_home_partials(root: Path, base: Path) -> list:
@@ -800,6 +834,8 @@ def run_checks(root: Path, base: Path) -> list:
         *check_routes_kept(root, base),
         *check_error_layouts(root),
         *check_baked(root),
+        *check_single_braces(root),
+        *check_empty_sections(root, base),
         *check_responsive_prefix(root),
         *check_page_width(root),
         *check_hero_not_hardcoded(root),

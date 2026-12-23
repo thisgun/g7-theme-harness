@@ -14,6 +14,7 @@
 7. 상품 줄·게시판 글을 새 구역 안에 그리기
 8. 서브 화면 본문 짜임(`apply_body.py`)
 9. 한국형 꼬리(`apply_header.py`)
+10. 캡처하기 전에 개인정보 가리기
 
 ## 1. 홈 조각의 뼈대와 표·그림 자리
 
@@ -86,6 +87,26 @@
   </div>
 </div>
 ```
+- **전폭 색 띠**: 구역의 뿌리에 `g7-band`와 색 변수를 단다. 바탕만 화면 양 끝까지 칠해지고 글은 본문과 같은 선(머리 로고 선)에 그대로 있다. 색은 `bg-*`가 아니라 `--g7-band`로 정하고, 어두운 테마의 색도 같은 방법으로 적는다. 좌우 여백(`px-*`)은 주지 않는다(글이 로고보다 안쪽으로 밀린다). 폭 구간 class에도 세 클래스를 그대로 다시 적는다.
+
+```html
+<div data-ref="roastery_taste" id="taste" class="g7-band [--g7-band:var(--color-blue-700)] dark:[--g7-band:var(--color-blue-800)] grid grid-cols-2 gap-20 py-20 text-blue-50 g7-reveal-group">
+  <responsive on="mobile" class="g7-band [--g7-band:var(--color-blue-700)] dark:[--g7-band:var(--color-blue-800)] grid grid-cols-1 gap-8 py-12 text-blue-50 g7-reveal-group"/>
+  …
+</div>
+```
+
+  띠 안에서 반쪽을 채우는 사진은 본문 폭까지만 간다. 사진까지 화면 끝에 붙이지 않는다(시안이 그렇게 했으면 7단계 대조표에 적는다). 색 변수를 빠뜨리면 띠가 칠해지지 않는다. `bg-*`만 단 채로 두면 본문 폭의 색 면이 되고 `b-edge`가 알린다.
+- **곡선과 약도**(시안의 인라인 SVG): 조각에는 `<svg>`를 쓸 수 없다(등록되지 않은 태그). 색이 바뀌지 않는 그림은 `public/images/`의 파일로 넣고, 테마 색을 따라야 하는 선 그림은 CSS의 `mask`로 그린다. `main.css`의 `@layer components`에 클래스를 하나 만들고 빈 `<div aria-hidden="true">`에 단다. 가림막 그림의 선은 아무 색이나 되고(보이는 색은 `background`), `#`은 `%23`으로 적는다.
+
+```css
+.roast-curve-line {
+  position: absolute;
+  inset: 0;
+  background: var(--color-blue-600);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 300' preserveAspectRatio='none'%3E%3Cpath d='M20 60C50 60 60 250 130 250C230 250 960 160 960 44' fill='none' stroke='%23000' stroke-width='3' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+}
+```
 - **인용문과 약력**: 인용문은 왼쪽 선(`border-l-2 border-blue-600 dark:border-blue-400 pl-3`), 약력은 `<ul class="space-y-1 text-sm …">`로 둔다.
 - **휴대폰 폭**: 사진 자리와 글을 가로로 놓은 카드(`flex items-start gap-5`)는 휴대폰에서 위아래로 쌓는다(`<responsive on="mobile" class="card p-5 flex flex-col items-start gap-4"/>`). 그대로 두면 글이 좁은 칸에 갇힌다. 표는 휴대폰에서 글자를 한 단계 줄인다(`<responsive on="mobile" class="w-full text-left text-sm"/>`를 `<table>`의 첫 자식으로). 구역을 만든 뒤 375px에서 한 번 본다.
 - **높이가 다른 두 칸**: 표와 짧은 카드처럼 높이가 크게 다른 것을 나란히 두면 짧은 쪽 아래가 비어 보인다. 짧은 쪽에 관련 내용을 더 두어 높이를 맞추거나(진료시간표 옆에 예약 상자와 야간·토요일 안내를 함께), 폭 비율을 바꿔 긴 쪽을 넓힌다. 빈 카드를 세로로 늘려 채우지 않는다.
@@ -117,6 +138,7 @@
 ```
 
   원본 본보기는 `layouts/partials/board/show/_post_attachments.g7.html`(첨부파일 목록 펼치고 접기, 처음은 펼침이라 `_local.showAttachments !== false`로 읽는다)이다. 탭의 내용은 고를 수 있는 것마다 HTML에 모두 두고 `data-if`로 하나만 그린다(스크립트로 그리지 않는다). 식 안 따옴표 문자열의 클래스도 빌드에 들어간다(`class-not-built`는 따옴표 안을 클래스로 읽는다).
+- **골라서 숨기는 구역과 메뉴 링크**: 종류 단추로 고르지 않은 구역을 숨길 때, 메뉴가 가리키는 `id`를 숨는 요소에 달면 숨은 동안 `/#single`이 갈 곳이 없다. `id`는 늘 그려지는 바깥 `<div>`에 달고 `data-if`는 그 안쪽 요소에 단다(`<div id="single"><div data-if="{{(_local.kind ?? 'all') === 'all' || _local.kind === 'single'}}">…</div></div>`).
 - **조각 나누기**: 구역 하나에 조각 하나를 권한다(`_<업종>_hours`, `_<업종>_tour`처럼). 한 조각이 150줄을 넘으면 나눈다. 편집기에서 구역 단위로 찾기 쉽다.
 
 ## 2. 머리 메뉴의 기본값
@@ -231,6 +253,33 @@
 
 덮기 CSS는 5단계의 빌드와 반영 뒤에 화면에 나타난다.
 
+### 밝은 배너
+
+시안의 히어로가 밝은 사진에 짙은 글자면 `hero_image.py`의 `--color`에 그 밝은 색을 주고(`--color "#ece6da"`) 명세를 다음처럼 쓴다.
+
+```json
+{
+  "position": "home_hero",
+  "image": "roastery-1-pc.jpg",
+  "image_mobile": "roastery-1-mobile.jpg",
+  "title": {"ko": "화요일과 목요일,\n볶은 다음 날 보내요", "en": "Roasted Tuesday and Thursday,\nshipped the next day"},
+  "description": {"ko": "주문을 받고 볶아 200g씩 담아요.", "en": "Roasted to order in 200g bags."},
+  "button_text": {"ko": "이번 주 원두 고르기", "en": "See this week's beans"},
+  "link_url": "/#beans",
+  "tone": "light",
+  "overlay": "none",
+  "title_color": "#22261F",
+  "description_color": "#3B4037",
+  "align": "left",
+  "text_width": 55,
+  "settings": {"width": "full", "header_overlay": true}
+}
+```
+
+- `title_color`와 `description_color`는 시안의 글자색이다.
+- 넘김 화살표와 쪽 표시는 머리가 겹치는 배너(`header_overlay`)에서 저절로 짙어진다(`apply_hero.py`가 넣는 구간이 장마다 바탕 밝기를 따른다). 덮기 CSS로 색을 다시 정하지 않는다. 머리가 겹치지 않는 배너는 확장이 바탕 밝기를 알려 주지 않아 흰색 그대로다.
+- 확장의 글자 그림자가 짙은 글자를 흐리게 하면 덮기 CSS의 표식 구간 밖에서 `text-shadow: none`을 준다.
+
 ## 5. 움직임(스크롤 등장, 카드 떠오름)
 
 `tools/apply_motion.py`를 돌린 템플릿에서 쓴다. 레이아웃에는 클래스만 단다.
@@ -279,20 +328,19 @@
 
 ## 6. 템플릿 자체 시험에서 통과하지 않는 것
 
-복제한 테마에서 전체 시험(`npx vitest run`)을 돌리면 통과하지 않는 것이 남는다. 치과 테마에서 원인별로 센 것이다(2026-12-12, 전체 약 4,800건 가운데). 여기 없는 실패는 새 결함으로 보고 고친다.
+복제한 테마에서 전체 시험(`npx vitest run --testTimeout=90000`)을 돌리면 통과하지 않는 것이 남는다. 치과 테마에서 원인별로 센 것이다(2026-12-12, 전체 약 4,800건 가운데. 2026-12-23 코어 7.2.2 에서 다시 봄). 여기 없는 실패는 새 결함으로 보고 고친다.
 
 | 원인 | 건수 | 어느 시험 | 할 일 |
 | --- | --- | --- | --- |
-| 기본 템플릿에서도 실패 | 12 | `popular-searches-widget`, `multilingualFieldRender`, `assetOrigin.directAsset`, `ImageGalleryDownloadHeaders` | 없음(원본의 것) |
 | 일본어 언어팩이 없음 | 36 | ko·en·ja 세 언어를 함께 보는 시험 11개 파일: `control-accessible-names`, `user-base-mobile-header-a11y`, `AccessibleNameI18n`, `IconOnlyControlNames`, `layout-translation-keys`, `layout-meta-title-i18n`, `fileUploaderSizeHint`, `mypage-board-comments-blinded`, `mypage-inquiries-toggle-name-i18n`, `board-search-placeholder`, `error-default-layout`(이것은 시험 0건에 파일째 실패로 나온다). 메시지는 `lang-packs/_bundled/g7-template-<식별자>-ja` 의 ENOENT 이거나 ja 쪽 키가 비었다는 것 | 없음. 언어팩은 복제 범위 밖이다 |
 | 한 줄 머리로 구조가 달라짐 | 10 | `HeaderFooterModuleFlags`(탭의 쇼핑·게시판), `currencySelector`(머리의 통화·언어), `header-menu-coupons-auto-item`과 `hero-extension-points`(`Header.tsx` 안의 문장을 찾음), `shop-reviews-feed`(탭 줄의 리뷰 링크), `NavigationLinks`(탭 메뉴), `LongTextOverflowGuards`(로고·탭의 폭 클래스) | 없음. 같은 동작은 `apply_header.py`가 넣는 시험(`HeaderMenu`, `HeaderPropRender`, `HeaderRecentSearch`, `FooterLanguage…`, `headerMenuModel`)이 본다 |
 | 홈 구역과 메뉴 기본값을 바꿈 | 2~4 | `home-page-placements`(맨 위 자리 뒤에 새 조각이 들어감), `template-settings-bindings`(메뉴 기본값 개수). 상품 구역을 시안 순서대로 앞으로 옮겼으면(7절) 원본 순서를 재는 `home-page-placements`의 「본문 섹션 넷의 순서」와 `home-shop-sections`의 「게시판 요약 줄 아래」, 「두 줄 조각을 그대로 include」도 | 없음(의도한 변경) |
 
 - 한 파일의 실패 건수는 테마마다 조금 다르다(메뉴 기본값, 새 조각 수).
 - 도구가 바꿔 넣는 원본 시험: `public-settings-consumed-keys`의 「푸터는 사업자 정보를 받지 않는다」는 한국형 꼬리가 템플릿 설정의 회사 정보를 넘기므로 `apply_header.py`가 「쇼핑몰이 그리는 사이트에서는 비우고 쇼핑몰 값을 직접 읽지 않는다」로 바꿔 잰다(같은 정보를 두 번 그리지 않는다는 뜻은 같다). `ResponsiveWidthClasses`의 「Footer 본문 칸 여백」도 도구가 꼬리 여백을 1024px 미만에서 `px-4`로 맞추므로 그 값을 기대하게 바꾼다.
-- 여러 테마의 전체 시험을 한꺼번에 돌리면 느려져 5초 제한에 걸린 실패(`Test timed out`)가 섞인다. `popular-searches-widget`의 「팔레트 선언 자체 계약」이 그랬다. 그 파일만 따로 다시 돌려 보고 판단한다.
+- 시간 제한을 늘리지 않고 돌리면(기본 5초) 느린 시험이 `Test timed out`으로 실패해 새 결함처럼 보인다. `popular-searches-widget`은 파일 하나에 1분쯤 걸린다. `--testTimeout=90000`을 주면 통과한다. 전에 「기본 템플릿에서도 실패」로 적었던 `popular-searches-widget`, `multilingualFieldRender`, `assetOrigin.directAsset`, `ImageGalleryDownloadHeaders`는 코어 7.2.2 에서 모두 통과하므로, 이제 실패하면 새 결함으로 본다.
 - 새 조각이 걸리는 시험: `productThumbnailFallback`은 실제 자료의 사진을 그리는 새 조각에 대체 아이콘 짝이 없으면 실패한다. 위 목록의 원인이 아니라 고칠 결함이다(1절의 그림 자리 모양).
-- `apply_body.py`까지 적용한 쇼핑몰 테마에서도 위 네 원인만 남았다(2026-12-14, 전체 5,055건 가운데 22개 파일 58건). 본문 짜임이 원본 시험과 부딪치는 곳은 도구가 시험을 바꿔 넣으므로(8절) 여기 목록에 더하지 않는다.
+- `apply_body.py`까지 적용한 쇼핑몰 테마에서도 위 원인만 남았다(2026-12-23, 전체 5,067건 가운데 21개 파일 51건). 본문 짜임이 원본 시험과 부딪치는 곳은 도구가 시험을 바꿔 넣으므로(8절) 여기 목록에 더하지 않는다.
 - 시험을 돌리려면 그누보드7 뿌리에 `node_modules`가 있어야 한다(React와 시험 도구가 거기 있다). 템플릿 폴더에 `jsdom`을 따로 설치하지 않는다. 뿌리의 것과 버전이 어긋나 시험이 시작도 못 한다.
 
 ## 7. 상품 줄·게시판 글을 새 구역 안에 그리기
@@ -422,3 +470,20 @@
 
 - **맨 아래 줄의 펼침 목록:** 주문조회·통화 선택·언어 선택은 한 줄 머리를 만들 때 머리에서 꼬리 맨 아래 줄로 옮긴 것이다. 꼬리는 페이지 끝이라 펼침 목록은 위로 열려야 한다. 언어 선택은 `placement="up"`으로, 통화 선택(쇼핑몰 모듈이 그리는 머리용 목록, 단추 바로 아래로 열림)은 도구가 넣는 CSS(`#header_currency_slot_footer` 안의 `ecommerce:top-full` 목록을 단추 위로)로 위로 연다. 1024px 미만에서는 통화가 흐름 안의 접이식 칸이라 해당하지 않는다. 꼬리에 펼침 단추를 새로 더하면 위로 열리게 하고, 사이트 검사의 `b-popup-offscreen`으로 확인한다. 맨 아래 줄 단추의 글자는 꼬리의 글자색을 따른다(도구가 넣는 CSS). 원래는 단추마다 회색 글자를 가져서, 꼬리를 짙게 한 테마에서 대비 1.2~1.8로 묻혔다. 꼬리를 짙게 하면 꼬리의 글자색(`footer { color: … }`)을 밝게 정하고, 사이트 검사의 `b-contrast`로 확인한다(꼬리도 잰다).
 - **업종 등록번호:** 학원등록번호, 요양기관번호처럼 업종에만 있는 번호는 「등록번호 이름」(`corp_reg_label`, 예: 학원등록번호)과 「등록번호」(`corp_reg_number`) 한 쌍으로 넣는다. 둘 다 있어야 회사 정보 줄 끝에 「학원등록번호: 제0000호」로 나온다. 한 쌍뿐이라 둘째 번호(교습과목 등)는 넣을 칸이 없다. 7단계 대조표에 「옮기지 않음(칸 없음)」으로 적는다.
+
+## 10. 캡처하기 전에 개인정보 가리기
+
+주문서와 마이페이지를 캡처하기 전에 페이지에서 한 번 돌린다. 입력칸의 값은 자리만 남기고 투명하게, 글로 나온 메일과 전화번호는 `•••`로 바뀐다. 화면에서만 바뀌고 저장된 값은 그대로다.
+
+```js
+() => {
+  const style = document.createElement('style');
+  style.textContent = 'input, textarea { -webkit-text-fill-color: transparent !important; }';
+  document.head.append(style);
+  const secret = /[\w.+-]+@[\w-]+\.[\w.-]+|\b0\d{1,2}[- ]?\d{3,4}[- ]?\d{4}\b/g;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) walker.currentNode.nodeValue = walker.currentNode.nodeValue.replace(secret, '•••');
+}
+```
+
+글로 나온 이름과 주소는 이 스크립트가 알아보지 못한다. 그런 칸이 보이면 그 칸을 빼고 찍는다. 입력칸 값의 대비나 잘림을 볼 때는 가리기 전에 재고, 그 화면은 저장하지 않는다.

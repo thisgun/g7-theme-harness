@@ -594,3 +594,40 @@ def test_reports_harness_file_edited_by_hand_and_says_update_would_undo_it(templ
 
 def test_template_without_the_header_tool_is_not_compared(template, base):
     assert ck.check_harness_files(template, base) == []
+
+
+def test_reports_a_single_brace_expression_with_its_file(pair):
+    root, base = pair
+    add_partial(root, "_reviews", '<div data-if="{(_local.items ?? []).length > 0}">$t:home.title</div>')
+
+    found = ck.check_single_braces(root)
+
+    assert keys(found) == ["single-brace"] and found[0].level == ck.ERROR
+    assert "_reviews.g7.html" in found[0].message and "data-if" in found[0].message
+    assert ck.check_single_braces(base) == []
+
+
+def test_reports_a_home_section_that_keeps_only_its_heading_without_data(pair):
+    root, base = pair
+    write(root / "layouts" / "home.g7.html", HOME.replace("</layout>", '<data-source id="posts" type="api"/><include src="partials/home/_news.g7.html"/></layout>'))
+    news = '<div{guard}><h2>$t:home.title</h2><p data-each="post in {{{{posts?.data ?? []}}}}">$t:home.title</p></div>'
+    add_partial(root, "_news", news.format(guard=""))
+
+    found = ck.check_empty_sections(root, base)
+
+    assert keys(found) == ["empty-section"] and "_news.g7.html" in found[0].message and "posts" in found[0].message
+    add_partial(root, "_news", news.format(guard=' data-if="{{(posts?.data ?? []).length > 0}}"'))
+    assert ck.check_empty_sections(root, base) == []
+
+
+def test_reads_a_partial_inside_another_partial_where_it_is_shown(pair):
+    root, base = pair
+    write(root / "layouts" / "home.g7.html", HOME.replace("</layout>", '<data-source id="posts" type="api"/><include src="partials/home/_outer.g7.html"/></layout>'))
+    add_partial(root, "_inner", '<h2>$t:home.title</h2><p data-each="post in {{posts?.data ?? []}}">$t:home.title</p>')
+    outer = '<div{guard}><include src="partials/home/_inner.g7.html"/></div>'
+
+    add_partial(root, "_outer", outer.format(guard=' data-if="{{(posts?.data ?? []).length > 0}}"'))
+    assert ck.check_empty_sections(root, base) == []
+
+    add_partial(root, "_outer", outer.format(guard=""))
+    assert [("_outer" in item.message, item.key) for item in ck.check_empty_sections(root, base)] == [(True, "empty-section")]

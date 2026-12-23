@@ -45,3 +45,18 @@
   .hs-slider--full .hs-slider__next { right: 0; }
   .hs-slider--full .hs-slider__arrow:focus-visible { outline-offset: -3px; }
 }
+
+/*
+ * 밝은 배너(tone: light) 위에서는 화살표와 쪽 표시를 짙게 — 확장은 늘 흰색이라 밝은 그림에 묻힌다.
+ * 머리가 겹치는 배너에서만 듣는다. 그때 확장이 지금 장의 바탕 밝기를 문서 뿌리에 적고, 장이 넘어가면 바꿔 적는다
+ */
+html[data-header-overlay='light'] .hs-slider--header-overlay {
+  --g7-hero-ink: var(--color-gray-900, #111827);
+  --swiper-navigation-color: var(--g7-hero-ink);
+  --swiper-pagination-color: var(--g7-hero-ink);
+  --swiper-pagination-bullet-inactive-color: var(--g7-hero-ink);
+}
+html[data-header-overlay='light'] .hs-slider--header-overlay .hs-slider__arrow { filter: drop-shadow(0 1px 2px rgba(255, 255, 255, 0.6)); }
+html[data-header-overlay='light'] .hs-slider--header-overlay :is(.hs-slider__tab, .hs-slider__fraction, .hs-slider__fraction-current) { color: var(--g7-hero-ink); text-shadow: none; }
+html[data-header-overlay='light'] .hs-slider--header-overlay .hs-slider__bullet-fill { background: var(--g7-hero-ink); }
+html[data-header-overlay='light'] .hs-slider--header-overlay :is(.hs-slider__tab-track, .hs-slider__pagination--progress .hs-slider__bullet--active) { background: color-mix(in srgb, var(--g7-hero-ink) 35%, transparent); }

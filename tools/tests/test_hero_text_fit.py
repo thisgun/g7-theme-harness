@@ -96,3 +96,23 @@ def test_site_check_turns_cut_text_and_touching_arrows_into_errors():
 
     assert [item.key for item in found] == ["b-hero-scroll", "b-hero-arrow"]
     assert "1180px" in found[0].message and "apply_hero.py" in found[0].message
+
+
+# 확장은 화살표와 점의 색을 .hs-slider 의 변수로 정한다(흰색). 머리가 겹치는 배너는 문서 뿌리에 지금 장의 바탕 밝기를 적는다
+CONTROLS = """<html data-header-overlay="{tone}"><style>.hs-slider {{ --swiper-navigation-color: #ffffff; --swiper-pagination-color: #ffffff; --swiper-pagination-bullet-inactive-color: #ffffff; }}
+.hs-slider__arrow {{ color: var(--swiper-navigation-color); }} .hs-slider__bullet {{ background: var(--swiper-pagination-bullet-inactive-color); }}
+.hs-slider__bullet--active {{ background: var(--swiper-pagination-color); }} {css}</style>
+<section class="hs-slider hs-slider--full hs-slider--header-overlay"><button class="hs-slider__arrow">다음</button><button class="hs-slider__bullet">1</button>
+<button class="hs-slider__bullet hs-slider__bullet--active">2</button></section></html>"""
+CONTROL_COLORS_JS = """() => [getComputedStyle(document.querySelector('.hs-slider__arrow')).color,
+  ...[...document.querySelectorAll('.hs-slider__bullet')].map((el) => getComputedStyle(el).backgroundColor)]"""
+
+
+@pytest.mark.parametrize("tone, color", [("light", "rgb(17, 24, 39)"), ("dark", "rgb(255, 255, 255)")])
+def test_arrows_and_dots_turn_dark_only_on_a_bright_banner(browser, tone, color):
+    page = browser.new_page()
+    page.set_content(CONTROLS.format(tone=tone, css=ah.ASSET_FILE.read_text(encoding="utf-8")))
+    colors = page.evaluate(CONTROL_COLORS_JS)
+    page.close()
+
+    assert colors == [color] * 3

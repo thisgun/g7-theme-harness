@@ -163,7 +163,9 @@ SURVEY_JS = """([keyRoots, needles = []]) => {
   const contrastSkip = (el) => !!el.closest('header, .g7-site-header, [role="dialog"]') || (!!el.closest('nav') && !el.closest('footer'));
   const leaves = (box) => [...box.querySelectorAll('p, h1, h2, h3, h4, li, dd, dt, span')]
     .filter((t) => t.children.length === 0 && (t.textContent || '').trim().length > 1 && shown(t, 1));
-  const edges = blocks.filter(([el, r]) => r.width >= 320 && r.width < window.innerWidth - 2 && r.height >= 120 && !chrome(el)
+  // 전폭 색 띠(.g7-band)는 그림자로 화면 끝까지 칠한다. 그림자가 없으면(색 변수를 안 정함) 그냥 색 면이라 그대로 본다
+  const isBand = (el) => el.matches('.g7-band') && getComputedStyle(el).boxShadow !== 'none';
+  const edges = blocks.filter(([el, r]) => r.width >= 320 && r.width < window.innerWidth - 2 && r.height >= 120 && !chrome(el) && !isBand(el)
       && !nearPage(el) && !el.querySelector('.hs-slider, .swiper'))
     .filter(([el, r]) => { const inner = leaves(el).map((t) => t.getBoundingClientRect()); if (!inner.length) return false;
       const left = Math.min(...inner.map((t) => t.left)) - r.left; const right = r.right - Math.max(...inner.map((t) => t.right));

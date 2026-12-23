@@ -773,3 +773,13 @@ body:has([data-testid="sub-page-header"]) [data-shop-list-title] {
   white-space: nowrap;
   border: 0;
 }
+
+/* 전폭 색 띠 — 본문 상자 안의 구역을 화면 양 끝까지 칠한다. 글은 본문과 같은 선에 그대로 있다. 색은 구역이 --g7-band 로 정한다.
+ * 음수 여백이나 100vw 폭은 세로 스크롤 막대만큼 가로로 넘친다. 그림자는 스크롤 넓이에 들지 않아 넘치지 않고, 위아래로 번지는 것은 clip-path 가 자른다 */
+@layer components {
+  .g7-band {
+    background: var(--g7-band);
+    box-shadow: 0 0 0 100vmax var(--g7-band);
+    clip-path: inset(0 -100vmax);
+  }
+}
