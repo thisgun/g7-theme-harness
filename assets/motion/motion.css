@@ -1,7 +1,7 @@
 /*
  * 움직임 — 스크롤 등장과 카드 떠오름. 레이아웃에는 클래스만 단다.
- *   g7-reveal        이 요소가 화면에 들어오면 아래에서 떠오른다
- *   g7-reveal-group  이 요소의 자식들이 차례로 떠오른다(카드 격자, 머리글 묶음)
+ *   g7-reveal        이 요소가 화면에 들어올 때마다(내릴 때도 올릴 때도) 아래에서 떠오른다
+ *   g7-reveal-group  이 요소의 자식들이 저마다 떠오른다. 함께 들어온 자식은 차례로 나온다(카드 격자, 머리글 묶음)
  *   g7-lift          마우스를 올리면 살짝 떠오른다(누를 수 있는 카드)
  * 숨김은 스크립트(support/scrollReveal.ts)가 문서 뿌리에 `data-reveal-ready` 를 단 뒤에만 적용된다. 스크립트가 돌지 않는
  * 곳(검색 로봇용 화면, 레이아웃 편집기, 움직임 줄이기 설정)에서는 내용이 처음부터 보인다.
@@ -15,31 +15,38 @@
   --g7-motion-hover: 240ms;
 }
 
+/* 이동 거리는 40px 까지다 — 스크립트의 아래쪽 여유(BOTTOM_INSET)보다 크면 막 들어온 요소가 첫 장면에서 화면 밖으로 밀려나
+   꺼졌다 켜졌다를 되풀이한다 */
 @keyframes g7-reveal-in {
   from {
     opacity: 0;
-    transform: translateY(var(--g7-motion-shift));
+    transform: translateY(min(var(--g7-motion-shift), 40px));
   }
 }
 
-html[data-reveal-ready] .g7-reveal:not([data-revealed]),
-html[data-reveal-ready] .g7-reveal-group:not([data-revealed]) > * {
+/* 숨긴 요소는 자리를 옮기지 않는다 — 스크립트가 재는 위치가 숨길 때와 띄울 때 달라지면 화면 끝에서 켜졌다 꺼졌다 한다.
+   초점이 든 요소는 화면 끝에 걸려 있어도 보인다 */
+html[data-reveal-ready] .g7-reveal:not([data-revealed]):not(:focus-within),
+html[data-reveal-ready] .g7-reveal-group > :not([data-revealed]):not(:focus-within) {
   opacity: 0;
-  transform: translateY(var(--g7-motion-shift));
 }
 
 /* 제 애니메이션을 가진 자식(스피너, 스켈레톤의 animate-*)은 건드리지 않는다 — 덮으면 그 움직임이 멈춘다 */
-html[data-reveal-ready] .g7-reveal[data-revealed=''],
-html[data-reveal-ready] .g7-reveal-group[data-revealed=''] > :not([class*='animate-']) {
-  animation: g7-reveal-in var(--g7-motion-reveal) var(--g7-motion-ease) backwards;
+html[data-reveal-ready] .g7-reveal[data-revealed]:not([data-revealed='instant']),
+html[data-reveal-ready] .g7-reveal-group > [data-revealed]:not([data-revealed='instant']):not([class*='animate-']) {
+  /* 한 줄로 줄여 쓰지 않는다 — 줄여 쓴 animation 은 아래의 차례 간격(animation-delay)을 0 으로 되돌린다 */
+  animation-name: g7-reveal-in;
+  animation-duration: var(--g7-motion-reveal);
+  animation-timing-function: var(--g7-motion-ease);
+  animation-fill-mode: backwards;
 }
 
-html[data-reveal-ready] .g7-reveal-group[data-revealed=''] > :nth-child(2) { animation-delay: calc(var(--g7-motion-step) * 1); }
-html[data-reveal-ready] .g7-reveal-group[data-revealed=''] > :nth-child(3) { animation-delay: calc(var(--g7-motion-step) * 2); }
-html[data-reveal-ready] .g7-reveal-group[data-revealed=''] > :nth-child(4) { animation-delay: calc(var(--g7-motion-step) * 3); }
-html[data-reveal-ready] .g7-reveal-group[data-revealed=''] > :nth-child(5) { animation-delay: calc(var(--g7-motion-step) * 4); }
-html[data-reveal-ready] .g7-reveal-group[data-revealed=''] > :nth-child(6) { animation-delay: calc(var(--g7-motion-step) * 5); }
-html[data-reveal-ready] .g7-reveal-group[data-revealed=''] > :nth-child(n + 7) { animation-delay: calc(var(--g7-motion-step) * 6); }
+html[data-reveal-ready] .g7-reveal-group > [data-revealed='1']:not([class*='animate-']) { animation-delay: calc(var(--g7-motion-step) * 1); }
+html[data-reveal-ready] .g7-reveal-group > [data-revealed='2']:not([class*='animate-']) { animation-delay: calc(var(--g7-motion-step) * 2); }
+html[data-reveal-ready] .g7-reveal-group > [data-revealed='3']:not([class*='animate-']) { animation-delay: calc(var(--g7-motion-step) * 3); }
+html[data-reveal-ready] .g7-reveal-group > [data-revealed='4']:not([class*='animate-']) { animation-delay: calc(var(--g7-motion-step) * 4); }
+html[data-reveal-ready] .g7-reveal-group > [data-revealed='5']:not([class*='animate-']) { animation-delay: calc(var(--g7-motion-step) * 5); }
+html[data-reveal-ready] .g7-reveal-group > [data-revealed='6']:not([class*='animate-']) { animation-delay: calc(var(--g7-motion-step) * 6); }
 
 .g7-lift {
   transition: transform var(--g7-motion-hover) var(--g7-motion-ease), box-shadow var(--g7-motion-hover) var(--g7-motion-ease);
@@ -64,9 +71,8 @@ html[data-reveal-ready] .g7-reveal-group[data-revealed=''] > :nth-child(n + 7) {
 
 /* 인쇄할 때는 아직 등장하지 않은 구역도 보인다 */
 @media print {
-  html[data-reveal-ready] .g7-reveal:not([data-revealed]),
-  html[data-reveal-ready] .g7-reveal-group:not([data-revealed]) > * {
+  html[data-reveal-ready] .g7-reveal:not([data-revealed]):not(:focus-within),
+  html[data-reveal-ready] .g7-reveal-group > :not([data-revealed]):not(:focus-within) {
     opacity: 1;
-    transform: none;
   }
 }

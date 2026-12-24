@@ -30,6 +30,13 @@ def test_reports_overflow_squeezed_overlap_and_raw_keys():
     assert "410 > innerWidth 375" in found[1].message
 
 
+def test_reports_a_reveal_that_plays_only_once_with_the_fix():
+    found = cs.judge_page("/", 1440, {**CLEAN, "revealOnce": True}, [])
+
+    assert keys(found) == ["b-reveal-once"]
+    assert "apply_motion.py" in found[0].message
+
+
 def test_reports_elements_still_hidden_after_scrolling_to_the_bottom():
     survey = {**CLEAN, "stuckHidden": ["진료 과목", "card"]}
 

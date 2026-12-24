@@ -56,7 +56,7 @@ def test_style_keeps_existing_rules_and_gains_the_three_classes(template):
     style = read(template, am.STYLE_FILE)
 
     assert style.startswith(STYLE.rstrip("\n"))
-    for rule in (".g7-reveal:not([data-revealed])", ".g7-reveal-group[data-revealed=''] > :not([class*='animate-'])",".g7-lift:hover", "prefers-reduced-motion"):
+    for rule in (".g7-reveal:not([data-revealed])", ".g7-reveal-group > :not([data-revealed])", ":not([class*='animate-'])", ".g7-lift:hover", "prefers-reduced-motion"):
         assert rule in style
 
 
