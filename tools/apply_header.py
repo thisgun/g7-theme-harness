@@ -165,6 +165,11 @@ MOBILE_LOGO_MARKS = (
     ("logo_dark_url ? 'dark:hidden' : ''", "logo_dark_url ? 'g7-logo-base dark:hidden' : ''"),
     ('logo_dark_url}}" class="hidden dark:block', 'logo_dark_url}}" class="g7-logo-dark hidden dark:block'),
 )
+# 휴대폰 머리의 로고 링크와 오른쪽 단추 묶음 — 마우스를 올렸을 때의 모양(로고는 바탕 없음, 아이콘은 원)을 CSS 조각이 잡을 표식
+MOBILE_HOVER_MARKS = (
+    ('data-ref="mobile_header_left"', "g7-header-logo"),
+    ('data-ref="mobile_header_right"', "g7-header-actions"),
+)
 
 FOOT_IMPORT_AFTER = "import { Span } from '../basic/Span';\n"
 FOOT_PROPS_BEFORE = "  /** 추가 CSS 클래스 */\n  className?: string;\n  /** 레이아웃 편집기 식별 속성(data-editor-*) — 시각적 루트에 spread */\n  editorAttrs?: Record<string, unknown>;\n}\n\n/** 푸터에 싣는 사업자 정보"
@@ -525,11 +530,19 @@ def add_header_button(source: str, fragments: dict) -> str:
     return insert_before(text, DRAWER_MENU_START, fragments["DRAWER_CTA"], label)
 
 
-def mark_mobile_logos(source: str) -> str:
-    """베이스 레이아웃의 휴대폰 머리 로고에 표식을 붙인다(이미 있으면 그대로)."""
-    if MOBILE_LOGO_SIGN not in source:
-        return source
+def mark_mobile_header(source: str) -> str:
+    """베이스 레이아웃의 휴대폰 머리에 로고와 단추 묶음의 표식을 붙인다(이미 있으면 그대로)."""
     text = source
+    for sign, name in MOBILE_HOVER_MARKS:
+        if sign not in text:
+            continue
+        old, new = f'{sign} class="', f'{sign} class="{name} '
+        if new not in text:
+            text = text.replace(old, new)
+        if new not in text:
+            raise ApplyError(f"_user_base.g7.html: 휴대폰 머리의 문장을 찾지 못했습니다: {old}")
+    if MOBILE_LOGO_SIGN not in text:
+        return text
     for old, new in MOBILE_LOGO_MARKS:
         text = text.replace(old, new)
         if new not in text:
@@ -688,7 +701,7 @@ def plan_lang(template: Path) -> dict:
 def plan(template: Path, fragments: dict) -> dict:
     """처음 적용할 때 고칠 파일의 새 내용을 모두 만든다. 하나라도 만들 수 없으면 아무것도 쓰기 전에 멈춘다."""
     planned = {relative: rewrite(read_required(template, relative), fragments) for relative, rewrite in REWRITES}
-    layout = mark_mobile_logos(add_business_info(add_header_button(add_category_menu(planned[LAYOUT_FILE], fragments), fragments), fragments))
+    layout = mark_mobile_header(add_business_info(add_header_button(add_category_menu(planned[LAYOUT_FILE], fragments), fragments), fragments))
     return {**planned, **plan_sub_header(template, layout), **plan_lang(template), **plan_settings(template), **plan_original_tests(template)}
 
 
@@ -702,7 +715,7 @@ def plan_update(template: Path, base: Path, fragments: dict) -> dict:
     layout = read_required(template, LAYOUT_FILE)
     if fragments["LAYOUT_ATTRS"].strip() not in layout:
         layout = rewrite_layout(layout, fragments)
-    layout = mark_mobile_logos(add_business_info(add_header_button(add_category_menu(layout, fragments), fragments), fragments))
+    layout = mark_mobile_header(add_business_info(add_header_button(add_category_menu(layout, fragments), fragments), fragments))
     return {**planned, **plan_sub_header(template, layout), **plan_lang(template), **plan_settings(template), **plan_original_tests(template)}
 
 

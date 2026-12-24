@@ -129,7 +129,7 @@ export type { HeaderMenuItem } from './headerMenuModel';
       <Div className={`max-w-7xl mx-auto ${containerPadding}`}>
         <Div className="flex items-center gap-6 h-16">
           {/* 로고 — 제 폭을 지키되 이름이 길면 14rem 에서 한 줄 … 로 자른다. 남는 폭은 메뉴가 받는다 */}
-          <LinkButton href="/" onNavigate={() => navigate('/')} className="justify-start flex items-center gap-2 max-w-56 shrink-0 cursor-pointer">
+          <LinkButton href="/" onNavigate={() => navigate('/')} className="g7-header-logo justify-start flex items-center gap-2 max-w-56 shrink-0 cursor-pointer">
             {/* 다크 로고가 있으면 어두운 화면에서는 그것만 보인다 — 밝은 화면은 사이트 로고(없으면 이름) */}
             {logo ? (
               // 로고는 첫 화면이라 지연 로딩하지 않는다(Img 기본 lazy). 높이 32px — md(가로 640)면 충분하다
@@ -153,7 +153,7 @@ export type { HeaderMenuItem } from './headerMenuModel';
           )}
 
           {/* 오른쪽 단추들 — 검색, 화면 밝기, 알림, 장바구니, 회원. 제 폭을 지킨다 */}
-          <Div className="flex items-center gap-1 shrink-0">
+          <Div className="g7-header-actions flex items-center gap-1 shrink-0">
             {/* 검색 — 검색 공급자가 하나도 없으면(searchEnabled=false) 숨긴다 */}
             {!isMobile && searchEnabled && (
               <Button
@@ -328,6 +328,42 @@ html[data-header-overlay-active="light"] .g7-site-header:not(.g7-header-open) .g
 html[data-header-overlay-active="dark"] .g7-site-header:not(.g7-header-open) .g7-logo-dark,
 html[data-header-overlay-active="light"] .g7-site-header:not(.g7-header-open) .g7-logo-base {
   display: block;
+}
+
+/*
+ * 마우스를 올렸을 때의 모양 — 로고는 바탕이 없고, 메뉴는 원본대로 네모, 오른쪽 아이콘 단추(`p-2` 단추)는 원이다.
+ * 배너 위에서는 원본이 모든 링크·단추에 `--g7-header-hover` 를 칠하므로, 로고와 아이콘에서 그 값만 바꾼다.
+ * 원본의 휴대폰 아이콘은 30×32, 34×32 로 제각각이라 둥글게만 하면 타원이 된다. 가로·세로 최소를 36px 로 같게 둔다.
+ * 회원 단추(아바타와 이름)는 제 폭을 지켜 알약 모양이 된다. 휴대폰 머리(기본 레이아웃)도 같은 표식을 쓴다.
+ */
+.g7-header-logo {
+  --g7-header-hover: transparent;
+}
+
+.g7-header-actions > :is(a, button).p-2,
+.g7-header-actions > div > button.p-2 {
+  --g7-icon-hover: color-mix(in srgb, var(--color-gray-900) 8%, transparent);
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  border-radius: 9999px;
+  transition: background-color 150ms, color 150ms;
+}
+
+html.dark .g7-header-actions > :is(a, button).p-2,
+html.dark .g7-header-actions > div > button.p-2 {
+  --g7-icon-hover: color-mix(in srgb, var(--color-white) 14%, transparent);
+}
+
+.g7-header-open .g7-header-actions > :is(a, button).p-2,
+.g7-header-open .g7-header-actions > div > button.p-2 {
+  --g7-header-hover: var(--g7-icon-hover);
+}
+
+@media (hover: hover) {
+  .g7-header-actions > :is(a, button).p-2:hover,
+  .g7-header-actions > div > button.p-2:hover {
+    background-color: var(--g7-icon-hover);
+  }
 }
 
 /*

@@ -124,7 +124,9 @@ LAYOUT = (
     "  <!-- 로그인 사용자 — initGlobal 로 _global.currentUser 에 올라간다 -->\n"
     '  <data-source id="current_user"/>\n'
     '    <header data-type="composite" data-ref="desktop_header" boards="{{boards.data ?? []}}" maxVisibleBoards="5"/>\n'
+    + '      <a href="/" data-ref="mobile_header_left" class="justify-start flex items-center">\n'
     + MOBILE_LOGO
+    + '      </a>\n      <div data-ref="mobile_header_right" class="flex items-center gap-1 shrink-0"></div>\n'
     + ah.DRAWER_MENU_START + " 를 거른 계산값(siteMenu) 순서대로 그린다 -->\n"
     + ah.DRAWER_SHOP_OLD
     + "          <a data-if=\"{{item.kind === 'coupons' &amp;&amp; true}}\" href=\"/shop/coupons\"></a>\n"
@@ -440,10 +442,30 @@ def test_update_marks_the_mobile_logos_of_a_theme_made_before_the_rule(template,
 
 
 def test_layout_without_a_dark_logo_is_kept_but_a_changed_logo_line_stops():
-    assert ah.mark_mobile_logos("<header></header>") == "<header></header>"
+    assert ah.mark_mobile_header("<header></header>") == "<header></header>"
 
     with pytest.raises(ah.ApplyError):
-        ah.mark_mobile_logos(MOBILE_LOGO.replace("hidden dark:block min-w-0", "hidden dark:flex"))
+        ah.mark_mobile_header(MOBILE_LOGO.replace("hidden dark:block min-w-0", "hidden dark:flex"))
+
+
+def test_logo_link_and_right_buttons_are_marked_for_their_hover_shape(template, base):
+    ah.apply_one_row_header(template)
+
+    current = read(template, ah.LAYOUT_FILE)
+    for text in (read(template, ah.HEADER_FILE), current):
+        assert text.count('"g7-header-logo ') == 1
+        assert text.count('"g7-header-actions ') == 1
+
+    # 표식이 생기기 전에 만든 테마도 갱신하면 같은 레이아웃이 된다
+    older = current.replace("g7-header-logo ", "").replace("g7-header-actions ", "")
+    (template / ah.LAYOUT_FILE).write_text(older, encoding="utf-8")
+    assert ah.apply_one_row_header(template, update=True, base=base) == [ah.LAYOUT_FILE.as_posix()]
+    assert read(template, ah.LAYOUT_FILE) == current
+
+
+def test_a_changed_mobile_header_stops_instead_of_losing_the_hover_marks():
+    with pytest.raises(ah.ApplyError):
+        ah.mark_mobile_header('<div data-ref="mobile_header_right" id="x" class="flex"></div>')
 
 
 def test_header_passes_shop_categories_to_the_menu(template):
