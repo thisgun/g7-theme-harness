@@ -484,6 +484,13 @@ def test_reports_anchor_without_a_section_and_children_sharing_a_url(pair):
     assert keys(ck.check_menu(root)) == ["menu-anchor", "menu-duplicate"]
 
 
+def test_menu_reports_a_header_button_that_would_not_show_or_goes_nowhere(pair):
+    root, _ = pair
+    write(root / "config" / "settings" / "defaults.json", json.dumps({"defaults": {"header": {"cta_label": {"ko": "신청"}, "cta_href": "/#nowhere"}}}))
+
+    assert keys(ck.check_header_button(root)) == ["header-cta"]
+
+
 def radius_block(values: str) -> str:
     steps = "".join(f"  --radius-{step}: {value};\n" for step, value in zip(ck.RADIUS_STEPS, values.split()))
     return CSS + "@theme {\n" + steps + "}\n"

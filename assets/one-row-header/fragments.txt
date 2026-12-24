@@ -3,11 +3,11 @@
 @@@@ DIAGRAM
  * @see 화면 구성 (한 줄):
  * ┌─────────────────────────────────────────────────────────────────┐
- * │ [Logo]  홈  진료 ▾  커뮤니티 ▾        [🔍] [◐] [🔔] [🛒] [👤 ▼] │
+ * │ [Logo]  홈  진료 ▾  커뮤니티 ▾   [🔍] [◐] [🔔] [🛒] [👤 ▼] [신청] │
  * ├─────────────────────────────────────────────────────────────────┤
  * │  (메가 메뉴 — 하위가 있는 항목의 2차 메뉴를 단으로. HeaderMegaMenu) │
  * └─────────────────────────────────────────────────────────────────┘
- * 언어 선택·통화 선택·주문조회는 꼬리(Footer)에 있다.
+ * 언어 선택·통화 선택·주문조회는 꼬리(Footer)에 있다. 신청 단추는 템플릿 설정에 글과 주소가 있을 때만 그린다.
  */
 
 import { routePath } from '../../support/apiUrl';
@@ -23,6 +23,7 @@ import { Header as HeaderBasic } from '../basic/Header';
 import { Hr } from '../basic/Hr';
 import { A } from '../basic/A';
 import { LinkButton } from '../../support/LinkButton';
+import { resolveLinkHref } from '../../support/navigationLink';
 
 import { ThemeToggle } from './ThemeToggle';
 import { Avatar } from './Avatar';
@@ -32,7 +33,7 @@ import { RecentSearchCombobox } from './RecentSearchCombobox';
 import type { PopularSearchTerm } from './PopularSearches';
 
 import { NotificationCenter, type NotificationItem } from './NotificationCenter';
-import HeaderMegaMenu, { useHashScroll } from './HeaderMegaMenu';
+import HeaderMegaMenu, { navigateWithHash, useHashScroll } from './HeaderMegaMenu';
 import { buildHeaderMenu, type HeaderMenuItem, type MenuCategory } from './headerMenuModel';
 import { useHeaderOverlayController } from '../../support/headerOverlay';
 import { BREAKPOINTS, containerPaddingClass, useViewportWidth } from '../layout/viewportWidth';
@@ -93,6 +94,17 @@ export type { HeaderMenuItem } from './headerMenuModel';
     shopBase,
     t,
   });
+
+  // 신청 단추 — 글과 주소가 둘 다 있고 링크가 될 수 있는 주소일 때만. 홈의 구역(/#apply)이면 경로와 해시를 나눠 옮긴다
+  const ctaText = ctaLabel.trim();
+  const cta = ctaText ? resolveLinkHref(ctaHref) : null;
+  // 1024~1279px 에서는 메뉴에 자리를 더 준다 — 단추 여백을 줄이고, 가입 링크와 회원 이름(main.css)을 뺀다
+  const narrowDesktop = viewportWidth < BREAKPOINTS.xl;
+  const goToCta = () => {
+    if (!cta) return;
+    if (cta.href.includes('#')) navigateWithHash(cta.href, navigate);
+    else navigate(cta.href);
+  };
 
   const handleMegaOpenChange = (open: boolean) => {
     setMegaOpen(open);
@@ -159,6 +171,18 @@ export type { HeaderMenuItem } from './headerMenuModel';
 
 @@@@ RENDER_TAIL
 
+            {/* 신청 단추 — 머리에서 하나뿐인 채운 단추. 휴대폰에서는 서랍 메뉴 위에 있다 */}
+            {!isMobile && cta && (
+              <LinkButton
+                href={cta.href}
+                onNavigate={goToCta}
+                data-testid="header-cta"
+                className={`${narrowDesktop ? 'ml-1 px-3' : 'ml-2 px-4'} py-2 max-w-48 text-sm font-medium text-white bg-blue-600 dark:bg-blue-600 rounded-lg hover:bg-blue-700 dark:hover:bg-blue-700 cursor-pointer`}
+              >
+                <Span className="truncate">{ctaText}</Span>
+              </LinkButton>
+            )}
+
             {/* 모바일 햄버거 메뉴 (모바일 전용) */}
             {isMobile && (
               <Button
@@ -210,11 +234,17 @@ export default Header;
                 >
                   {t('auth.login')}
                 </LinkButton>
-                {registrationEnabled && (
+                {/* 신청 단추가 있으면 1280px 미만에서는 가입 링크를 빼 메뉴 자리를 남긴다 — 가입은 로그인 화면에도 있다 */}
+                {registrationEnabled && !(cta && narrowDesktop) && (
                   <LinkButton
                     href="/register"
                     onNavigate={() => navigate('/register')}
-                    className="ml-1 px-3 py-2 text-sm font-medium text-white bg-blue-600 dark:bg-blue-600 rounded-lg hover:bg-blue-700 dark:hover:bg-blue-700 cursor-pointer"
+                    className={
+                      // 신청 단추가 있으면 채운 단추는 그것 하나로 두고, 회원가입은 로그인과 같은 글 링크가 된다
+                      cta
+                        ? 'px-2.5 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white cursor-pointer'
+                        : 'ml-1 px-3 py-2 text-sm font-medium text-white bg-blue-600 dark:bg-blue-600 rounded-lg hover:bg-blue-700 dark:hover:bg-blue-700 cursor-pointer'
+                    }
                   >
                     {t('auth.register_link')}
                   </LinkButton>
@@ -310,6 +340,25 @@ html:not([data-header-overlay-active]) .g7-site-header {
 
 html.dark:not([data-header-overlay-active]) .g7-site-header {
   background-color: color-mix(in srgb, var(--color-gray-900) 96%, transparent);
+}
+
+/*
+ * 신청 단추가 있는 머리의 좁은 데스크톱(1024~1279px) — 회원 이름은 화면에서만 숨기고 아바타로 대신한다(낭독기에는 그대로 읽힌다).
+ * 이름까지 두면 메뉴 칸이 350px 아래로 줄어 다섯째 낱말이 잘린다. 회원 정보를 받는 동안의 이름 막대도 함께 뺀다.
+ */
+@media (max-width: 1279.98px) {
+  .g7-site-header:has([data-testid="header-cta"]) [data-testid="header-user-name"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-width: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .g7-site-header:has([data-testid="header-cta"]) [data-skeleton="name"] {
+    display: none;
+  }
 }
 
 /*
@@ -591,6 +640,22 @@ footer [data-footer-bottom] button:hover {
               </div>
             </div>
           </div>
+@@@@ DRAWER_CTA
+      <!-- 신청 단추 — 템플릿 설정 header.cta_label·cta_href 가 둘 다 있을 때만. 사이트 안 주소는 서랍을 닫고 옮기고, 바깥 주소는 새 탭으로 연다.
+           받는 주소는 머리(resolveLinkHref)와 같다 — 브라우저가 바깥 주소로 읽는 `//`와 `/` 뒤의 역슬래시(문자 92)는 뺀다 -->
+      <div data-ref="mobile_drawer_cta" data-if="{{String($localized(_global.templateSettings?.header?.cta_label ?? {}) ?? '').trim() !== '' &amp;&amp; ((String(_global.templateSettings?.header?.cta_href ?? '').startsWith('/') &amp;&amp; !String(_global.templateSettings?.header?.cta_href ?? '').startsWith('//') &amp;&amp; String(_global.templateSettings?.header?.cta_href ?? '').charCodeAt(1) !== 92) || String(_global.templateSettings?.header?.cta_href ?? '').toLowerCase().startsWith('http://') || String(_global.templateSettings?.header?.cta_href ?? '').toLowerCase().startsWith('https://'))}}" class="px-4 pt-4">
+        <a data-if="{{String(_global.templateSettings?.header?.cta_href ?? '').startsWith('/')}}" href="{{_global.templateSettings?.header?.cta_href}}" class="block w-full px-4 py-3 text-center text-base font-medium text-white bg-blue-600 dark:bg-blue-600 hover:bg-blue-700 dark:hover:bg-blue-700 rounded-lg cursor-pointer">
+          <on type="click">
+            <!-- 서랍을 닫고 신청 주소로 — 홈의 구역이면 머리의 해시 감시가 그 자리로 내린다 -->
+            <sequence>
+              <set-state target="global" :mobileMenuOpen="false"/>
+              <navigate/>
+            </sequence>
+          </on>
+          {{$localized(_global.templateSettings?.header?.cta_label ?? {})}}
+        </a>
+        <a data-if="{{!String(_global.templateSettings?.header?.cta_href ?? '').startsWith('/')}}" href="{{_global.templateSettings?.header?.cta_href}}" target="_blank" rel="noopener noreferrer" class="block w-full px-4 py-3 text-center text-base font-medium text-white bg-blue-600 dark:bg-blue-600 hover:bg-blue-700 dark:hover:bg-blue-700 rounded-lg cursor-pointer">{{$localized(_global.templateSettings?.header?.cta_label ?? {})}}</a>
+      </div>
 @@@@ BUSINESS_INFO
       <prop name="businessInfo">
         <field name="company_name" value="{{((_global.activeModules?.includes('sirsoft-ecommerce') ?? true) &amp;&amp; _global.modules?.['sirsoft-ecommerce']?.basic_info?.show_business_footer !== false &amp;&amp; !!(_global.modules?.['sirsoft-ecommerce']?.basic_info?.company_name || _global.modules?.['sirsoft-ecommerce']?.basic_info?.business_number)) ? '' : ($localized(_global.templateSettings?.footer?.corp_name ?? {}) ?? '')}}"/>

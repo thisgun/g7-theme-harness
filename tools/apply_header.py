@@ -11,7 +11,8 @@
        꼬리 상자의 좌우 여백을 머리·본문 상자와 같게 맞춘다(1024px 미만 px-4).
     4. 베이스 레이아웃의 꼬리에 필요한 값(언어·쇼핑몰·로그인, 회사 정보)을 넘긴다.
     5. main.css 에 판이 열렸을 때의 머리 바탕 규칙과 한국형 꼬리 배치를 더한다.
-    6. 템플릿 설정 「꼬리」에 회사 정보 칸과 이름표를 더하고, 그와 부딪치는 원본 시험 한 줄을 바꿔 넣는다.
+    6. 템플릿 설정 「꼬리」에 회사 정보 칸을, 「헤더」에 신청 단추의 글과 주소 칸을 이름표와 함께 더하고, 회사 정보와
+       부딪치는 원본 시험 한 줄을 바꿔 넣는다. 신청 단추는 두 칸이 모두 채워졌을 때만 머리와 휴대폰 서랍에 나온다.
 
 기본 템플릿의 코드에서 정해 둔 표식 문장을 찾아 그 사이를 갈아 끼운다. 표식이 없거나 둘 이상이면
 아무 파일도 고치지 않고 멈춘다(기본 템플릿이 달라졌다는 뜻이다). 이미 적용한 템플릿은 건드리지 않는다.
@@ -114,8 +115,13 @@ HEAD_DROPPED_ARGS = ("  maxVisibleBoards = 5,\n", "  availableLocales = [],\n")
 # 메가 메뉴의 「쇼핑」 단에 펼칠 쇼핑몰 분류 — 게시판 목록(boards) 바로 뒤에 속성과 기본값을 둔다
 HEAD_PROPS_AFTER = "  boards?: Board[];\n"
 HEAD_PROPS_ADD = "  /** 쇼핑몰 1단계 분류 — 메가 메뉴의 「쇼핑」 단에 펼친다(레이아웃의 menu_categories) */\n  shopCategories?: MenuCategory[];\n"
+HEAD_PROPS_CTA = (
+    "  /** 신청 단추의 글 — 템플릿 설정 header.cta_label 의 현재 언어 값. 주소와 함께 있을 때만 그린다 */\n  ctaLabel?: string;\n"
+    "  /** 신청 단추의 주소 — 템플릿 설정 header.cta_href */\n  ctaHref?: string;\n"
+)
 HEAD_ARGS_AFTER = "  boards = [],\n"
 HEAD_ARGS_ADD = "  shopCategories = [],\n"
+HEAD_ARGS_CTA = "  ctaLabel = '',\n  ctaHref = '',\n"
 
 # 베이스 레이아웃의 쇼핑몰 분류 — 데이터 소스(로그인 사용자 앞), 머리 태그의 값, 모바일 서랍의 펼침 묶음
 LAYOUT_SOURCE_BEFORE = "  <!-- 로그인 사용자 — initGlobal"
@@ -126,6 +132,14 @@ LAYOUT_HEADER_BOARDS_ATTR = 'boards="{{boards.data ?? []}}"'
 LAYOUT_HEADER_BOARDS = LAYOUT_HEADER_BOARDS_ATTR + " maxVisibleBoards="
 HEADER_CATEGORIES_ATTR = ' shopCategories="{{(menu_categories?.data ?? []).map(c => ({ id: c.id, name: c.name_localized }))}}"'
 HEADER_CATEGORIES_PATTERN = re.compile(r' shopCategories="[^"]*"')
+# 신청 단추 — 머리 태그의 값(분류 바로 뒤)과 서랍의 단추(메뉴 섹션 바로 앞)
+HEADER_CTA_ATTR = (
+    " ctaLabel=\"{{$localized(_global.templateSettings?.header?.cta_label ?? {}) ?? ''}}\""
+    " ctaHref=\"{{_global.templateSettings?.header?.cta_href ?? ''}}\""
+)
+HEADER_CTA_PATTERN = re.compile(r' ctaLabel="[^"]*" ctaHref="[^"]*"')
+DRAWER_CTA_START = "      <!-- 신청 단추 — 템플릿 설정 header.cta_label"
+DRAWER_MENU_START = "      <!-- 메뉴 섹션 — 템플릿 설정 header.menu"
 # 서랍의 「쇼핑」 항목 자리 — 그 링크(또는 앞서 넣은 묶음)의 첫 줄부터 「쿠폰」 항목 바로 앞까지
 DRAWER_SHOP_START = "          <a data-if=\"{{item.kind === 'shop' &amp;&amp;"
 DRAWER_SHOP_END = "          <a data-if=\"{{item.kind === 'coupons'"
@@ -225,6 +239,15 @@ COMPANY_FIELDS = {
     ),
     "corp_reg_number": ({"type": "string", "max_length": 60, "label": "$t:settings.footer.business.reg_number"}, ""),
 }
+# 머리의 신청 단추 — 주소는 코어의 link 칸이라 서버가 사이트 안 경로와 http(s) 주소만 받는다(tel: 과 실행 스킴은 거부)
+CTA_FIELDS = {
+    "cta_label": (
+        {"type": "multilingual", "max_length": 20, "label": "$t:settings.header.cta_label.label", "hint": "$t:settings.header.cta_label.hint"},
+        {},
+    ),
+    "cta_href": ({"type": "link", "label": "$t:settings.header.cta_href.label", "hint": "$t:settings.header.cta_href.hint"}, ""),
+}
+SETTINGS_FIELDS = {"footer": COMPANY_FIELDS, "header": CTA_FIELDS}
 # 꼬리 상자의 여백을 재는 원본 시험 — FOOT_BOX 가 1024px 미만을 px-4 로 바꾸므로 시험의 기대값도 함께 바꾼다
 WIDTH_TEST_FILE = TEST_DIR / "ResponsiveWidthClasses.test.tsx"
 WIDTH_TEST_OLD = (
@@ -256,14 +279,32 @@ SETTINGS_TEST_NEW = (
 )
 SETTINGS_LANG_FILE = "lang/partial/{lang}/settings.json"
 SETTINGS_LANG_KEYS = {
-    "ko": {"footer": {"business": {
+    "ko": {"header": {
+        "cta_label": {
+            "label": "신청 단추의 글",
+            "hint": "머리 오른쪽에 두는 단추입니다(예: 상담 신청). 여덟 자 안팎이 알맞습니다. 글과 주소를 함께 넣어야 나옵니다. 휴대폰에서는 메뉴 서랍에 나옵니다.",
+        },
+        "cta_href": {
+            "label": "신청 단추의 주소",
+            "hint": "사이트 안 주소(/page/contact)나 홈의 구역(/#apply), 또는 https:// 로 시작하는 바깥 주소입니다. 바깥 주소는 새 탭으로 엽니다.",
+        },
+    }, "footer": {"business": {
         "hint": "쇼핑몰 모듈의 기본정보(상호나 사업자등록번호)가 채워져 있으면 쇼핑몰이 그 값을 꼬리 아래에 그리고, 여기 값은 쓰지 않습니다.",
         "company_name": "상호", "ceo_name": "대표자", "address": "주소", "business_number": "사업자등록번호",
         "phone": "고객센터 전화", "email": "이메일",
         "reg_label": "등록번호 이름", "reg_number": "등록번호",
         "reg_hint": "학원등록번호, 요양기관번호처럼 업종에 따라 꼬리에 적는 번호의 이름(예: 학원등록번호). 이름과 번호를 함께 넣어야 꼬리에 나옵니다.",
     }}},
-    "en": {"footer": {"business": {
+    "en": {"header": {
+        "cta_label": {
+            "label": "Header button text",
+            "hint": "A button at the right end of the header (e.g. Book a visit). Keep it short. Both the text and the address are needed for it to appear. On phones it is shown in the menu drawer.",
+        },
+        "cta_href": {
+            "label": "Header button address",
+            "hint": "A path on this site (/page/contact), a home section (/#apply), or an external address starting with https://. External addresses open in a new tab.",
+        },
+    }, "footer": {"business": {
         "hint": "If the shop module's basic info (company name or business number) is filled in, the shop shows it below the footer and these values are not used.",
         "company_name": "Company name", "ceo_name": "Representative", "address": "Address", "business_number": "Business registration number",
         "phone": "Customer service phone", "email": "Email",
@@ -341,8 +382,8 @@ def rewrite_header(source: str, fragments: dict) -> str:
     for argument in HEAD_DROPPED_ARGS:
         find_once(setup, argument, label)
         setup = setup.replace(argument, "")
-    setup = insert_after(setup, HEAD_PROPS_AFTER, HEAD_PROPS_ADD, label)
-    setup = insert_after(setup, HEAD_ARGS_AFTER, HEAD_ARGS_ADD, label)
+    setup = insert_after(setup, HEAD_PROPS_AFTER, HEAD_PROPS_ADD + HEAD_PROPS_CTA, label)
+    setup = insert_after(setup, HEAD_ARGS_AFTER, HEAD_ARGS_ADD + HEAD_ARGS_CTA, label)
 
     render = fragments["RENDER_HEAD"] + actions + "\n\n" + member + "\n" + fragments["GUEST"].rstrip("\n") + "\n" + fragments["RENDER_TAIL"]
     return setup + render
@@ -375,20 +416,25 @@ def add_business_info(source: str, fragments: dict) -> str:
 
 
 def merge_settings(source: str) -> str:
-    """템플릿 설정의 「꼬리」 구획에 회사 정보 칸과 기본값을 더한다. 테마가 이미 가진 칸과 값은 그대로 둔다."""
+    """템플릿 설정에 회사 정보 칸(「꼬리」)과 신청 단추 칸(「헤더」), 그 기본값을 더한다. 테마가 이미 가진 칸과 값은 그대로 둔다."""
     data = json.loads(source)
-    schema = (data.get("schema") or {}).get("footer") or {}
-    defaults = (data.get("defaults") or {}).get("footer") or {}
-    new_fields = {key: field for key, (field, _) in COMPANY_FIELDS.items() if key not in schema}
-    new_defaults = {key: value for key, (_, value) in COMPANY_FIELDS.items() if key not in defaults}
-    if not new_fields and not new_defaults:
-        return source
+    schema = {section: {key: field for key, (field, _) in fields.items()} for section, fields in SETTINGS_FIELDS.items()}
+    defaults = {section: {key: value for key, (_, value) in fields.items()} for section, fields in SETTINGS_FIELDS.items()}
     merged = {
         **data,
-        "schema": {**(data.get("schema") or {}), "footer": {**schema, **new_fields}},
-        "defaults": {**(data.get("defaults") or {}), "footer": {**defaults, **new_defaults}},
+        "schema": add_missing_fields(data.get("schema") or {}, schema),
+        "defaults": add_missing_fields(data.get("defaults") or {}, defaults),
     }
-    return json.dumps(merged, ensure_ascii=False, indent=4) + "\n"
+    return source if merged == data else json.dumps(merged, ensure_ascii=False, indent=4) + "\n"
+
+
+def add_missing_fields(current: dict, sections: dict) -> dict:
+    """구획마다 없는 칸만 뒤에 더한 새 사전. 이미 있는 칸은 안쪽까지 그대로 둔다."""
+    added = {}
+    for name, fields in sections.items():
+        have = current.get(name) or {}
+        added[name] = {**have, **{key: value for key, value in fields.items() if key not in have}}
+    return {**current, **added}
 
 
 def merge_missing(data: dict, additions: dict) -> dict:
@@ -424,7 +470,7 @@ def plan_original_tests(template: Path) -> dict:
 
 
 def plan_settings(template: Path) -> dict:
-    """회사 정보 칸(템플릿 설정)과 그 이름표(번역)의 새 내용. 파일이 있는 것만 고친다."""
+    """회사 정보와 신청 단추 칸(템플릿 설정)과 그 이름표(번역)의 새 내용. 파일이 있는 것만 고친다."""
     planned = {}
     if (template / SETTINGS_FILE).is_file():
         planned[SETTINGS_FILE] = merge_settings(read_required(template, SETTINGS_FILE))
@@ -462,6 +508,21 @@ def add_category_menu(source: str, fragments: dict) -> str:
         position = find_once(text, LAYOUT_HEADER_BOARDS, label) + len(LAYOUT_HEADER_BOARDS_ATTR)
         text = text[:position] + HEADER_CATEGORIES_ATTR + text[position:]
     return replace_span(text, (DRAWER_SHOP_START, DRAWER_SHOP_END), fragments["DRAWER_SHOP"], label)
+
+
+def add_header_button(source: str, fragments: dict) -> str:
+    """베이스 레이아웃에 신청 단추의 값(머리 태그)과 서랍의 단추를 넣는다. 이미 있으면 지금의 조각으로 갈아 끼운다.
+
+    머리 태그의 분류 값(add_category_menu 가 넣는다) 바로 뒤에 붙이므로 그 뒤에 부른다.
+    """
+    label = "_user_base.g7.html"
+    if HEADER_CTA_PATTERN.search(source):
+        text = HEADER_CTA_PATTERN.sub(lambda _: HEADER_CTA_ATTR, source, count=1)
+    else:
+        text = insert_after(source, HEADER_CATEGORIES_ATTR, HEADER_CTA_ATTR, label)
+    if DRAWER_CTA_START in text:
+        return replace_span(text, (DRAWER_CTA_START, DRAWER_MENU_START), fragments["DRAWER_CTA"], label)
+    return insert_before(text, DRAWER_MENU_START, fragments["DRAWER_CTA"], label)
 
 
 def mark_mobile_logos(source: str) -> str:
@@ -627,7 +688,7 @@ def plan_lang(template: Path) -> dict:
 def plan(template: Path, fragments: dict) -> dict:
     """처음 적용할 때 고칠 파일의 새 내용을 모두 만든다. 하나라도 만들 수 없으면 아무것도 쓰기 전에 멈춘다."""
     planned = {relative: rewrite(read_required(template, relative), fragments) for relative, rewrite in REWRITES}
-    layout = mark_mobile_logos(add_business_info(add_category_menu(planned[LAYOUT_FILE], fragments), fragments))
+    layout = mark_mobile_logos(add_business_info(add_header_button(add_category_menu(planned[LAYOUT_FILE], fragments), fragments), fragments))
     return {**planned, **plan_sub_header(template, layout), **plan_lang(template), **plan_settings(template), **plan_original_tests(template)}
 
 
@@ -641,7 +702,7 @@ def plan_update(template: Path, base: Path, fragments: dict) -> dict:
     layout = read_required(template, LAYOUT_FILE)
     if fragments["LAYOUT_ATTRS"].strip() not in layout:
         layout = rewrite_layout(layout, fragments)
-    layout = mark_mobile_logos(add_business_info(add_category_menu(layout, fragments), fragments))
+    layout = mark_mobile_logos(add_business_info(add_header_button(add_category_menu(layout, fragments), fragments), fragments))
     return {**planned, **plan_sub_header(template, layout), **plan_lang(template), **plan_settings(template), **plan_original_tests(template)}
 
 

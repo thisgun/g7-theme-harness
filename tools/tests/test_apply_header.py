@@ -125,6 +125,7 @@ LAYOUT = (
     '  <data-source id="current_user"/>\n'
     '    <header data-type="composite" data-ref="desktop_header" boards="{{boards.data ?? []}}" maxVisibleBoards="5"/>\n'
     + MOBILE_LOGO
+    + ah.DRAWER_MENU_START + " 를 거른 계산값(siteMenu) 순서대로 그린다 -->\n"
     + ah.DRAWER_SHOP_OLD
     + "          <a data-if=\"{{item.kind === 'coupons' &amp;&amp; true}}\" href=\"/shop/coupons\"></a>\n"
     + '    <div data-ref="main_content_area" class="flex-1">\n'
@@ -584,3 +585,56 @@ def test_currency_label_and_value_in_the_footer_do_not_stick_together(template):
     assert "gap: 0.5rem" in css[rule : css.index("}", rule)]
     # 데스크톱의 단추는 모듈의 간격 그대로 둔다
     assert css[:rule].rstrip().endswith("@media (max-width: 1023.98px) {")
+
+
+def test_header_draws_a_button_only_from_the_two_settings_and_hands_it_to_the_layout(template):
+    ah.apply_one_row_header(template)
+
+    header, layout = read(template, ah.HEADER_FILE), read(template, ah.LAYOUT_FILE)
+    assert "  ctaLabel?: string;\n" in header and "  ctaHref?: string;\n" in header
+    assert header.count('data-testid="header-cta"') == 1
+    assert "ctaLabel=\"{{$localized(_global.templateSettings?.header?.cta_label ?? {}) ?? ''}}\"" in layout
+    assert "ctaHref=\"{{_global.templateSettings?.header?.cta_href ?? ''}}\"" in layout
+
+
+def test_drawer_gets_the_button_once_above_the_menu_and_update_repairs_it(template, base):
+    ah.apply_one_row_header(template)
+    current = read(template, ah.LAYOUT_FILE)
+    assert current.count('data-ref="mobile_drawer_cta"') == 1
+    assert current.index('data-ref="mobile_drawer_cta"') < current.index(ah.DRAWER_MENU_START)
+
+    # 단추가 생기기 전에 만든 테마와, 옛 조각이 든 테마가 모두 지금의 조각으로 맞춰진다
+    start, end = current.index(ah.DRAWER_CTA_START), current.index(ah.DRAWER_MENU_START)
+    without = ah.HEADER_CTA_PATTERN.sub("", current[:start] + current[end:])
+    assert "cta" not in without
+    for older in (without, current.replace('data-ref="mobile_drawer_cta"', 'data-ref="mobile_drawer_cta" data-old=""')):
+        (template / ah.LAYOUT_FILE).write_text(older, encoding="utf-8")
+        ah.apply_one_row_header(template, update=True, base=base)
+        assert read(template, ah.LAYOUT_FILE) == current
+
+
+def test_settings_get_the_button_fields_empty_and_keep_what_the_theme_wrote(template):
+    settings = json.loads(SETTINGS)
+    settings["schema"]["header"] = {"menu": {"type": "menu"}}
+    settings["defaults"]["header"] = {"menu": [], "cta_href": "/#apply"}
+
+    merged = json.loads(ah.merge_settings(json.dumps(settings, ensure_ascii=False)))
+
+    fields, defaults = merged["schema"]["header"], merged["defaults"]["header"]
+    assert list(fields) == ["menu", "cta_label", "cta_href"]
+    # link 칸은 사이트 안 경로와 http(s) 주소만 서버가 받는다(실행 스킴은 저장되지 않는다)
+    assert fields["cta_label"]["type"] == "multilingual" and fields["cta_href"]["type"] == "link"
+    assert defaults == {"menu": [], "cta_href": "/#apply", "cta_label": {}}
+    for lang in ("ko", "en"):
+        assert {"label", "hint"} <= set(ah.SETTINGS_LANG_KEYS[lang]["header"]["cta_label"])
+        assert {"label", "hint"} <= set(ah.SETTINGS_LANG_KEYS[lang]["header"]["cta_href"])
+
+
+def test_member_name_gives_way_to_the_button_on_narrow_desktops_but_stays_for_screen_readers(template):
+    """1024px 에서 회원 이름까지 두면 메뉴 다섯이 잘렸다(실측 66px). 아바타만 남기고 이름은 낭독기에만 준다."""
+    ah.apply_one_row_header(template)
+    css = read(template, ah.STYLE_FILE)
+    rule = css.index('.g7-site-header:has([data-testid="header-cta"]) [data-testid="header-user-name"]')
+
+    assert "clip-path: inset(50%)" in css[rule : css.index("}", rule)]
+    assert css[:rule].rstrip().endswith("@media (max-width: 1279.98px) {")

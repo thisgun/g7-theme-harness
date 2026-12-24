@@ -139,7 +139,7 @@ export const useHashScroll = (): void => {
  * 해시가 붙은 사이트 안 주소로 옮긴다. 라우터에는 경로만 넘기고(해시를 넘기면 화면을 통째로 다시 불러온다),
  * 주소에 해시를 다시 붙인 뒤 구역까지 내려간다. 지금 화면과 경로가 같으면 옮기지 않고 내리기만 한다.
  */
-const navigateWithHash = (path: string, onNavigate: (path: string) => void): void => {
+export const navigateWithHash = (path: string, onNavigate: (path: string) => void): void => {
   const index = path.indexOf('#');
   const pathname = path.slice(0, index) || window.location.pathname;
   const hash = path.slice(index);

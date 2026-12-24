@@ -23,6 +23,7 @@ from pathlib import Path
 
 import apply_header
 import apply_hero
+import header_button
 import layout_expr
 
 ERROR = "오류"
@@ -620,12 +621,19 @@ def check_korean_break(root: Path, base: Path) -> list:
     ]
 
 
-def header_menu(root: Path) -> list:
+def header_defaults(root: Path) -> dict:
     defaults = root / "config" / "settings" / "defaults.json"
-    if not defaults.is_file():
-        return []
-    menu = ((read_json(defaults).get("defaults", {}).get("header") or {}).get("menu")) or []
-    return [item for item in menu if isinstance(item, dict)]
+    return (read_json(defaults).get("defaults", {}).get("header") or {}) if defaults.is_file() else {}
+
+
+def header_menu(root: Path) -> list:
+    return [item for item in header_defaults(root).get("menu") or [] if isinstance(item, dict)]
+
+
+def check_header_button(root: Path) -> list:
+    """머리 신청 단추의 기본값이 화면에 나오고 갈 곳이 있는 값인지 본다."""
+    problems = header_button.button_problems(header_defaults(root), set(ELEMENT_ID.findall(joined_layouts(root))))
+    return [Finding(ERROR, "header-cta", problem) for problem in problems]
 
 
 def check_menu(root: Path) -> list:
@@ -867,6 +875,7 @@ def run_checks(root: Path, base: Path) -> list:
         *check_override_button(root),
         *check_shape(root),
         *check_menu(root),
+        *check_header_button(root),
         *check_tablet_split(root, base),
         *check_korean_break(root, base),
         *check_classes_built(root, base),

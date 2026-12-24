@@ -12,6 +12,8 @@
  * @vitest-environment jsdom
  */
 
+import * as fs from 'fs';
+import * as path from 'path';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Header from '../Header';
@@ -110,5 +112,101 @@ describe('Header prop 렌더링 — 편집기 속성이 사용자 화면에 반�
     // globe 아이콘(언어 트리거)이 없어야 함
     const langTrigger = container.querySelector('[aria-label="언어"]');
     expect(langTrigger).toBeNull();
+  });
+});
+
+describe('머리의 신청 단추 — 템플릿 설정의 글과 주소', () => {
+  const guest = { siteName: 'S', currentLocale: 'ko', registrationEnabled: true } as const;
+
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('글과 주소가 둘 다 있을 때만 그린다', () => {
+    const { rerender } = render(<Header {...guest} ctaLabel="레벨테스트 신청" ctaHref="/#test" />);
+    const button = screen.getByTestId('header-cta');
+    expect(button.textContent).toBe('레벨테스트 신청');
+    expect(button.getAttribute('href')).toBe('/#test');
+
+    for (const half of [{}, { ctaLabel: '레벨테스트 신청' }, { ctaHref: '/#test' }, { ctaLabel: '  ', ctaHref: '/#test' }]) {
+      rerender(<Header {...guest} {...half} />);
+      expect(screen.queryByTestId('header-cta')).toBeNull();
+    }
+  });
+
+  // 휴대폰 서랍의 단추는 레이아웃 표현식이 판정한다 — 머리와 다르면 한쪽 기기에만 단추가 나온다
+  it('같은 주소를 머리와 휴대폰 서랍이 똑같이 그리거나 똑같이 뺀다', () => {
+    const layout = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../layouts/_user_base.json'), 'utf-8'));
+    const find = (node: any): any => {
+      if (!node || typeof node !== 'object') return null;
+      if (node.id === 'mobile_drawer_cta') return node;
+      return Object.values(node).reduce((found: any, child) => found ?? find(child), null);
+    };
+    const drawer = find(layout);
+    const drawn = (expression: string, label: string, href: string): boolean =>
+      new Function('_global', '$localized', `return (${expression.replace(/^\{\{|\}\}$/g, '')});`)(
+        { templateSettings: { header: { cta_label: { ko: label }, cta_href: href } } },
+        (value: Record<string, string>) => value.ko ?? '',
+      );
+    const { rerender } = render(<Header {...guest} />);
+    const cases: Array<[string, boolean]> = [
+      ['/#test', true], ['/page/contact', true], ['https://example.com/a', true], ['HTTPS://example.com/a', true], ['http://example.com', true],
+      ['', false], ['#test', false], ['//example.com', false], ['/\\example.com', false], ['javascript:alert(1)', false], ['tel:02-000-0000', false],
+    ];
+    for (const [href, expected] of cases) {
+      rerender(<Header {...guest} ctaLabel="신청" ctaHref={href} />);
+      expect(screen.queryByTestId('header-cta') !== null, `머리 ${href}`).toBe(expected);
+      expect(drawn(drawer.if, '신청', href), `서랍 ${href}`).toBe(expected);
+      // 안쪽 두 링크 가운데 하나만 그린다
+      if (expected) expect(drawer.children.filter((link: any) => drawn(link.if, '신청', href)), href).toHaveLength(1);
+    }
+    expect(drawn(drawer.if, '  ', '/#test')).toBe(false);
+  });
+
+  it('휴대폰 폭의 머리에는 그리지 않는다 — 서랍에 있다', () => {
+    (window as any).G7Core.useResponsive = () => ({ width: 375, breakpoint: 'mobile' });
+    render(<Header {...guest} ctaLabel="신청" ctaHref="/#test" />);
+    expect(screen.queryByTestId('header-cta')).toBeNull();
+  });
+
+  it('링크가 될 수 없는 주소면 그리지 않는다', () => {
+    const { rerender } = render(<Header {...guest} />);
+    for (const href of ['javascript:alert(1)', 'data:text/html,x', '#', 'tel:02-000-0000']) {
+      rerender(<Header {...guest} ctaLabel="신청" ctaHref={href} />);
+      expect(screen.queryByTestId('header-cta')).toBeNull();
+    }
+  });
+
+  it('다른 화면에서 홈의 구역으로 보낼 때 라우터에는 경로만 넘긴다', () => {
+    window.history.replaceState(null, '', '/board/notice');
+    render(<Header {...guest} ctaLabel="신청" ctaHref="/#test" />);
+    fireEvent.click(screen.getByTestId('header-cta'));
+    expect(navigate).toHaveBeenCalledWith('/');
+  });
+
+  it('바깥 주소는 새 탭으로 연다', () => {
+    render(<Header {...guest} ctaLabel="예약" ctaHref="https://example.com/booking" />);
+    const button = screen.getByTestId('header-cta');
+    expect(button.getAttribute('target')).toBe('_blank');
+    expect(button.getAttribute('rel')).toContain('noopener');
+  });
+
+  it('신청 단추가 있으면 회원가입은 강조색을 내려놓는다 — 한 줄에 채운 단추는 하나다', () => {
+    const { rerender } = render(<Header {...guest} />);
+    const register = () => screen.getByText('auth.register_link').closest('a')!;
+    expect(register().className).toContain('bg-blue-600');
+
+    rerender(<Header {...guest} ctaLabel="신청" ctaHref="/#test" />);
+    expect(register().className).not.toContain('bg-blue-600');
+    expect(screen.getByTestId('header-cta').className).toContain('bg-blue-600');
+  });
+
+  // 1024px 에서 메뉴 다섯이 잘렸다(실측 27px) — 가입은 로그인 화면에서도 할 수 있다
+  it('1280px 미만에서는 신청 단추가 있을 때 회원가입을 빼 메뉴 자리를 남긴다', () => {
+    (window as any).G7Core.useResponsive = () => ({ width: 1024, breakpoint: 'desktop' });
+    const { rerender } = render(<Header {...guest} ctaLabel="신청" ctaHref="/#test" />);
+    expect(screen.queryByText('auth.register_link')).toBeNull();
+    expect(screen.getByText('auth.login')).toBeInTheDocument();
+
+    rerender(<Header {...guest} />);
+    expect(screen.getByText('auth.register_link')).toBeInTheDocument();
   });
 });
