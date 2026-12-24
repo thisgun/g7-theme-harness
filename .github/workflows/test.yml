@@ -39,4 +39,4 @@ jobs:
           python -m pip install pytest pillow playwright
           python -m playwright install --with-deps chromium
       - name: Run browser tests
-        run: python -m pytest tools/tests/test_check_site.py tools/tests/test_hero_text_fit.py tools/tests/test_header_logo.py tools/tests/test_header_hover.py tools/tests/test_hero_align.py tools/tests/test_menu_pages.py tools/tests/test_band.py tools/tests/test_footer_popups.py tools/tests/test_hero_image.py tools/tests/test_rail_drag.py tools/tests/test_scroll_reveal.py -p no:cacheprovider -q
+        run: python -m pytest tools/tests/test_check_site.py tools/tests/test_hero_text_fit.py tools/tests/test_header_logo.py tools/tests/test_header_hover.py tools/tests/test_hero_align.py tools/tests/test_menu_pages.py tools/tests/test_band.py tools/tests/test_footer_popups.py tools/tests/test_hero_image.py tools/tests/test_rail_drag.py tools/tests/test_text_cover.py tools/tests/test_scroll_reveal.py -p no:cacheprovider -q

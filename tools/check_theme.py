@@ -25,6 +25,7 @@ import apply_header
 import apply_hero
 import apply_rail
 import header_button
+import layered_rules
 import layout_expr
 import serif_font
 
@@ -612,6 +613,17 @@ def check_serif_font(root: Path) -> list:
     ]
 
 
+def check_layered_rules(root: Path, base: Path) -> list:
+    base_css = base / "src/styles/main.css"
+    lost = layered_rules.lost_rules(root, read(base_css) if base_css.is_file() else "")
+    if not lost:
+        return []
+    shown = ", ".join(lost[:3]) + (f" 외 {len(lost) - 3}곳" if len(lost) > 3 else "")
+    return [
+        Finding(WARNING, "layer-loses", f"@layer 안에 적어 부품의 유틸리티 클래스에 지는 규칙(화면에 듣지 않는다): {shown}. 규칙을 @layer 밖으로 옮긴다(authoring 7절)")
+    ]
+
+
 def check_korean_break(root: Path, base: Path) -> list:
     """main.css 가 body 에 word-break: keep-all 을 걸었는지 본다.
 
@@ -907,6 +919,7 @@ def run_checks(root: Path, base: Path) -> list:
         *check_tablet_split(root, base),
         *check_korean_break(root, base),
         *check_serif_font(root),
+        *check_layered_rules(root, base),
         *check_classes_built(root, base),
         *check_shop_links(root, base),
         *check_motion(root, base),

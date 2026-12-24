@@ -62,7 +62,7 @@
 
   인물은 `w-24 h-24 shrink-0 rounded-xl`, 약도는 `h-64 rounded-xl bg-gray-100 dark:bg-gray-800`처럼 크기만 바꾼다. 아이콘 크기는 원본이 쓰는 `text-[2rem]`, `text-[2.5rem]`, `text-[4rem]` 가운데서 고른다. 다른 대괄호 값도 레이아웃에 글로 온전히 적으면 빌드된다(`g7-template.md` 6절).
 - **테마에 넣는 사진**(시안의 실제 사진을 홈 구역에 쓸 때):
-  - 파일은 테마의 `public/images/`에 둔다. 빌드가 `dist/`를 `vendor`만 남기고 지운 뒤 `public/`을 `dist/`로 옮기므로, `dist/`에 직접 넣으면 다음 빌드에서 사라진다. 형식은 jpg, png, webp다.
+  - 파일은 테마의 `public/images/`에 둔다. 빌드가 `dist/`를 `vendor`만 남기고 지운 뒤 `public/`을 `dist/`로 옮기므로, `dist/`에 직접 넣으면 다음 빌드에서 사라진다. 사진의 형식은 jpg, png, webp다. 선 그림이나 도형은 svg 파일로 넣어도 된다.
   - 레이아웃에는 주소를 `src="/api/templates/assets/<식별자>/images/<파일>"`로 적는다. 레이아웃 식은 `G7Core`에 닿지 못해 주소를 만드는 함수를 부를 수 없다. 확장자 없는 자산 주소 모드의 서버와 하위 폴더 설치는 사진 부품(`Img.tsx`)이 맞춘다(`apply_body.py`의 7번).
   - `<img>`에는 `width`·`height`(원본 픽셀), `alt`, `loading="lazy"`, `decoding="async"`, `class="h-full w-full object-cover"`를 준다. `alt`는 꾸밈 사진이면 비우고, 내용을 보여 주는 사진이면 번역 키로 쓴다. 첫 화면에 보이는 사진만 `loading="eager"`로 둔다.
   - `<img>`는 빈 요소라 폭마다 바뀌는 크기는 감싼 칸에 준다. 이 템플릿에는 `figure`·`figcaption` 부품이 없으니 `div`와 `p`로 쓴다.
@@ -303,6 +303,50 @@
 
 제목을 키우면 배너 높이는 `apply_hero.py`의 구간이 글에 맞춰 늘린다. 키운 뒤 사이트 검사의 `b-hero-scroll`로 확인한다.
 
+### 바탕색 위에 사진과 도형이 함께 놓인 히어로
+
+시안의 히어로가 꽉 찬 사진도, 도형뿐인 바탕도 아니고 **색 면 위에 제품 사진 한두 장과 도형**이 놓인 모양이면 `hero_image.py`의 HTML 모드를 쓴다. 바탕 HTML에 사진을 `<img>`로 넣으면 함께 찍힌다. 사진 모드(`--color`)로 만들면 사진이 칸에 꽉 차고 도형이 빠져 시안과 달라진다. 장마다 HTML을 하나씩 만들고, 사진은 HTML에서 본 상대 주소로 적는다.
+
+```html
+<!DOCTYPE html><html lang="ko"><meta charset="utf-8"><title>바탕 1</title><style>
+* { margin: 0; box-sizing: border-box; }
+body { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #dfe6da; }
+img, i { position: absolute; display: block; }
+img { object-fit: cover; }
+i { left: 1150px; top: 50px; width: 370px; height: 370px; border-radius: 50%; background: #f0f3ee; }
+.main { left: 930px; top: 107px; width: 334px; height: 418px; }
+.sub { left: 1278px; top: 272px; width: 222px; height: 277px; }
+@media (max-width: 750px) { i, .sub { display: none; } .main { left: 140px; top: 84px; width: 470px; height: 476px; } }
+</style><body><i></i><img class="main" src="photo-1.jpg" alt=""><img class="sub" src="photo-2.jpg" alt=""></body></html>
+```
+
+- 명세는 `"overlay": "none"`, `tone`은 바탕색이 밝으면 `light`로 둔다.
+- 휴대폰에서는 사진을 한 장만 남기고 도형과 둘째 사진은 뺀다. 좁은 그림에 다 넣으면 글자 뒤로 들어간다.
+- 그림은 배너를 꽉 채우며 잘린다. PC 그림(1920×640)에서 늘 보이는 것은 가운데뿐이므로 사진과 도형은 가로 400~1520px 안에 둔다(아래 「배너를 기본보다 높게」처럼 높이를 키우면 1024~1280px 창에서 391~1529px만 보인다). 휴대폰 그림(750×1000)도 배너가 길어지면 좌우가 잘려, 창 폭 320px에서는 170~580px만 보인다. 피사체의 중심을 가운데(375px)에 둔다.
+
+### 배너를 기본보다 높게
+
+기본 높이는 그림 비율(3:1)이고, 머리가 겹치는 배너는 적어도 400~480px이다. 시안의 히어로가 이보다 높으면(예: 1440에서 720px) **밑받침 칸(`::before`)의 최소 높이만** 덮기 CSS의 표식 구간 밖에서 키운다. `.hs-slider`의 `height`나 `max-height`는 정하지 않는다(글이 잘린다). 밑받침 칸은 배너를 받는 동안에도 자리를 잡아 주므로 본문이 밀리지 않고, 글이 더 길면 배너가 글을 따라 늘어난다.
+
+```css
+@media (min-width: 1024px) {
+  .hs-slider--full.hs-slider--header-overlay:not(.hs-slider--promo):not(.hs-slider--mobile)::before { min-height: min(56.25vw, 720px); }
+}
+```
+
+선택자를 줄이지 않는다. `apply_hero.py`의 구간이 파일 끝에 있어, 앞에 `.hs-slider--full`이 없으면 구간의 값에 진다. 높이를 키우면 글 위아래 여백(`.hs-slider__text`의 `padding-bottom`), 점(`--swiper-pagination-bottom`)과 일시정지 단추(`.hs-slider__controls-layer`의 `bottom`)의 자리를 함께 본다.
+
+### 휴대폰에서 사진 아래에 글
+
+글은 보통 그림 높이의 40%쯤에서 시작한다. 시안이 휴대폰에서 사진을 크게 두고 그 아래에 글을 놓으면, 그림의 사진 칸을 키우고 글 상자의 위 여백으로 글을 그 아래로 내린다. 배너는 글에 맞춰 저절로 길어진다.
+
+```css
+.hs-slider--mobile.hs-slider--header-overlay:not(.hs-slider--promo) .hs-slider__text { padding-top: 452px; padding-bottom: 84px; }
+```
+
+- 위 여백은 창 폭 320, 375, 414, 767px에서 **화면에 보이는 사진의 아래 끝**보다 커야 한다. 그림이 배너 크기에 맞춰 늘거나 줄어 폭마다 다르다. 사진 아래 끝이 그림의 56%(1000 가운데 560)이고 위 여백이 452px이면 배너 높이는 754~781px, 사진 아래 끝은 422~448px이라 네 폭 모두 겹치지 않았다.
+- 이 규칙은 그 위치의 모든 배너에 걸린다. 사진 칸의 높이가 다른 배너가 섞이면 글이 사진 위로 올라간다(사이트 검사의 `b-image-contrast`). 장마다 사진 칸의 높이를 같게 만들고, 바꾼 치수를 보고의 운영자 할 일에 적는다.
+
 ### 밝은 배너
 
 시안의 히어로가 밝은 사진에 짙은 글자면 `hero_image.py`의 `--color`에 그 밝은 색을 주고(`--color "#ece6da"`) 명세를 다음처럼 쓴다.
@@ -393,6 +437,14 @@
 - 시간 제한을 늘리지 않고 돌리면(기본 5초) 느린 시험이 `Test timed out`으로 실패해 새 결함처럼 보인다. `popular-searches-widget`은 파일 하나에 1분쯤 걸린다. `--testTimeout=90000`을 주면 통과한다. 전에 「기본 템플릿에서도 실패」로 적었던 `popular-searches-widget`, `multilingualFieldRender`, `assetOrigin.directAsset`, `ImageGalleryDownloadHeaders`는 코어 7.2.2 에서 모두 통과하므로, 이제 실패하면 새 결함으로 본다.
 - 전체 시험과 사이트 검사(`check_site.py`)를 동시에 돌리지 않는다. 둘 다 컴퓨터를 꽉 써서 `popular-searches-widget`이 90초를 넘겨 실패한 적이 있다. 혼자 다시 돌려 통과하면 결함이 아니다.
 - 새 조각이 걸리는 시험: `productThumbnailFallback`은 실제 자료의 사진을 그리는 새 조각에 대체 아이콘 짝이 없으면 실패한다. 위 목록의 원인이 아니라 고칠 결함이다(1절의 그림 자리 모양).
+- 자료를 받아 그리는 새 조각과 영어 문구가 걸리는 시험도 셋 있다. 모두 고칠 결함이거나 시험에 내 조각을 알리는 일이다.
+
+| 시험 | 걸리는 까닭 | 고치는 법 |
+| --- | --- | --- |
+| `loadingNegativeState` | 자료를 받는 중에 「없을 때의 띠」가 잠깐 보인다(받는 중의 값은 `undefined`라 `(x?.data ?? []).length === 0`이 참이 된다) | 조건 앞에 `x !== undefined &amp;&amp;`를 붙여 받은 뒤에만 그린다 |
+| `list-loading-empty-state` | 자료가 0건일 때 보이는 띠를 새로 만들었는데 시험의 표본 목록(`CASES`)에 없다 | 같은 파일의 `CASES`에 한 줄을 더한다: 조각의 `.json` 경로, 조건 문구의 일부, 자료 이름, 0건일 때와 있을 때의 값. 제외 목록에 넣어 넘기지 않는다 |
+| `pluralResidual` | 영어 문구가 `{{count}} products`뿐이라 하나일 때 「1 products」가 된다 | 영어 파일에 같은 키의 `_one`을 더한다(`"status_one": "Showing {{count}} product"`) |
+
 - `apply_body.py`까지 적용한 쇼핑몰 테마에서도 위 원인만 남았다(2026-12-23, 전체 5,067건 가운데 21개 파일 51건). 본문 짜임이 원본 시험과 부딪치는 곳은 도구가 시험을 바꿔 넣으므로(8절) 여기 목록에 더하지 않는다.
 - 시험을 돌리려면 그누보드7 뿌리에 `node_modules`가 있어야 한다(React와 시험 도구가 거기 있다). 템플릿 폴더에 `jsdom`을 따로 설치하지 않는다. 뿌리의 것과 버전이 어긋나 시험이 시작도 못 한다.
 
@@ -422,8 +474,41 @@
 - 홈(`layouts/home.g7.html`)에서 원본의 `partials/shop/list/_popular_products.g7.html`과 `_new_products.g7.html` include를 빼고 이 조각을 넣는다. 원본 조각 파일은 상품 목록 화면도 쓰므로 지우거나 고치지 않는다.
 - 넣는 자리는 `home_shop_sections` 덩어리 안이다. 그 덩어리가 쇼핑몰 모듈과 `show_shop_sections` 설정을 본다.
 - 그 덩어리는 원본에서 홈 맨 아래(게시판 요약 뒤, 인기검색어 앞)에 있다. 시안에서 상품 구역이 앞쪽이면 덩어리째 시안이 정한 자리로 옮긴다(시안 하네스의 쇼핑몰 기준 사례들은 분류 바로가기 바로 뒤, 또는 혜택 띠 한두 개 뒤에 베스트를 둔다). 조건(`data-if`)은 덩어리에 붙어 있으니 함께 옮긴다. 안 옮기면 새 홈 조각이 모두 상품 구역 위에 그려져, 쇼핑몰의 첫 화면에 상품이 맨 끝에 나온다. 7단계 대조에서 구역 순서를 시안과 맞춰 본다.
-- 상품 카드(`product-card`)의 모양은 컴포넌트가 정한다. 색과 모서리는 2단계의 값으로 따라온다.
+- 상품 카드(`product-card`)의 모양은 컴포넌트가 정한다. 색과 모서리는 2단계의 값으로 따라온다. 홈에서만 시안의 카드 모양으로 바꾸는 법은 아래 「홈에서 상품 카드의 모양을 바꾸기」에 있다.
 - 상품 줄 대신 1위를 크게 두는 격자(1위가 2×2 네 칸, 나머지 한 칸씩, 4단)로 짜면, 칸이 빈틈없이 차는 개수는 4로 나눠 1이 남는 수(5·9·13)뿐이다. 원본 템플릿 설정의 상품 수(`home.product_count`)는 `step: 4`라 4의 배수만 받으므로 그대로 두면 마지막 줄 한 칸이 빈다. 테마의 `config/settings/defaults.json`에서 그 항목을 `step: 1`, 기본값 9로 바꾸고, 격자의 `data-each`는 `(popularProducts.data ?? []).slice(0, n - ((n + 3) % 4))`(n은 받은 개수)로 맞는 개수까지만 그린다. 운영자가 8을 골라도 5개로 빈칸 없이 그린다.
+
+### 홈에서 상품 카드의 모양을 바꾸기
+
+시안의 카드가 한국형 카드(정사각 사진, 작은 이름)와 다르면(세로 사진, 큰 이름, 글자로 된 담기 단추) 부품 파일을 고치지 않고 `main.css`에서 덮는다. 카드를 감싼 내 칸에 클래스를 하나 주고 그 아래의 이름표만 고른다. 다른 화면의 카드는 그대로 남는다.
+
+| 이름표 | 자리 |
+| --- | --- |
+| `.g7-product-card` | 카드 전체(링크) |
+| `.g7-product-card-media` | 사진 칸 |
+| `.g7-product-card-body`, 그 안의 `h3` | 글 칸, 상품 이름 |
+| `[data-card-actions]` | 사진 위에 얹은 단추 칸(사진과 같은 정사각이라, 사진 비율을 바꾸면 함께 바꾼다) |
+| `[data-card-action='wishlist']`, `[data-card-action='cart']` | 찜, 담기 단추 |
+
+```css
+/* @layer 밖에 적는다 */
+.shop-item .g7-product-card-media { aspect-ratio: 4 / 5; }
+.shop-item .g7-product-card-body h3 { font-size: 1.0625rem; font-weight: 700; }
+.shop-item [data-card-actions] { aspect-ratio: auto; align-items: flex-start; }
+```
+
+- **`@layer components` 안에 적지 않는다.** 카드 안쪽에는 유틸리티 클래스(`aspect-square`, `text-sm`)가 박혀 있고, 유틸리티 층은 앞 층을 늘 이긴다. 층 안의 규칙은 빌드도 되고 오류도 없이 무시된다. `check_theme`이 `layer-loses`로 알린다. 내가 만든 칸 자체의 모양(`.shop-item`)은 층 안에 두어도 된다.
+- 담기 단추를 카드 밖에 따로 그리면(가격 옆의 글자 단추) 카드의 담기를 `display: none`으로 숨기고, 단추에 같은 처리기를 단다: `<action handler="<식별자>.quickAddToCart" product="{{product}}"/>`. 옵션이 있는 상품은 이 처리기가 고르는 창을 연다. 살 수 없는 상품에는 그리지 않는다(`data-if="{{product.sales_status === 'on_sale' &amp;&amp; product.options_count !== 0}}"`).
+- 단추를 가격 줄 옆에 띄우면(`position: absolute`) 할인율이 붙은 긴 가격과 겹친다. 칸이 200px보다 좁은 폭(태블릿의 네 칸, 휴대폰의 두 칸)에서는 `position: static`으로 가격 아래에 둔다. 사이트 검사가 `b-text-cover`로 알리고, 홈은 320~1920px 사이의 여러 창 폭에서 잰다. 다만 지금 진열된 상품의 가격으로만 재므로, 할인 상품이 없는 사이트에서는 긴 가격(「30% 129,000원」)이 들어갈 자리를 눈으로 본다.
+- 카드 자체를 `display: flex`로 바꿀 때(1위 카드의 사진을 남는 높이만큼 키우는 등)는 `align-items: stretch; justify-content: flex-start`를 함께 적는다. 카드는 링크 부품이라 가운데 정렬 클래스(`items-center justify-center`)를 이미 달고 있어, 그대로 두면 사진 칸의 폭이 0이 되어 사진이 사라진다.
+
+### 시안에는 있고 사이트에는 없는 상품
+
+시안의 세트, 선물, 한정 상품처럼 사이트에 등록되지 않은 상품을 소개하는 구역은 구역째 빼지 않되 살 수 있는 것처럼 보이게 하지 않는다.
+
+- **가격, 할인율, 남은 수량, 별점, 후기 수는 옮기지 않는다.** 실제 판매가로 읽힌다. 용량, 구성, 만드는 법처럼 파는 조건이 아닌 설명만 남긴다. 그 설명도 시안의 예시이므로 조각 주석과 보고의 운영자 할 일에 「실제 값으로 바꾼다」를 적는다.
+- **담기와 바로 구매 단추는 두지 않는다.** 「상품 보러 가기」로 바꾸고 상품 목록(`{{_global.shopBase}}/products`)으로 보낸다.
+- 보고의 운영자 할 일에 「상품을 등록한 뒤 이 구역의 단추를 그 상품 주소로 잇는다」를 적는다.
+- 같은 구역을 실제 상품으로 채울 수 있으면(인기 상품, 새 상품) 그쪽이 먼저다.
 
 ### 게시판 글을 새 구역 안에 그리기
 

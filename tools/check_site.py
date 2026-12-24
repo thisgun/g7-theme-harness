@@ -8,6 +8,7 @@
     b-overflow  가로 넘침
     b-squeezed  좁은 칸에 갇혀 한두 글자씩 줄바꿈되는 글
     b-overlap   버튼·링크가 일반 흐름의 옆 요소와 겹침
+    b-text-cover  단추나 링크가 제자리의 글을 덮음(카드에 띄운 담기 단추가 가격을 덮는 것). 홈은 세 폭 사이의 창 폭도 잰다(text_cover.py)
     b-rawkey    번역 키 원문이 화면에 그대로 보임
     b-hidden    등장 연출을 단 요소가 화면에 들어와도 숨은 채 남음(한 화면씩 내리며 본다)
     b-reveal-once  등장 연출이 처음 한 번만 재생됨(스크롤을 올리거나 다시 내리면 움직임이 없다). 고치는 도구는 apply_motion.py --update
@@ -74,6 +75,7 @@ from hero_align import hero_align
 from hero_text_fit import hero_text_fit
 from menu_pages import DOCUMENT_NEEDLES, default_documents, is_missing_document, is_missing_screen, menu_links, menu_paths
 from rail_drag import rail_drag
+from text_cover import text_cover
 
 WIDTHS = (375, 768, 1440)
 WORKERS = 3  # 화면을 동시에 여는 브라우저 수. 화면마다 안정화 대기가 길어 하나씩 보면 둘러보기가 9분 걸린다
@@ -441,6 +443,9 @@ def judge_page(path: str, width: int, survey: dict, console_errors: list) -> lis
         )
     found.extend(Finding("b-squeezed", path, width, f"좁은 칸에 찌그러진 글: {text}") for text in survey.get("squeezed", []))
     found.extend(Finding("b-overlap", path, width, f"버튼·링크가 옆 요소와 겹침: {text}") for text in survey.get("overlaps", []))
+    found.extend(
+        Finding("b-text-cover", path, width, f"단추가 글을 덮어 읽을 수 없음(글 아래나 옆으로 옮긴다): {text}") for text in survey.get("coveredTexts", [])
+    )
     found.extend(Finding("b-rawkey", path, width, f"번역 키 원문이 보임: {text}") for text in survey.get("rawKeys", []))
     found.extend(
         Finding("b-hidden", path, width, f"화면에 들어와도 등장하지 않고 숨어 있음: {text}") for text in survey.get("stuckHidden", [])
@@ -646,6 +651,8 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
         hash_misses = page.evaluate(HASH_LINK_JS, {"waitMs": HASH_WAIT_MS, "reachRatio": HASH_REACH_RATIO}) if path == "/" else []
         logo = header_logo(page) if path == "/" else {}
         align = hero_align(page) if path == "/" else {}
+        # 홈의 카드는 테마마다 새로 짜므로 세 폭 사이도 본다. 창 폭을 바꾸는 검사들은 뒤에 둔다
+        covers = text_cover(page, width, sweep=path == "/")
         # 창 폭과 문구를 바꾸므로 맨 뒤에 잰다
         hero_fit = hero_text_fit(page, width) if path == "/" else {}
         # 잘못된 줄은 끌면 다른 화면으로 넘어가므로 가장 마지막이다
@@ -659,6 +666,7 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
             **popups,
             **logo,
             **align,
+            **covers,
             **hero_fit,
             **rails,
         }
