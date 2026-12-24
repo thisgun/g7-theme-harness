@@ -1,0 +1,125 @@
+상품 줄을 마우스로도 끌 수 있게 할 때 기본 템플릿의 파일에서 바꾸는 자리들. tools/apply_rail.py 가 읽는다.
+구분 줄(`@@@@ 이름 OLD`) 다음이 원본의 글, 같은 이름의 `NEW` 다음이 바꿀 글이다.
+@@@@ RAIL IMPORT OLD
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+@@@@ RAIL IMPORT NEW
+import React, { useId } from 'react';
+@@@@ RAIL HOOK OLD
+import { productRailColumnClass, useViewportWidth } from '../layout/viewportWidth';
+@@@@ RAIL HOOK NEW
+import { productRailColumnClass, useViewportWidth } from '../layout/viewportWidth';
+import { useRailSwiper } from './useRailSwiper';
+@@@@ RAIL DOC OLD
+ * 상품 카드를 가로 한 줄로 늘어놓고 손가락 넘김(브라우저 스크롤 + 스냅)과 이전·다음 단추로
+ * 넘기는 컨테이너. 상품 배열을 받지 않고 **레이아웃이 넘긴 자식 카드**를 감싼다 — 검색 로봇용
+@@@@ RAIL DOC NEW
+ * 상품 카드를 가로 한 줄로 늘어놓고 손가락·마우스 끌기와 이전·다음 단추로 넘기는 컨테이너
+ * (넘기기는 Swiper, `useRailSwiper`). 상품 배열을 받지 않고 **레이아웃이 넘긴 자식 카드**를 감싼다 — 검색 로봇용
+@@@@ RAIL STATE OLD
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const viewportWidth = useViewportWidth();
+  const [atStart, setAtStart] = useState(true);
+  const [atEnd, setAtEnd] = useState(false);
+
+  /** 줄의 처음·끝에 닿았는지 다시 잰다 (1px 오차는 닿은 것으로 본다). */
+  const measure = useCallback(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    const max = track.scrollWidth - track.clientWidth;
+    setAtStart(track.scrollLeft <= 1);
+    setAtEnd(max <= 1 || track.scrollLeft >= max - 1);
+  }, []);
+
+  useEffect(() => {
+    measure();
+    const track = trackRef.current;
+    if (!track || typeof ResizeObserver === 'undefined') return undefined;
+    // 화면 폭이 바뀌거나 카드가 뒤늦게 채워지면 단추 잠금을 다시 정한다
+    const observer = new ResizeObserver(() => measure());
+    observer.observe(track);
+    return () => observer.disconnect();
+  }, [measure, children]);
+
+  /**
+   * 카드 한 칸(첫 카드 폭 + 간격)만큼 넘긴다.
+   *
+   * @param direction 방향 (-1 이전, 1 다음)
+   */
+  const step = (direction: 1 | -1) => {
+    const track = trackRef.current;
+    if (!track) return;
+    const first = track.firstElementChild as HTMLElement | null;
+    const width = first?.getBoundingClientRect().width ?? track.clientWidth;
+    const gap = parseFloat(window.getComputedStyle(track).columnGap || '0') || 0;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    track.scrollBy({ left: direction * (width + gap), behavior: reduced ? 'auto' : 'smooth' });
+  };
+@@@@ RAIL STATE NEW
+  const viewportWidth = useViewportWidth();
+  const { viewportRef, trackRef, atStart, atEnd, step, viewportHandlers } = useRailSwiper(Boolean(editorAttrs), viewportWidth);
+@@@@ RAIL TRACK OLD
+      <Div
+        ref={trackRef}
+        id={trackId}
+        data-product-rail-track=""
+        onScroll={measure}
+        className={`grid grid-flow-col ${productRailColumnClass(viewportWidth)} gap-4 overflow-x-auto snap-x snap-mandatory overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:snap-start`}
+      >
+        {children}
+      </Div>
+@@@@ RAIL TRACK NEW
+      <Div ref={viewportRef} className="relative overflow-hidden touch-pan-y select-none" {...viewportHandlers}>
+        <Div
+          ref={trackRef}
+          id={trackId}
+          data-product-rail-track=""
+          className={`g7-rail-track grid grid-flow-col ${productRailColumnClass(viewportWidth)} gap-4 [transition-property:transform] [&>*]:!mr-0 [&>*]:min-w-0`}
+        >
+          {children}
+        </Div>
+      </Div>
+@@@@ SCENARIO SUMMARY OLD
+  컨테이너가 손가락 넘김과 이전·다음 단추(카드 한 장씩, 끝에서 잠김)를 맡는다. 상품이 없으면 줄째로 숨는다.
+@@@@ SCENARIO SUMMARY NEW
+  컨테이너가 손가락·마우스 끌기(Swiper)와 이전·다음 단추(카드 한 장씩, 끝에서 잠김)를 맡는다. 상품이 없으면 줄째로 숨는다.
+@@@@ SCENARIO CASES OLD
+  case: [c01, c02, c03, c04, c05, c06, c07, c08, c09, c10, c11, c12, c13, c14, c15, c16]
+@@@@ SCENARIO CASES NEW
+  case: [c01, c02, c03, c04, c05, c06, c07, c08, c09, c10, c11, c12, c13, c14, c15, c16, c17, c18, c19, c20]
+@@@@ SCENARIO C02 OLD
+  # c02: 다음 단추는 첫 카드 폭 + 간격만큼 넘기고, 처음에는 이전 단추가 잠겨 있다
+@@@@ SCENARIO C02 NEW
+  # c02: 이전·다음 단추는 카드 한 장씩 넘기고, 처음에는 이전 단추가 잠겨 있다
+@@@@ SCENARIO C04 OLD
+  # c04: 움직임 줄이기 설정이면 부드러운 스크롤을 쓰지 않는다
+@@@@ SCENARIO C04 NEW
+  # c04: 움직임 줄이기 설정이면 미끄러지지 않고 바로 넘긴다
+@@@@ SCENARIO C16 OLD
+  # c16: 한 화면 카드 수가 좁은 화면 2·중간 3·넓은 화면 4장이다(트랙 열 폭 = (100% - 간격) / 장수)
+@@@@ SCENARIO C16 NEW
+  # c16: 한 화면 카드 수가 좁은 화면 2·중간 3·넓은 화면 4장이다(트랙 열 폭 = (100% - 간격) / 장수)
+  # c17: 마우스로 끌 수 있고, 끌고 놓은 자리의 링크·단추는 눌리지 않는다
+  # c18: 카드가 늦게 오거나 바뀌면 다시 재고, 줄이 사라지면 정리한다
+  # c19: 레이아웃 편집기에서는 끌리지 않고 클릭을 막지 않는다
+  # c20: 브라우저가 줄을 스스로 스크롤하면(찾기·화면 낭독기) 그 카드로 옮긴다
+@@@@ SCENARIO MOVE OLD
+  - rail_buttons_scroll_by_one_card
+@@@@ SCENARIO MOVE NEW
+  - rail_buttons_move_by_one_card
+@@@@ SCENARIO EFFECTS OLD
+  - rail_has_dark_pairs
+@@@@ SCENARIO EFFECTS NEW
+  - rail_has_dark_pairs
+  - rail_drags_with_mouse_without_clicking
+  - rail_keeps_up_with_changing_cards
+  - rail_stays_put_in_layout_editor
+  - rail_follows_browser_scroll
+@@@@ DOCS OLD
+| `ProductRail` | 가로 상품 줄 컨테이너 — 레이아웃이 넘긴 자식 카드를 감싸 손가락 넘김·이전/다음 단추(카드 한 장씩, 끝에서 잠김)를 맡는다. 한 화면 2·3·4장 | title, icon, iconClassName, prevLabel, nextLabel, roleDescription |
+@@@@ DOCS NEW
+| `ProductRail` | 가로 상품 줄 컨테이너 — 레이아웃이 넘긴 자식 카드를 감싸 손가락·마우스 끌기(Swiper, `useRailSwiper`)·이전/다음 단추(카드 한 장씩, 끝에서 잠김)를 맡는다. 끌고 놓은 자리의 링크·단추는 눌리지 않는다. 한 화면 2·3·4장 | title, icon, iconClassName, prevLabel, nextLabel, roleDescription |
+@@@@ LICENSE OLD
+| browser-image-compression | 2.0.2 | MIT | `dist/vendor/browser-image-compression/2.0.2/` |
+@@@@ LICENSE NEW
+| browser-image-compression | 2.0.2 | MIT | `dist/vendor/browser-image-compression/2.0.2/` |
+| Swiper | 14.3.0 | MIT | `dist/js/` 에 묶임, 전문은 `dist/vendor/swiper/14.3.0/` |

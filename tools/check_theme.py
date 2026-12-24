@@ -23,6 +23,7 @@ from pathlib import Path
 
 import apply_header
 import apply_hero
+import apply_rail
 import header_button
 import layout_expr
 import serif_font
@@ -842,6 +843,17 @@ def check_motion(root: Path, base: Path) -> list:
     return found
 
 
+def check_rail(root: Path) -> list:
+    """상품 줄을 PC 에서 마우스로 끌 수 있는지, 그때 묶어 넣는 Swiper 의 라이선스가 있는지 본다."""
+    if not (root / apply_rail.RAIL_FILE).is_file():
+        return []
+    if not apply_rail.is_applied(root):
+        return [Finding(WARNING, "rail-no-drag", "가로 상품 줄을 PC 에서 마우스로 끌 수 없습니다(apply_rail.py 를 돌리고 npm install)")]
+    if not (root / apply_rail.VENDOR_LICENSE).is_file():
+        return [Finding(ERROR, "license-missing", f"묶어 넣은 Swiper 의 라이선스 전문이 없습니다: {apply_rail.VENDOR_LICENSE.as_posix()}(apply_rail.py 를 다시 돌린다)")]
+    return []
+
+
 def check_harness_files(root: Path, base: Path) -> list:
     """한 줄 머리 도구(apply_header.py)가 만드는 파일이 지금 도구가 만들 내용과 같은지.
 
@@ -898,6 +910,7 @@ def run_checks(root: Path, base: Path) -> list:
         *check_classes_built(root, base),
         *check_shop_links(root, base),
         *check_motion(root, base),
+        *check_rail(root),
         *check_license(root),
         *check_identifier(root, base),
         *check_harness_files(root, base),

@@ -25,6 +25,8 @@
     b-logo             머리 로고가 바탕에 묻힘. 홈에서 배너의 장마다, 그리고 스크롤한 뒤에 밝은 화면과 어두운 화면으로 잰다
                        (header_logo.py). 배너 바탕에 맞춰 로고를 바꾸는 규칙은 apply_header.py 가 넣는다
     b-hero-align       전체 폭 배너의 왼쪽 정렬 글이 머리 로고와 다른 선에서 시작함(4px 초과). 배너의 위치 값 탓은 뺀 나머지다(hero_align.py)
+    b-rail-drag        가로 상품 줄이 PC 폭(1024 이상)에서 마우스로 끌리지 않거나, 끌면 상품 화면이 열림. 넘칠 카드가 있는 줄을 직접 끌어 본다
+                       (rail_drag.py). 고치는 도구는 apply_rail.py
     b-missing-page     없는 화면(404)이 열림. 서버는 200 으로 답하므로 그려진 화면과 문서 요청의 응답으로 본다. --tour 는 메뉴가 여는 화면까지 연다(menu_pages.py)
 
 사이트 자료(오류에 세지 않고 따로 묶어 알린다 — 테마가 아니라 운영자가 관리 화면에서 고칠 것):
@@ -70,6 +72,7 @@ from header_logo import header_logo
 from hero_align import hero_align
 from hero_text_fit import hero_text_fit
 from menu_pages import DOCUMENT_NEEDLES, default_documents, is_missing_document, is_missing_screen, menu_links, menu_paths
+from rail_drag import rail_drag
 
 WIDTHS = (375, 768, 1440)
 WORKERS = 3  # 화면을 동시에 여는 브라우저 수. 화면마다 안정화 대기가 길어 하나씩 보면 둘러보기가 9분 걸린다
@@ -472,6 +475,10 @@ def judge_page(path: str, width: int, survey: dict, console_errors: list) -> lis
         Finding("b-hero-position", path, width, f"배너의 위치 값 때문에 글이 로고보다 안쪽에서 시작함(로고 선에 맞추려면 0): {text}")
         for text in survey.get("heroNudged", [])
     )
+    found.extend(
+        Finding("b-rail-drag", path, width, f"상품 줄을 마우스로 넘길 수 없음(tools/apply_rail.py 를 돌린다): {text}")
+        for text in survey.get("railStuck", [])
+    )
     if survey.get("faintLogoImages"):
         found.append(Finding("b-logo-image", path, width, LOGO_IMAGE_HINT))
     found.extend(
@@ -614,8 +621,10 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
         hash_misses = page.evaluate(HASH_LINK_JS, {"waitMs": HASH_WAIT_MS, "reachRatio": HASH_REACH_RATIO}) if path == "/" else []
         logo = header_logo(page) if path == "/" else {}
         align = hero_align(page) if path == "/" else {}
-        # 창 폭과 문구를 바꾸므로 맨 마지막에 잰다
+        # 창 폭과 문구를 바꾸므로 맨 뒤에 잰다
         hero_fit = hero_text_fit(page, width) if path == "/" else {}
+        # 잘못된 줄은 끌면 다른 화면으로 넘어가므로 가장 마지막이다
+        rails = rail_drag(page, width)
         extra = {
             "stuckHidden": stuck_hidden,
             "imageContrast": image_contrast,
@@ -625,6 +634,7 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
             **logo,
             **align,
             **hero_fit,
+            **rails,
         }
         return judge_page(path, width, {**survey, **extra}, errors)
     finally:
