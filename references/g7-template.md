@@ -148,6 +148,9 @@ php artisan template:activate <새 식별자>     # 같은 종류의 기존 활�
    대괄호 임의값(`aspect-[5/4]`, `tracking-[0.2em]`)도 마찬가지다. 다만 글자 크기는 테마의 단계와 어긋나지 않게
    원본이 이미 쓰는 것(`text-[2rem]`, `text-[2.5rem]`, `text-[4rem]`, `text-[10px]`)에서 먼저 고른다.
 5. **히어로**: `python tools/hero_banner.py <명세.json>`으로 배너를 등록하고 위치 설정을 바꾼다.
+   영상 배너는 같은 API에 `kind=video`로 파일을 올리고 `media_type`을 `video`로 보낸다. 대표 이미지는 영상에도 필요하다.
+   수정 요청에서 빠진 파일 번호는 그대로 남고 `null`은 떼어 낸다. `media_type`은 늘 실어야 하므로, 문구만 고칠 때도
+   지금 값을 먼저 읽어 보내지 않으면 영상 배너가 이미지 배너로 바뀐다.
    `settings.width`를 `full`, `header_overlay`를 `true`로 두면 머리가 맨 위에서 투명해지고 스크롤하면
    불투명해진다. 이 전환에 템플릿 코드는 필요 없었다.
 6. **화면 확인**: 구역 문구가 보이는지, 번역 키 원문(`home.…`)이 화면에 남지 않았는지, 가로 넘침과

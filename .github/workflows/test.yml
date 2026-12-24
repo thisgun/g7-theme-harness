@@ -16,8 +16,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install pytest and Pillow
-        run: python -m pip install pytest pillow
+      - name: Install pytest, Pillow, NumPy and PyAV
+        run: python -m pip install pytest pillow numpy av
       # 브라우저(Playwright)는 설치하지 않는다. 브라우저가 필요한 시험은 건너뛴다.
       - name: Run tests
         run: python -m pytest tools/tests -p no:cacheprovider -q

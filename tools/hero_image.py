@@ -65,13 +65,13 @@ def parse_color(value: str) -> tuple:
     return tuple(int(code[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def parse_focus(value: str) -> tuple:
+def parse_focus(value: str, name: str = "--focus") -> tuple:
     try:
         x, y = (float(part) for part in value.split(","))
     except ValueError:
-        raise HeroImageError(f"--focus 는 가로,세로 두 수(0~1)여야 합니다: {value!r}") from None
+        raise HeroImageError(f"{name} 는 가로,세로 두 수(0~1)여야 합니다: {value!r}") from None
     if not (0 <= x <= 1 and 0 <= y <= 1):
-        raise HeroImageError(f"--focus 의 두 수는 0~1 이어야 합니다: {value!r}")
+        raise HeroImageError(f"{name} 의 두 수는 0~1 이어야 합니다: {value!r}")
     return x, y
 
 
@@ -141,15 +141,19 @@ def save(image: Image.Image, path: Path) -> int:
     return size
 
 
-def make(photo_path: Path, prefix: Path, color: tuple, focus: tuple, text_side: str) -> list:
-    photo = open_photo(photo_path)
+def compose(photo: Image.Image, color: tuple, focus: tuple, text_side: str) -> dict:
+    """배너 그림 두 장. 영상의 첫 장면도 이 그림과 같아야 한다(hero_video)."""
     if text_side == "right":
         pc = ImageOps.mirror(wide(ImageOps.mirror(photo), color, (1 - focus[0], focus[1])))
     else:
         pc = wide(photo, color, focus)
-    mobile = phone(photo, color, focus)
+    return {"pc": pc, "mobile": phone(photo, color, focus)}
+
+
+def make(photo_path: Path, prefix: Path, color: tuple, focus: tuple, text_side: str) -> list:
+    photo = open_photo(photo_path)
     lines = []
-    for suffix, image in (("pc", pc), ("mobile", mobile)):
+    for suffix, image in compose(photo, color, focus, text_side).items():
         path = prefix.with_name(f"{prefix.name}-{suffix}.jpg")
         lines.append(f"{path} {image.width}×{image.height} {save(image, path)} 바이트")
     slot = round(PC_W * PHOTO_SHARE)

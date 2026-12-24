@@ -286,3 +286,125 @@ def test_main_fails_when_image_file_is_missing(tmp_path, capsys):
 
     assert code == 1
     assert "이미지 파일이 없습니다" in capsys.readouterr().err
+
+
+class MediaClient:
+    """이미지·영상 올리기에 번호를 차례로 주고, 배너 조회에는 준 media_type 을 돌려준다."""
+
+    def __init__(self, media_type="image"):
+        self.media_type = media_type
+        self.uploads = []
+        self.saved = None
+
+    def request(self, method, path, body=None, content_type="", timeout=0):
+        text = body.decode("latin-1")
+        read = lambda name: text.split(f'name="{name}"\r\n\r\n')[1].split("\r\n")[0]  # noqa: E731
+        self.uploads.append((read("kind"), read("device"), read("temp_key")))
+        return {"data": {"id": len(self.uploads)}}
+
+    def send_json(self, method, path, payload=None):
+        if method == "GET":
+            return {"data": {"position": "home_hero", "media_type": self.media_type}}
+        self.saved = payload
+        return {"data": {"id": 9}}
+
+
+VIDEO_SPEC = {**SPEC, "image_mobile": "b.jpg", "video": "a.mp4", "video_mobile": "b.webm"}
+
+
+@pytest.fixture
+def media_dir(tmp_path):
+    for name in ("a.jpg", "b.jpg", "a.mp4", "b.webm"):
+        (tmp_path / name).write_bytes(b"x")
+    return tmp_path
+
+
+def test_video_is_uploaded_with_its_poster_images_under_one_key(media_dir):
+    client = MediaClient()
+
+    hb.register(client, VIDEO_SPEC, media_dir)
+
+    assert [upload[:2] for upload in client.uploads] == [("image", "pc"), ("image", "mobile"), ("video", "pc"), ("video", "mobile")]
+    assert {upload[2] for upload in client.uploads} == {client.saved["temp_key"]}
+    assert client.saved["media_type"] == "video"
+    assert (client.saved["pc_image_id"], client.saved["mobile_image_id"]) == (1, 2)
+    assert (client.saved["pc_video_id"], client.saved["mobile_video_id"]) == (3, 4)
+
+
+@pytest.mark.parametrize("media_type", ["image", "video"])
+def test_updating_the_copy_keeps_the_banner_an_image_or_a_video_as_it_was(media_dir, media_type):
+    # 문구만 고쳤는데 media_type 을 늘 image 로 보내 영상 배너가 멈춘 그림이 됐다
+    client = MediaClient(media_type)
+
+    hb.update(client, 9, SPEC, media_dir)
+
+    assert client.saved["media_type"] == media_type
+    assert not [key for key in client.saved if key.endswith(("_image_id", "_video_id"))]
+    assert client.uploads == []
+
+
+def test_replacing_the_video_keeps_the_images_and_drops_an_old_phone_video(media_dir):
+    client = MediaClient("video")
+
+    hb.update(client, 9, {**SPEC, "video": "a.mp4"}, media_dir, with_video=True)
+
+    assert client.uploads[0][:2] == ("video", "pc")
+    assert client.saved["media_type"] == "video"
+    # 휴대폰 영상을 적지 않았으면 전의 휴대폰 영상(다른 장면)을 남기지 않고 PC 영상을 쓴다
+    assert client.saved["mobile_video_id"] is None
+    assert "pc_image_id" not in client.saved
+
+
+def test_removing_the_video_turns_the_banner_back_into_an_image(media_dir):
+    client = MediaClient("video")
+
+    hb.update(client, 9, SPEC, media_dir, no_video=True)
+
+    assert (client.saved["media_type"], client.saved["pc_video_id"], client.saved["mobile_video_id"]) == ("image", None, None)
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"video": "a.mov"}, "MP4"),
+    ({"video": None}, "video_mobile"),
+    ({"video": "none.mp4"}, "영상 파일이 없습니다"),
+])
+def test_wrong_videos_stop_before_anything_is_sent(media_dir, capsys, monkeypatch, change, message):
+    monkeypatch.setattr(hb, "connect", lambda: (_ for _ in ()).throw(AssertionError("connected")))
+    (media_dir / "a.mov").write_bytes(b"x")
+    path = media_dir / "spec.json"
+    path.write_text(json.dumps({**VIDEO_SPEC, **change}), encoding="utf-8")
+
+    assert hb.main([str(path)]) == 1
+
+    assert message in capsys.readouterr().err
+
+
+def test_a_video_over_the_plugin_limit_stops_before_upload(media_dir, monkeypatch):
+    monkeypatch.setattr(hb, "MAX_VIDEO_BYTES", 0)
+
+    with pytest.raises(hb.HeroError, match="30MB"):
+        hb.video_paths(VIDEO_SPEC, media_dir)
+
+
+@pytest.mark.parametrize("flags, message", [
+    (["--with-video"], "--update"),
+    (["--update", "3", "--with-video"], "video"),
+    (["--update", "3", "--with-video", "--no-video"], "함께"),
+])
+def test_video_flags_that_make_no_sense_are_refused(media_dir, capsys, monkeypatch, flags, message):
+    monkeypatch.setattr(hb, "connect", lambda: (_ for _ in ()).throw(AssertionError("connected")))
+    path = media_dir / "spec.json"
+    path.write_text(json.dumps(SPEC), encoding="utf-8")
+
+    assert hb.main([str(path), *flags]) == 1
+
+    assert message in capsys.readouterr().err
+
+
+def test_dry_run_shows_that_the_banner_will_be_a_video(media_dir, capsys):
+    path = media_dir / "spec.json"
+    path.write_text(json.dumps(VIDEO_SPEC), encoding="utf-8")
+
+    assert hb.main([str(path), "--dry-run"]) == 0
+
+    assert json.loads(capsys.readouterr().out)["media_type"] == "video"

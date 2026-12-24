@@ -8,8 +8,10 @@
     python tools/hero_banner.py <1장.json> <2장.json> <3장.json>  여러 장을 이 순서로 등록(넘어가는 순서가 된다).
                                                                  모든 명세와 그림을 먼저 검사해, 하나라도 틀리면 아무것도 등록하지 않는다
     python tools/hero_banner.py <명세.json> --dry-run            요청 본문만 출력(보내지 않음)
-    python tools/hero_banner.py <명세.json> --update <번호>      그 배너의 문구·위치·색을 명세대로 고침(이미지는 그대로)
+    python tools/hero_banner.py <명세.json> --update <번호>      그 배너의 문구·위치·색을 명세대로 고침(이미지와 영상은 그대로)
     python tools/hero_banner.py <명세.json> --update <번호> --with-image   이미지도 다시 올려 바꿈
+    python tools/hero_banner.py <명세.json> --update <번호> --with-video   명세의 영상을 올려 바꿈(이미지 배너면 영상 배너가 된다)
+    python tools/hero_banner.py <명세.json> --update <번호> --no-video     영상을 떼고 이미지 배너로 되돌림(올린 영상 파일은 지워진다)
     python tools/hero_banner.py --off <번호>                     그 배너를 끔(지우지 않음)
     python tools/hero_banner.py --on <번호>                      끈 배너를 다시 켬
     python tools/hero_banner.py --delete <번호>                  그 배너를 지움(되돌릴 수 없음)
@@ -24,6 +26,10 @@
     position         노출 위치. 홈은 "home_hero"
     image            PC 이미지 파일(명세 파일 기준 상대 경로). JPG·PNG·WEBP, 1920×640 기준
     image_mobile     모바일 이미지 파일(선택). 750×1000 기준. 없으면 PC 이미지를 잘라 쓴다
+    video            PC 영상 파일(선택). MP4(H.264)·WEBM(VP9), 30MB 이하, 크기는 이미지와 같게. 있으면 영상 배너가 된다.
+                     소리 없이 저절로 재생되고, 끝나면 다음 장으로 넘어간다(한 장뿐이면 되풀이한다). image 는 영상이 뜨기 전과
+                     움직임 줄이기·데이터 절약을 켠 방문자에게 나오므로 영상의 첫 장면과 같아야 한다(tools/hero_video.py 가 맞춰 만든다)
+    video_mobile     휴대폰 영상 파일(선택). 없으면 PC 영상을 잘라 쓴다
     title            {"ko": "...", "en": "..."} — ko 필수
     eyebrow          제목 위 작은 머리글(언어별). 없으면 생략
     description      설명(언어별). 없으면 생략
@@ -87,6 +93,10 @@ TEXT_LIMITS = {"title": 100, "eyebrow": 50, "description": 300, "button_text": 3
 SETTING_KEYS = ("autoplay", "interval_seconds", "effect", "width", "header_overlay", "pagination")
 ENV_NAMES = ("G7_URL", "G7_EMAIL", "G7_PASSWORD")
 REQUEST_TIMEOUT_SECONDS = 30
+UPLOAD_TIMEOUT_SECONDS = 300
+VIDEO_SUFFIXES = (".mp4", ".webm")
+# 플러그인의 기본 상한. 서버의 PHP 올리기 상한이 더 작으면 서버가 거부한다
+MAX_VIDEO_BYTES = 30 * 1024 * 1024
 
 
 class HeroError(Exception):
@@ -117,6 +127,8 @@ def validate_spec(spec: dict) -> None:
     bad_width = [f"{key}={spec[key]}" for key in WIDTH_KEYS if key in spec and not (isinstance(spec[key], int) and low <= spec[key] <= high)]
     if bad_width:
         raise HeroError(f"글자 상자 폭은 {low}~{high} 사이의 정수여야 합니다: {', '.join(bad_width)}")
+    if spec.get("video_mobile") and not spec.get("video"):
+        raise HeroError("video_mobile 만으로는 영상 배너가 되지 않습니다. PC 영상(video)을 함께 적어야 합니다")
 
 
 def build_banner_payload(spec: dict, temp_key: str, pc_image_id: int, mobile_image_id: int | None = None) -> dict:
@@ -128,7 +140,7 @@ def build_banner_payload(spec: dict, temp_key: str, pc_image_id: int, mobile_ima
 
 
 def build_text_payload(spec: dict) -> dict:
-    """이미지를 뺀 배너 항목(명세에 없는 값은 플러그인 기본값과 같은 값으로 채운다). 수정 요청은 이것만 보낸다."""
+    """올린 파일의 번호를 뺀 배너 항목(명세에 없는 값은 플러그인 기본값과 같은 값으로 채운다). 수정 요청은 이것만 보낸다."""
     tone = spec.get("tone", "dark")
     default_color = DEFAULT_TEXT_COLORS[tone]
     presentation = {
@@ -140,7 +152,7 @@ def build_text_payload(spec: dict) -> dict:
         presentation = {**presentation, "text_width_mobile": PHONE_TEXT_WIDTH}
     return {
         "position": spec["position"],
-        "media_type": "image",
+        "media_type": "video" if spec.get("video") else "image",
         "is_active": True,
         "display_period": "always",
         "title": spec["title"],
@@ -205,7 +217,9 @@ class Client:
         self.base_url = base_url.rstrip("/")
         self.token = ""
 
-    def request(self, method: str, path: str, body: bytes | None = None, content_type: str = "") -> dict:
+    def request(
+        self, method: str, path: str, body: bytes | None = None, content_type: str = "", timeout: int = REQUEST_TIMEOUT_SECONDS
+    ) -> dict:
         headers = {"Accept": "application/json"}
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
@@ -213,7 +227,7 @@ class Client:
             headers["Content-Type"] = content_type
         request = urllib.request.Request(self.base_url + path, data=body, method=method, headers=headers)
         try:
-            with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 return json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
             detail = error.read().decode("utf-8", errors="replace")[:600]
@@ -243,16 +257,33 @@ def image_paths(spec: dict, spec_dir: Path) -> dict:
     return paths
 
 
-def upload_images(client: Client, paths: dict) -> dict:
-    """이미지를 올리고 배너 요청에 넣을 항목(temp_key 와 기기별 이미지 번호)을 돌려준다."""
+def video_paths(spec: dict, spec_dir: Path) -> dict:
+    """명세의 영상 경로를 기기별 실제 경로로 푼다. 영상이 없으면 빈 값. 올릴 수 없는 파일이면 올리기 전에 멈춘다."""
+    names = {device: spec[key] for device, key in (("pc", "video"), ("mobile", "video_mobile")) if spec.get(key)}
+    paths = {device: (spec_dir / name).resolve() for device, name in names.items()}
+    for path in paths.values():
+        if path.suffix.lower() not in VIDEO_SUFFIXES:
+            raise HeroError(f"영상은 MP4 나 WEBM 이어야 합니다: {path}")
+        if not path.is_file():
+            raise HeroError(f"영상 파일이 없습니다: {path}")
+        if path.stat().st_size > MAX_VIDEO_BYTES:
+            raise HeroError(f"영상이 30MB 를 넘습니다: {path}({path.stat().st_size} 바이트)")
+    return paths
+
+
+def upload_media(client: Client, images: dict, videos: dict) -> dict:
+    """이미지와 영상을 한 temp_key 로 올리고 배너 요청에 넣을 항목(temp_key 와 파일 번호)을 돌려준다. 올릴 것이 없으면 빈 값."""
+    files = [("image", device, path) for device, path in images.items()] + [("video", device, path) for device, path in videos.items()]
+    if not files:
+        return {}
     temp_key = uuid.uuid4().hex
     fields = {"temp_key": temp_key}
-    for device, path in paths.items():
-        body, content_type = encode_multipart({"device": device, "kind": "image", "temp_key": temp_key}, "file", path)
-        image = client.request("POST", f"{PLUGIN_API}/banner-images", body, content_type).get("data") or {}
-        if "id" not in image:
-            raise HeroError(f"이미지 올리기 응답에 id 가 없습니다({device})")
-        fields = {**fields, f"{device}_image_id": image["id"]}
+    for kind, device, path in files:
+        body, content_type = encode_multipart({"device": device, "kind": kind, "temp_key": temp_key}, "file", path)
+        saved = client.request("POST", f"{PLUGIN_API}/banner-images", body, content_type, timeout=UPLOAD_TIMEOUT_SECONDS).get("data") or {}
+        if "id" not in saved:
+            raise HeroError(f"파일 올리기 응답에 id 가 없습니다({kind}, {device})")
+        fields = {**fields, f"{device}_{kind}_id": saved["id"]}
     return fields
 
 
@@ -311,15 +342,33 @@ def format_position_settings(positions: list) -> list:
 
 
 def register(client: Client, spec: dict, spec_dir: Path) -> dict:
-    payload = {**build_text_payload(spec), **upload_images(client, image_paths(spec, spec_dir))}
-    banner = client.send_json("POST", f"{PLUGIN_API}/banners", payload)
+    media = upload_media(client, image_paths(spec, spec_dir), video_paths(spec, spec_dir))
+    banner = client.send_json("POST", f"{PLUGIN_API}/banners", {**build_text_payload(spec), **media})
     return {"banner_id": (banner.get("data") or {}).get("id"), **apply_settings(client, spec)}
 
 
-def update(client: Client, banner_id: int, spec: dict, spec_dir: Path, with_image: bool) -> dict:
-    images = upload_images(client, image_paths(spec, spec_dir)) if with_image else {}
-    client.send_json("PUT", f"{PLUGIN_API}/banners/{banner_id}", {**build_text_payload(spec), **images})
-    return {"banner_id": banner_id, "image_replaced": with_image, **apply_settings(client, spec)}
+def fetch_banner(client: Client, banner_id: int) -> dict:
+    current = client.send_json("GET", f"{PLUGIN_API}/banners/{banner_id}").get("data") or {}
+    if "position" not in current:
+        raise HeroError(f"배너를 찾을 수 없습니다: {banner_id}")
+    return current
+
+
+def update(
+    client: Client, banner_id: int, spec: dict, spec_dir: Path,
+    with_image: bool = False, with_video: bool = False, no_video: bool = False,
+) -> dict:
+    """배너를 명세대로 고친다. 따로 시키지 않으면 이미지 배너인지 영상 배너인지도 지금대로 둔다."""
+    media_type = "video" if with_video else "image" if no_video else fetch_banner(client, banner_id)["media_type"]
+    # 플러그인은 보내지 않은 파일을 그대로 두고 null 이면 뗀다. 영상을 바꾸면 전의 휴대폰 영상이 남아 다른 장면이 나오지 않게 뗀다
+    detached = {"pc_video_id": None, "mobile_video_id": None} if with_video or no_video else {}
+    media = upload_media(
+        client, image_paths(spec, spec_dir) if with_image else {}, video_paths(spec, spec_dir) if with_video else {}
+    )
+    payload = {**build_text_payload(spec), "media_type": media_type, **detached, **media}
+    client.send_json("PUT", f"{PLUGIN_API}/banners/{banner_id}", payload)
+    replaced = {"image_replaced": with_image, "video_replaced": with_video}
+    return {"banner_id": banner_id, "media_type": media_type, **replaced, **apply_settings(client, spec)}
 
 
 def carry_over(current: dict, is_active: bool) -> dict:
@@ -329,9 +378,7 @@ def carry_over(current: dict, is_active: bool) -> dict:
 
 def set_active(client: Client, banner_id: int, is_active: bool) -> dict:
     """배너를 끄거나 켠다. 글과 이미지는 그대로 둔다."""
-    current = client.send_json("GET", f"{PLUGIN_API}/banners/{banner_id}").get("data") or {}
-    if "position" not in current:
-        raise HeroError(f"배너를 찾을 수 없습니다: {banner_id}")
+    current = fetch_banner(client, banner_id)
     client.send_json("PUT", f"{PLUGIN_API}/banners/{banner_id}", carry_over(current, is_active))
     return {"banner_id": banner_id, "is_active": is_active}
 
@@ -377,6 +424,17 @@ def connect() -> Client:
     return client
 
 
+def check_video_flags(args: argparse.Namespace, specs: list) -> None:
+    if not (args.with_video or args.no_video):
+        return
+    if args.update is None:
+        raise HeroError("--with-video 와 --no-video 는 --update <번호> 와 함께 씁니다(새 배너는 명세의 video 만으로 영상 배너가 된다)")
+    if args.with_video and args.no_video:
+        raise HeroError("--with-video 와 --no-video 를 함께 쓸 수 없습니다")
+    if args.with_video and not specs[0][0].get("video"):
+        raise HeroError("--with-video 로 올릴 영상이 명세에 없습니다(video 항목)")
+
+
 def run(args: argparse.Namespace) -> str:
     if args.list:
         client = connect()
@@ -396,20 +454,28 @@ def run(args: argparse.Namespace) -> str:
     specs = [(load_spec(path), path.parent) for path in args.spec]
     for spec, _ in specs:
         validate_spec(spec)
+    check_video_flags(args, specs)
     # 미리 보기가 먼저다 — --update 와 함께 줘도 아무것도 보내지 않는다
     if args.dry_run:
         for spec, spec_dir in specs:
             image_paths(spec, spec_dir)
+            video_paths(spec, spec_dir)
         payloads = [build_banner_payload(spec, "<temp_key>", 0) for spec, _ in specs]
         return json.dumps(payloads[0] if len(payloads) == 1 else payloads, ensure_ascii=False, indent=2)
     if args.update is not None:
         if len(specs) != 1:
             raise HeroError("--update 는 명세 하나만 받습니다(고칠 배너 번호가 하나다)")
         spec, spec_dir = specs[0]
-        result = update(connect(), args.update, spec, spec_dir, args.with_image)
+        # 틀린 파일이면 로그인하기 전에 멈춘다
+        if args.with_image:
+            image_paths(spec, spec_dir)
+        if args.with_video:
+            video_paths(spec, spec_dir)
+        result = update(connect(), args.update, spec, spec_dir, args.with_image, args.with_video, args.no_video)
         return "배너 수정 완료: " + json.dumps(result, ensure_ascii=False)
     for spec, spec_dir in specs:
         image_paths(spec, spec_dir)
+        video_paths(spec, spec_dir)
     client = connect()
     results = [register(client, spec, spec_dir) for spec, spec_dir in specs]
     if len(results) == 1:
@@ -430,6 +496,8 @@ def main(argv: list | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="요청 본문만 출력하고 보내지 않는다")
     parser.add_argument("--update", type=int, metavar="번호", help="이 번호의 배너를 명세대로 고친다")
     parser.add_argument("--with-image", action="store_true", help="--update 때 이미지도 다시 올린다")
+    parser.add_argument("--with-video", action="store_true", help="--update 때 명세의 영상을 올려 영상 배너로 바꾼다")
+    parser.add_argument("--no-video", action="store_true", help="--update 때 영상을 떼고 이미지 배너로 되돌린다")
     parser.add_argument("--delete", type=int, metavar="번호", help="이 번호의 배너를 지운다")
     parser.add_argument("--off", type=int, metavar="번호", help="이 번호의 배너를 끈다(지우지 않는다. --on 으로 다시 켠다)")
     parser.add_argument("--on", type=int, metavar="번호", help="이 번호의 배너를 켠다")
