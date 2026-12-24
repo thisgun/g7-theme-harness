@@ -83,7 +83,7 @@
   </div>
   <div class="relative max-w-xl px-12 py-16">
     <responsive on="mobile" class="relative px-6 pt-6 pb-10"/>
-    <h2 class="font-serif text-3xl font-bold text-white break-keep">$t:home.season.title</h2>
+    <h2 class="text-3xl font-bold text-white break-keep">$t:home.season.title</h2>
   </div>
 </div>
 ```
@@ -264,7 +264,7 @@
 
 슬라이더의 모양(버튼 색, 줄바꿈)은 덮기 CSS로 바꾼다. 세 곳을 고친다.
 
-1. `src/styles/overrides/sirsoft-hero_section.css`를 만든다. 플러그인의 클래스만 쓴다: `.hs-slider__title`, `.hs-slider__description`, `.hs-slider__eyebrow`, `.hs-slider__button`. 한글 문구에는 `word-break: keep-all; overflow-wrap: break-word;`를 준다. 제목, 설명, 작은 머리글의 글자색은 CSS로 덮지 말고 명세의 `title_color`, `description_color`, `eyebrow_color`로 정한다. 단추는 반대다. 명세에 단추 색 항목이 없으므로 덮기 CSS에서 **바탕색과 글자색을 함께** 정한다. 바탕만 바꾸면 밝은 배너(`tone: light`)에서 플러그인의 짙은 글자색이 남아 대비가 모자란다. 시안의 히어로 제목이 명조면 `.hs-slider__title { font-family: var(--font-serif); }`를 더한다(스킬 2단계의 명조 규칙). 글꼴은 색과 달리 명세에 항목이 없다. 글자 크기와 단추 모양도 명세에 없으므로 아래 「확장의 기본 모양」과 시안을 견주어 다른 것만 덮는다.
+1. `src/styles/overrides/sirsoft-hero_section.css`를 만든다. 플러그인의 클래스만 쓴다: `.hs-slider__title`, `.hs-slider__description`, `.hs-slider__eyebrow`, `.hs-slider__button`. 한글 문구에는 `word-break: keep-all; overflow-wrap: break-word;`를 준다. 제목, 설명, 작은 머리글의 글자색은 CSS로 덮지 말고 명세의 `title_color`, `description_color`, `eyebrow_color`로 정한다. 단추는 반대다. 명세에 단추 색 항목이 없으므로 덮기 CSS에서 **바탕색과 글자색을 함께** 정한다. 바탕만 바꾸면 밝은 배너(`tone: light`)에서 플러그인의 짙은 글자색이 남아 대비가 모자란다. 글꼴은 덮지 않는다. 시안의 히어로 제목이 명조여도 Pretendard로 둔다(스킬 2단계의 글꼴 규칙). 글자 크기와 단추 모양도 명세에 없으므로 아래 「확장의 기본 모양」과 시안을 견주어 다른 것만 덮는다.
 
 ```css
 .hs-slider__title, .hs-slider__description, .hs-slider__eyebrow { word-break: keep-all; overflow-wrap: break-word; }

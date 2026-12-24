@@ -25,6 +25,7 @@ import apply_header
 import apply_hero
 import header_button
 import layout_expr
+import serif_font
 
 ERROR = "오류"
 WARNING = "주의"
@@ -595,6 +596,21 @@ def check_shape(root: Path) -> list:
     return []
 
 
+def check_serif_font(root: Path) -> list:
+    """제목·가격까지 Pretendard 로 나오는지, 곧 명조를 쓰는 자리가 없는지 본다."""
+    places = serif_font.serif_places(root)
+    if not places:
+        return []
+    return [
+        Finding(
+            WARNING,
+            "serif-font",
+            f"명조(세리프)로 나오는 자리가 {len(places)}곳 있습니다: {' / '.join(places)}. "
+            "시안이 명조여도 Pretendard 로 옮깁니다(--font-serif: var(--font-sans);). 사용자가 명조를 직접 요구했으면 그대로 두고 보고에 적습니다",
+        )
+    ]
+
+
 def check_korean_break(root: Path, base: Path) -> list:
     """main.css 가 body 에 word-break: keep-all 을 걸었는지 본다.
 
@@ -878,6 +894,7 @@ def run_checks(root: Path, base: Path) -> list:
         *check_header_button(root),
         *check_tablet_split(root, base),
         *check_korean_break(root, base),
+        *check_serif_font(root),
         *check_classes_built(root, base),
         *check_shop_links(root, base),
         *check_motion(root, base),
