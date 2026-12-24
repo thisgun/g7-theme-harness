@@ -291,8 +291,10 @@ def test_main_fails_when_image_file_is_missing(tmp_path, capsys):
 class MediaClient:
     """이미지·영상 올리기에 번호를 차례로 주고, 배너 조회에는 준 media_type 을 돌려준다."""
 
-    def __init__(self, media_type="image"):
+    def __init__(self, media_type="image", is_active=True, period=None):
+        self.period = period or {"display_period": "always", "starts_at_local": None, "ends_at_local": None}
         self.media_type = media_type
+        self.is_active = is_active
         self.uploads = []
         self.saved = None
 
@@ -304,7 +306,7 @@ class MediaClient:
 
     def send_json(self, method, path, payload=None):
         if method == "GET":
-            return {"data": {"position": "home_hero", "media_type": self.media_type}}
+            return {"data": {"position": "home_hero", "media_type": self.media_type, "is_active": self.is_active, **self.period}}
         self.saved = payload
         return {"data": {"id": 9}}
 
@@ -341,6 +343,45 @@ def test_updating_the_copy_keeps_the_banner_an_image_or_a_video_as_it_was(media_
     assert client.saved["media_type"] == media_type
     assert not [key for key in client.saved if key.endswith(("_image_id", "_video_id"))]
     assert client.uploads == []
+
+
+@pytest.mark.parametrize("is_active", [True, False])
+@pytest.mark.parametrize("flags", [{}, {"with_image": True}, {"with_video": True}, {"no_video": True}])
+def test_updating_a_banner_leaves_it_on_or_off_as_it_was(media_dir, is_active, flags):
+    # 꺼 둔 배너의 문구를 고치면 다시 켜져 방문자에게 보였다
+    client = MediaClient("video", is_active)
+
+    result = hb.update(client, 9, VIDEO_SPEC, media_dir, **flags)
+
+    assert client.saved["is_active"] is is_active
+    assert result["is_active"] is is_active
+
+
+RANGE = {"display_period": "range", "starts_at_local": "2027-01-02T09:30", "ends_at_local": "2027-02-01T00:00"}
+
+
+@pytest.mark.parametrize("change", [
+    lambda client, folder: hb.update(client, 9, SPEC, folder),
+    lambda client, folder: hb.set_active(client, 9, False),
+    lambda client, folder: hb.set_active(client, 9, True),
+])
+def test_a_banner_with_a_period_keeps_its_dates(media_dir, change):
+    # 고치면 「항상 노출」이 되어 끝난 행사가 계속 보였고, 켜고 끄기는 날짜가 빠졌다고 거부됐다
+    client = MediaClient(period=RANGE)
+
+    change(client, media_dir)
+
+    sent = (client.saved["display_period"], client.saved["starts_at"], client.saved["ends_at"])
+    assert sent == ("range", "2027-01-02T09:30", "2027-02-01T00:00")
+
+
+def test_a_banner_without_a_period_stays_always_on_show(media_dir):
+    client = MediaClient()
+
+    hb.update(client, 9, SPEC, media_dir)
+
+    assert client.saved["display_period"] == "always"
+    assert "starts_at" not in client.saved
 
 
 def test_replacing_the_video_keeps_the_images_and_drops_an_old_phone_video(media_dir):

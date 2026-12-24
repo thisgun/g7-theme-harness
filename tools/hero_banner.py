@@ -8,7 +8,7 @@
     python tools/hero_banner.py <1장.json> <2장.json> <3장.json>  여러 장을 이 순서로 등록(넘어가는 순서가 된다).
                                                                  모든 명세와 그림을 먼저 검사해, 하나라도 틀리면 아무것도 등록하지 않는다
     python tools/hero_banner.py <명세.json> --dry-run            요청 본문만 출력(보내지 않음)
-    python tools/hero_banner.py <명세.json> --update <번호>      그 배너의 문구·위치·색을 명세대로 고침(이미지와 영상은 그대로)
+    python tools/hero_banner.py <명세.json> --update <번호>      그 배너의 문구·위치·색을 명세대로 고침(이미지와 영상, 켜짐·꺼짐, 노출 기간은 그대로)
     python tools/hero_banner.py <명세.json> --update <번호> --with-image   이미지도 다시 올려 바꿈
     python tools/hero_banner.py <명세.json> --update <번호> --with-video   명세의 영상을 올려 바꿈(이미지 배너면 영상 배너가 된다)
     python tools/hero_banner.py <명세.json> --update <번호> --no-video     영상을 떼고 이미지 배너로 되돌림(올린 영상 파일은 지워진다)
@@ -354,26 +354,35 @@ def fetch_banner(client: Client, banner_id: int) -> dict:
     return current
 
 
+def period_of(current: dict) -> dict:
+    """지금 노출 기간을 요청에 실을 항목으로 바꾼다. 플러그인은 사이트 시간대의 값을 *_local 로 주고 starts_at, ends_at 으로 받는다."""
+    if current.get("display_period") != "range":
+        return {}
+    return {"display_period": "range", "starts_at": current["starts_at_local"], "ends_at": current["ends_at_local"]}
+
+
 def update(
     client: Client, banner_id: int, spec: dict, spec_dir: Path,
     with_image: bool = False, with_video: bool = False, no_video: bool = False,
 ) -> dict:
-    """배너를 명세대로 고친다. 따로 시키지 않으면 이미지 배너인지 영상 배너인지도 지금대로 둔다."""
-    media_type = "video" if with_video else "image" if no_video else fetch_banner(client, banner_id)["media_type"]
+    """배너를 명세대로 고친다. 켜짐·꺼짐과 노출 기간은 지금대로 두고, 따로 시키지 않으면 이미지 배너인지 영상 배너인지도 지금대로 둔다."""
+    current = fetch_banner(client, banner_id)
+    media_type = "video" if with_video else "image" if no_video else current["media_type"]
+    kept = {"media_type": media_type, "is_active": current["is_active"]}
     # 플러그인은 보내지 않은 파일을 그대로 두고 null 이면 뗀다. 영상을 바꾸면 전의 휴대폰 영상이 남아 다른 장면이 나오지 않게 뗀다
     detached = {"pc_video_id": None, "mobile_video_id": None} if with_video or no_video else {}
     media = upload_media(
         client, image_paths(spec, spec_dir) if with_image else {}, video_paths(spec, spec_dir) if with_video else {}
     )
-    payload = {**build_text_payload(spec), "media_type": media_type, **detached, **media}
+    payload = {**build_text_payload(spec), **period_of(current), **kept, **detached, **media}
     client.send_json("PUT", f"{PLUGIN_API}/banners/{banner_id}", payload)
     replaced = {"image_replaced": with_image, "video_replaced": with_video}
-    return {"banner_id": banner_id, "media_type": media_type, **replaced, **apply_settings(client, spec)}
+    return {"banner_id": banner_id, **kept, **replaced, **apply_settings(client, spec)}
 
 
 def carry_over(current: dict, is_active: bool) -> dict:
     """배너의 지금 값에서 수정 요청에 실을 항목만 골라 켜짐 여부만 바꾼다(플러그인은 부분 수정을 받지 않는다)."""
-    return {**{key: current[key] for key in CARRIED_KEYS if key in current}, "is_active": is_active}
+    return {**{key: current[key] for key in CARRIED_KEYS if key in current}, **period_of(current), "is_active": is_active}
 
 
 def set_active(client: Client, banner_id: int, is_active: bool) -> dict:
