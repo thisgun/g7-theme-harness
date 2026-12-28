@@ -40,6 +40,7 @@ from dataclasses import dataclass
 from importlib.util import find_spec
 from io import BytesIO
 from itertools import chain
+from multiprocessing import get_context
 from pathlib import Path
 
 from PIL import Image
@@ -365,8 +366,8 @@ def film_page(page_path: Path, prefix: Path, kind: str, seconds: float) -> list:
 
 
 def both(work, *values) -> list:
-    """PC 와 휴대폰을 함께 만든다."""
-    with ProcessPoolExecutor(max_workers=2) as pool:
+    """PC 와 휴대폰을 함께 만든다. 리눅스 기본값(fork)은 브라우저나 인코더의 스레드까지 베껴 멈추므로 새 프로세스로 시작한다."""
+    with ProcessPoolExecutor(max_workers=2, mp_context=get_context("spawn")) as pool:
         jobs = [pool.submit(work, *values[:2], kind, *values[2:]) for kind in ("pc", "mobile")]
         return [line for job in jobs for line in job.result()]
 

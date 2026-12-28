@@ -226,3 +226,16 @@ def test_says_which_width_has_no_motion(tmp_path):
 
     with pytest.raises(hv.hi.HeroImageError, match="750px 폭"):
         hv.film_page(page, tmp_path / "slide", "mobile", 1.0)
+
+
+STATE = {"browser": "closed"}
+
+
+def report_state(first, second, kind):
+    return [f"{kind} {STATE['browser']}"]
+
+
+def test_the_two_workers_do_not_copy_what_is_open_in_this_process(monkeypatch):
+    monkeypatch.setitem(STATE, "browser", "open")
+
+    assert hv.both(report_state, "", "") == ["pc closed", "mobile closed"]

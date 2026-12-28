@@ -25,6 +25,7 @@ jobs:
   # 화면을 직접 여는 사이트 검사 시험. Chromium이 필요해 따로 돌린다.
   browser:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
