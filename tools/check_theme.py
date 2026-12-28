@@ -27,6 +27,7 @@ import apply_rail
 import header_button
 import layered_rules
 import layout_expr
+import menu_shape
 import serif_font
 
 ERROR = "오류"
@@ -67,7 +68,9 @@ DEFAULT_ACCENT = "blue"
 MENU_MIN_GROUPS = 2
 MENU_MIN_CHILDREN = 3
 GROUP_KINDS = ("shop", "boards")
-ELEMENT_ID = re.compile(r'\bid="([A-Za-z][\w-]*)"')
+ELEMENT_ID = re.compile(r'(?<![\w-])id="([A-Za-z][\w-]*)"')
+# 여는 태그 하나 — 속성값의 식에는 > 가 들어가므로(length > 0) 따옴표 안은 통째로 넘긴다
+OPEN_TAG = re.compile(r'''<[A-Za-z](?:[^<>"']|"[^"]*"|'[^']*')*>''')
 BLUE_TOKEN = re.compile(r"--color-blue-\d{2,3}:\s*#[0-9a-fA-F]{6}")
 # 포인트 색 규칙과 그 본문. 원본이 넣어 둔 규칙은 Tailwind 의 다른 색 이름(var(--color-indigo-600) 등)을 가리킨다
 ACCENT_RULE = re.compile(r'\[data-g7-accent="([a-z]+)"\]\s*\{([^{}]*)\}')
@@ -519,7 +522,10 @@ def check_hero_fit(root: Path) -> list:
         return [Finding(ERROR, "hero-fit", f"히어로 덮기 CSS 의 표식이 어긋났습니다: {error}")]
     if planned:
         names = ", ".join(relative.as_posix() for relative in planned)
-        return [Finding(ERROR, "hero-fit", f"히어로 글이 좁은 폭에서 스크롤되거나 잘립니다. tools/apply_hero.py 를 돌리세요: {names}")]
+        override = root / apply_hero.STYLE_FILE
+        is_old = override.is_file() and "g7-harness:hero-fit" in read(override)
+        reason = "히어로 덮기 CSS 의 하네스 구간이 지금 도구의 것과 다릅니다(옛 구간이거나 손으로 고침)" if is_old else "히어로 글이 좁은 폭에서 스크롤되거나 잘립니다"
+        return [Finding(ERROR, "hero-fit", f"{reason}. tools/apply_hero.py 를 돌리세요: {names}")]
     if not apply_hero.ships_overrides(root):
         return [Finding(ERROR, "hero-fit", "vite.config.ts 가 덮기 CSS 를 dist/ 로 옮기지 않아 화면에 실리지 않습니다(authoring 4절)")]
     return []
@@ -650,27 +656,47 @@ def check_korean_break(root: Path, base: Path) -> list:
     ]
 
 
-def header_defaults(root: Path) -> dict:
+def template_settings(root: Path) -> dict:
     defaults = root / "config" / "settings" / "defaults.json"
-    return (read_json(defaults).get("defaults", {}).get("header") or {}) if defaults.is_file() else {}
+    return read_json(defaults) if defaults.is_file() else {}
+
+
+def header_defaults(root: Path) -> dict:
+    return template_settings(root).get("defaults", {}).get("header") or {}
 
 
 def header_menu(root: Path) -> list:
-    return [item for item in header_defaults(root).get("menu") or [] if isinstance(item, dict)]
+    menu = header_defaults(root).get("menu")
+    return [item for item in menu if isinstance(item, dict)] if isinstance(menu, list) else []
+
+
+def section_ids(root: Path) -> set:
+    """화면에 나오는 id — 직접 적은 id, 그리고 id 를 적지 않은 요소의 data-ref(코어가 그 이름을 id 로 낸다)."""
+    layouts = joined_layouts(root)
+    named = {match.group(1) for tag in OPEN_TAG.findall(layouts) if not ELEMENT_ID.search(tag) and (match := DATA_REF.search(tag))}
+    return set(ELEMENT_ID.findall(layouts)) | named
 
 
 def check_header_button(root: Path) -> list:
     """머리 신청 단추의 기본값이 화면에 나오고 갈 곳이 있는 값인지 본다."""
-    problems = header_button.button_problems(header_defaults(root), set(ELEMENT_ID.findall(joined_layouts(root))))
+    problems = header_button.button_problems(header_defaults(root), section_ids(root))
     return [Finding(ERROR, "header-cta", problem) for problem in problems]
+
+
+def check_menu_shape(root: Path) -> list:
+    """코어가 거절할 메뉴 값 — 켜 둔 항목이 하나도 없거나 목록이 아니어도 반영은 막히므로 다른 검사보다 먼저 본다."""
+    field = (template_settings(root).get("schema") or {}).get("header", {}).get("menu") or {}
+    menu = header_defaults(root).get("menu")
+    problems = menu_shape.menu_problems(menu, field) if field and menu is not None else []
+    return [Finding(ERROR, "menu-refused", f"코어가 메뉴 기본값을 거절해 반영(template:update)이 멈춥니다: {problem}") for problem in problems]
 
 
 def check_menu(root: Path) -> list:
     """머리 메뉴 기본값이 충분히 풍부한지, 메가 메뉴 판의 문구가 있는지, 구역 주소(/#구역)가 실제 구역을 가리키는지 본다."""
+    found = check_menu_shape(root)
     menu = [item for item in header_menu(root) if item.get("is_active", True) is not False]
     if not menu:
-        return []
-    found = []
+        return found
     groups = [item for item in menu if item.get("kind") in GROUP_KINDS or item.get("children")]
     thin = [str(item.get("id")) for item in menu if item.get("kind") == "link" and 0 < len(item.get("children") or []) < MENU_MIN_CHILDREN]
     if len(groups) < MENU_MIN_GROUPS or thin:
@@ -689,7 +715,7 @@ def check_menu(root: Path) -> list:
         if any(described) and not all(described):
             bare = [str(child.get("id")) for child, has in zip(kids, described) if not has]
             found.append(Finding(WARNING, "mega-copy", f"한 판 안에서 한 줄 설명이 있는 링크와 없는 링크가 섞였습니다({item.get('id')}): 설명 없음 {', '.join(bare)}"))
-    ids = set(ELEMENT_ID.findall(joined_layouts(root)))
+    ids = section_ids(root)
     links = [child for item in menu for child in [item, *(item.get("children") or [])] if isinstance(child, dict)]
     broken = sorted({str(link.get("url")) for link in links if "#" in str(link.get("url") or "") and str(link.get("url")).split("#", 1)[1] not in ids})
     if broken:

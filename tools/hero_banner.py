@@ -73,6 +73,7 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from urllib.parse import urlencode
 import uuid
 from pathlib import Path
 
@@ -397,23 +398,39 @@ def delete(client: Client, banner_id: int) -> dict:
     return {"deleted_banner_id": banner_id}
 
 
-def list_banners(client: Client) -> list:
-    """배너 전부 — API 가 한 쪽에 20개씩 주므로 pagination.last_page 까지 넘겨 받는다."""
+def list_banners(client: Client, positions: list) -> list:
+    """위치마다의 배너 전부 — API 는 위치를 주지 않으면 홈의 것만 돌려주므로 하나씩 묻는다."""
+    return [row for item in positions for query in placement_queries(client, item) for row in read_pages(client, "banners", query)]
+
+
+def placement_queries(client: Client, position: dict) -> list:
+    """한 위치를 모두 읽을 조회 조건 — 게시판·분류·상품 위치는 대상을 주지 않으면 공통 배너만 돌려주므로 대상마다 하나를 더한다."""
+    key = position["key"]
+    targets = read_pages(client, f"positions/{key}/placements", {}) if position.get("dynamic") else []
+    return [{"position": key}, *({"position": key, "target_key": target["key"]} for target in targets if target.get("total"))]
+
+
+def read_pages(client: Client, path: str, query: dict) -> list:
+    """API 는 한 쪽에 정해진 수만 주므로 pagination.last_page 까지 넘겨 받는다."""
     rows: list = []
     page, last_page = 1, 1
     while page <= last_page:
-        data = client.send_json("GET", f"{PLUGIN_API}/banners?page={page}").get("data") or {}
+        data = client.send_json("GET", f"{PLUGIN_API}/{path}?{urlencode({**query, 'page': page})}").get("data") or {}
         rows.extend(data.get("data") or [])
         last_page = int((data.get("pagination") or {}).get("last_page") or 1)
         page += 1
     return rows
 
 
+def placement_name(row: dict) -> str:
+    return f"{row.get('position')}/{row['target_key']}" if row.get("target_key") else str(row.get("position"))
+
+
 def format_rows(rows: list) -> list:
     if not rows:
         return ["등록된 배너가 없습니다"]
     return [
-        f"{row.get('id')}\t{row.get('position')}\t{row.get('status')}\t{row.get('title_localized', '')}" for row in rows
+        f"{row.get('id')}\t{placement_name(row)}\t{row.get('status')}\t{' '.join(str(row.get('title_localized') or '').split())}" for row in rows
     ]
 
 
@@ -447,7 +464,8 @@ def check_video_flags(args: argparse.Namespace, specs: list) -> None:
 def run(args: argparse.Namespace) -> str:
     if args.list:
         client = connect()
-        return "\n".join([*format_rows(list_banners(client)), "", *format_position_settings(list_positions(client))])
+        positions = list_positions(client)
+        return "\n".join([*format_rows(list_banners(client, positions)), "", *format_position_settings(positions)])
     if args.settings:
         position, *pairs = args.settings
         wanted = parse_setting_pairs(pairs)

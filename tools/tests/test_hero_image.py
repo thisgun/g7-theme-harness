@@ -157,3 +157,21 @@ def test_a_photo_still_needs_its_color(tmp_path, capsys):
 def test_says_which_page_file_is_missing(tmp_path, capsys):
     assert hi.main([str(tmp_path / "none.html"), str(tmp_path / "slide")]) == 1
     assert "none.html" in capsys.readouterr().err
+
+
+FADING = """<style>body {{ margin: 0; background: #fff; }} svg {{ display: block; width: 100%; height: 640px; }}</style>
+<svg viewBox="0 0 100 100" preserveAspectRatio="none"><rect width="50" height="100" fill="#000" opacity="0">
+<animate attributeName="opacity" from="0" to="1" begin="0.2s" dur="2s" fill="freeze"/></rect>{}</svg>"""
+SPINNING = '<rect x="60" width="10" height="100" fill="#f00"><animate attributeName="x" values="60;90;60" dur="4s" repeatCount="indefinite"/></rect>'
+
+
+@pytest.mark.parametrize("extra", ["", SPINNING])
+def test_a_shape_that_appears_once_is_drawn_after_it_has_appeared(tmp_path, extra):
+    pytest.importorskip("playwright.sync_api")
+    page = tmp_path / "hero.html"
+    page.write_text(FADING.format(extra), encoding="utf-8")
+
+    assert hi.main([str(page), str(tmp_path / "slide")]) == 0
+
+    with Image.open(tmp_path / "slide-pc.jpg") as pc:
+        assert close(pc.getpixel((800, 600)), (0, 0, 0))

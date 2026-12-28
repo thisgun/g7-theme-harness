@@ -107,7 +107,20 @@ def single_braces(markup: str) -> list:
 
 def is_compared(before: str, after: str) -> bool:
     """따옴표 값이 클래스가 아니라 비교 대상인가. 기본값을 괄호로 묶어 견주는 꼴((x ?? 'all') === …)도 본다."""
-    return before.rstrip().endswith(COMPARISON) or after.lstrip(" \t\r\n)").startswith(COMPARISON) or is_compared_default(before)
+    return before.rstrip().endswith(COMPARISON) or after.lstrip().startswith(COMPARISON) or is_compared_default(before) or is_compared_group(after)
+
+
+def is_compared_group(after: str) -> bool:
+    """`(x ?? (a ? 'winter' : 'spring')) === 'spring'` 의 값들처럼, 따옴표를 둘러싼 괄호의 하나가 통째로 견주어지는가."""
+    depth = 0
+    for index, letter in enumerate(after):
+        if letter == "(":
+            depth += 1
+        elif letter == ")" and depth:
+            depth -= 1
+        elif letter == ")" and after[index + 1 :].lstrip().startswith(COMPARISON):
+            return True
+    return False
 
 
 def is_compared_default(before: str) -> bool:

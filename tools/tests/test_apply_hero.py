@@ -79,3 +79,11 @@ def test_command_warns_when_the_build_does_not_ship_overrides(template, capsys):
 
     assert ah.main([str(template)]) == 0
     assert "vite.config.ts" in capsys.readouterr().out
+
+
+def test_light_banner_waits_for_its_photo_on_a_light_ground(template):
+    ah.apply_hero(template)
+
+    rules = [line for line in style(template).splitlines() if "data-header-overlay='light'" in line and "background: var(--color-gray-100" in line]
+    assert len(rules) == 1
+    assert ":not(.hs-slider--skeleton)" in rules[0]

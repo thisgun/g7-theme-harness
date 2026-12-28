@@ -228,8 +228,10 @@ def test_reports_hero_without_the_fit_rules_or_with_rules_that_never_ship(pair):
     assert ck.check_hero_fit(root) == []
     write(override, fitted.replace("max-height: none", "max-height: 100%"))
     assert keys(ck.check_hero_fit(root)) == ["hero-fit"]
+    assert "지금 도구의 것과 다릅니다" in ck.check_hero_fit(root)[0].message
     override.unlink()
     assert keys(ck.check_hero_fit(root)) == ["hero-fit"]
+    assert "잘립니다" in ck.check_hero_fit(root)[0].message
     write(override, fitted)
     write(root / "vite.config.ts", "export default {};\n")
     assert keys(ck.check_hero_fit(root)) == ["hero-fit"]
@@ -484,6 +486,34 @@ def test_reports_anchor_without_a_section_and_children_sharing_a_url(pair):
     assert keys(ck.check_menu(root)) == ["menu-anchor", "menu-duplicate"]
 
 
+def test_reports_a_menu_the_core_would_refuse_and_reads_the_declared_limit(pair):
+    root, _ = pair
+    kids = lambda prefix: [menu_item(f"{prefix}{n}", f"/page/{prefix}{n}") for n in range(6)]
+    menu = [menu_item(name, "", kids(name)) for name in "abcdef"]
+    mega = {name: {"description": "소개"} for name in "abcdef"}
+    write(root / "lang" / "ko.json", json.dumps({"nav": {"mega": mega}}))
+    settings = lambda field: json.dumps({"schema": {"header": {"menu": {"type": "menu", **field}}}, "defaults": {"header": {"menu": menu}}})
+    write(root / "config" / "settings" / "defaults.json", settings({}))
+
+    found = ck.check_menu(root)
+
+    assert keys(found) == ["menu-refused"] and found[0].level == ck.ERROR
+    write(root / "config" / "settings" / "defaults.json", settings({"max_items": 60}))
+    assert ck.check_menu(root) == []
+
+
+def test_anchor_may_point_at_a_data_ref_only_when_the_element_has_no_id_of_its_own(pair):
+    root, _ = pair
+    write_menu(root, [menu_item("care", "", [menu_item("a", "/#intro_one"), menu_item("b", "/#intro_two"), menu_item("c", "/page/x")]), {"id": "boards", "kind": "boards"}])
+    write(root / "lang" / "ko.json", json.dumps({"nav": {"mega": {"care": {"description": "진료"}, "boards": {"description": "소식"}}}}))
+    add_partial(root, "_intro", '<div><div data-ref="intro_one" class="py-10">$t:home.title</div><div id="two" data-ref="intro_two">$t:home.title</div></div>')
+
+    found = ck.check_menu(root)
+
+    assert keys(found) == ["menu-anchor"]
+    assert "intro_two" in found[0].message and "intro_one" not in found[0].message
+
+
 def test_menu_reports_a_header_button_that_would_not_show_or_goes_nowhere(pair):
     root, _ = pair
     write(root / "config" / "settings" / "defaults.json", json.dumps({"defaults": {"header": {"cta_label": {"ko": "신청"}, "cta_href": "/#nowhere"}}}))
@@ -659,3 +689,22 @@ def test_reads_theme_colors_in_every_place_that_sets_them_for_the_whole_page(pai
     write(root / "src" / "styles" / "main.css", css)
 
     assert ck.theme_colors(root) == {"blue-600": "#123456"}
+
+
+@pytest.mark.parametrize("menu", [{"a": 1}, [{**menu_item("a", "/b"), "is_active": False, "visibility": "everyone"}]])
+def test_reports_a_refused_menu_even_when_no_item_is_shown(pair, menu):
+    root, _ = pair
+    settings = {"schema": {"header": {"menu": {"type": "menu"}}}, "defaults": {"header": {"menu": menu}}}
+    write(root / "config" / "settings" / "defaults.json", json.dumps(settings))
+
+    assert keys(ck.check_menu(root)) == ["menu-refused"]
+
+
+def test_reads_section_names_from_tags_whose_values_hold_an_angle_bracket(pair):
+    root, _ = pair
+    add_partial(root, "_news", """<div><div data-if="{{news?.data?.length > 0}}" data-ref="news_list">$t:home.title</div>
+<div data-ref="shown_by_id" data-if="{{a > 0}}" id="own_name">$t:home.title</div></div>""")
+
+    ids = ck.section_ids(root)
+
+    assert {"news_list", "own_name"} <= ids and "shown_by_id" not in ids

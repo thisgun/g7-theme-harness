@@ -1,13 +1,19 @@
-"""사진 한 장으로 히어로 배너 영상 두 개(PC 1920×640, 휴대폰 750×1000)를 만든다.
+"""사진 한 장이나 움직이는 HTML 한 장으로 히어로 배너 영상 두 개(PC 1920×640, 휴대폰 750×1000)를 만든다.
 
 사진을 두고 천천히 다가가는 카메라, 지나가는 빛, 업종에 맞는 효과 하나를 계산으로 그린다. 사진에 없던 물건이나 사람은 생기지 않는다.
 짜임과 덮개는 hero_image.py 와 같고, 첫 장면이 그 도구가 만든 배너 그림과 같다(그림에서 영상으로 바뀔 때 튀지 않는다).
 효과는 사진 칸 안, 덮개 아래에만 그려서 글이 놓이는 자리는 처음부터 끝까지 한 색이다. 소리는 없다.
 
+시안의 히어로가 스스로 움직이는 그림(흐르는 관, 도는 톱니, 떠다니는 도형)이면 배너 그림을 뽑은 그 HTML 을 그대로 준다.
+CSS 나 SVG(animate)로 끝없이 되풀이하는 움직임을 장면마다 세워 찍는다. 첫 장면이 hero_image.py 의 그림과 같다.
+--seconds 를 되풀이 한 바퀴의 길이(여러 개면 모두가 제자리로 오는 길이)로 준다. 사진용 옵션은 쓰지 않는다.
+
 사용법(그림을 먼저 만들고, 사진·색·초점·글 쪽을 같은 값으로 준다):
     python tools/hero_image.py <사진> <출력 앞이름> --color "#2c1012" [--focus 0.7,0.5] [--text-side left|right]
     python tools/hero_video.py <사진> <출력 앞이름> --color "#2c1012" [--focus 0.7,0.5] [--text-side left|right]
                                [--effect light|steam|powder|none] [--subject 0.7,0.6] [--seconds 7] [--zoom 0.06] [--loop]
+    python tools/hero_image.py <바탕.html> <출력 앞이름>
+    python tools/hero_video.py <바탕.html> <출력 앞이름> --seconds 6.5
         <출력 앞이름>-pc.mp4 와 <출력 앞이름>-mobile.mp4 를 쓴다. 배너 명세의 video, video_mobile 에 그 이름을 적는다.
         --effect     light   떠다니는 빛 알갱이와 넓은 빛(기본. 병원·운동·미용·숙소처럼 밝고 차분한 곳)
                      steam   피사체에서 오르는 김(찻집·커피·식당·온천)
@@ -20,7 +26,7 @@
         --zoom       끝까지 다가가는 정도(0~0.15). 기본 0.06
         --loop       끝을 처음과 같게 만든다. 배너가 한 장뿐이면 영상이 되풀이되므로 준다. 여러 장이면 끝난 뒤 다음 장으로 넘어가서 필요 없다
 
-필요한 것: pip install pillow numpy av
+필요한 것: pip install pillow numpy av (HTML 이면 playwright 도)
 종료 코드: 만들었으면 0, 값이나 파일이 틀리면 1.
 """
 
@@ -31,6 +37,9 @@ import math
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
+from importlib.util import find_spec
+from io import BytesIO
+from itertools import chain
 from pathlib import Path
 
 from PIL import Image
@@ -59,6 +68,8 @@ STEAM_CELL = 4  # 김은 흐릿하므로 1/4 크기로 그려 늘린다
 STEAM_STRANDS = 5
 STEAM_OPACITY = 0.6
 MATCH_LIMIT = 3.0  # 첫 장면과 배너 그림의 평균 차이(0~255)가 이보다 크면 다른 그림으로 본다
+# 끝 장면과 첫 장면에서 색이 24 넘게 다른 칸이 1만 칸에 둘을 넘으면 되풀이할 때 튄다. 평균으로 재면 작은 점만 움직이는 그림을 놓친다
+LOOP_STEP, LOOP_SHARE = 24, 0.0002
 HEAVY_BYTES = 3 * 1024 * 1024
 ENCODER = {
     "crf": "20", "preset": "slow", "profile": "high",
@@ -270,17 +281,28 @@ class Scene:
         return canvas
 
 
-def write_video(scene: Scene, path: Path) -> int:
+def write_video(frames, path: Path) -> int:
+    """장면(높이×너비×RGB)을 차례로 받아 소리 없는 MP4 로 쓴다. 도중에 멈춰도 잘린 영상이 그 이름으로 남지 않는다."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    unfinished = path.with_name(f"{path.stem}.part{path.suffix}")
+    try:
+        encode(iter(frames), unfinished)
+        unfinished.replace(path)
+    finally:
+        unfinished.unlink(missing_ok=True)
+    return path.stat().st_size
+
+
+def encode(frames, path: Path) -> None:
+    first = next(frames)
     with av.open(str(path), "w", options={"movflags": "+faststart"}) as container:
         stream = container.add_stream("libx264", rate=FPS)
-        stream.width, stream.height, stream.pix_fmt = scene.width, scene.height, "yuv420p"
+        stream.height, stream.width, stream.pix_fmt = *first.shape[:2], "yuv420p"
         stream.options = ENCODER
-        for number in range(round(FPS * scene.options.seconds)):
-            picture = av.VideoFrame.from_ndarray(scene.frame(number / FPS), format="rgb24")
+        for scene in chain([first], frames):
+            picture = av.VideoFrame.from_ndarray(scene, format="rgb24")
             container.mux(stream.encode(picture.reformat(format="yuv420p", dst_colorspace="ITU709")))
         container.mux(stream.encode())
-    return path.stat().st_size
 
 
 def compare_with_image(first, image_path: Path) -> str:
@@ -293,34 +315,90 @@ def compare_with_image(first, image_path: Path) -> str:
     return f"주의: {image_path.name} 이 영상의 첫 장면과 다릅니다. 그림에서 영상으로 바뀔 때 튀니 hero_image.py 와 같은 값을 준다"
 
 
+def report(path: Path, first, seconds: float, size: int, advice: str) -> list:
+    lines = [f"{path} {first.shape[1]}×{first.shape[0]} {seconds:g}초 {size} 바이트"]
+    if size > HEAVY_BYTES:
+        lines.append(f"참고: {path.name} 이 3MB 를 넘습니다. 첫 화면이 늦어지니 {advice}")
+    note = compare_with_image(first, path.with_suffix(".jpg"))
+    return [*lines, note] if note else lines
+
+
 def make_one(photo_path: Path, prefix: Path, kind: str, options: Options) -> list:
     scene = Scene(hi.open_photo(photo_path), kind, options)
     path = prefix.with_name(f"{prefix.name}-{kind}.mp4")
-    size = write_video(scene, path)
-    lines = [f"{path} {scene.width}×{scene.height} {options.seconds:g}초 {size} 바이트"]
-    if size > HEAVY_BYTES:
-        lines.append(f"참고: {path.name} 이 3MB 를 넘습니다. 첫 화면이 늦어지니 --seconds 를 줄이거나 결이 덜 거친 사진을 쓴다")
-    note = compare_with_image(scene.frame(0), prefix.with_name(f"{prefix.name}-{kind}.jpg"))
-    return [*lines, note] if note else lines
+    size = write_video((scene.frame(number / FPS) for number in range(round(FPS * options.seconds))), path)
+    return report(path, scene.frame(0), options.seconds, size, "--seconds 를 줄이거나 결이 덜 거친 사진을 쓴다")
+
+
+KIND_NAMES = {"pc": "넓은 화면", "mobile": "휴대폰"}
+
+
+def film_page(page_path: Path, prefix: Path, kind: str, seconds: float) -> list:
+    """HTML 로 그린 바탕의 되풀이하는 움직임을 장면마다 세워 찍는다."""
+    from playwright.sync_api import Error, sync_playwright
+
+    width, height = {"pc": (hi.PC_W, hi.PC_H), "mobile": (hi.MOB_W, hi.MOB_H)}[kind]
+    path = prefix.with_name(f"{prefix.name}-{kind}.mp4")
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page(viewport={"width": width, "height": height})
+            page.goto(page_path.resolve().as_uri())
+            page.wait_for_timeout(hi.PAGE_SETTLE_MS)
+
+            def at(moment: float):
+                moving = page.evaluate(hi.SEEK_JS, moment * 1000)
+                if not moving:
+                    raise hi.HeroImageError(f"{page_path.name} 을 {width}px 폭({KIND_NAMES[kind]})으로 열면 끝없이 되풀이하는 움직임이 없습니다. 그 폭에도 움직임을 두거나 영상 없이 그림 배너로 둔다")
+                return np.asarray(Image.open(BytesIO(page.screenshot())).convert("RGB"))
+
+            first, last = at(0), at(seconds)
+            size = write_video((at(number / FPS) for number in range(round(FPS * seconds))), path)
+            browser.close()
+    except Error as error:
+        raise hi.HeroImageError(f"HTML 을 찍지 못했습니다: {error}") from None
+    lines = report(path, first, seconds, size, "--seconds 를 줄이거나 움직이는 면을 줄인다")
+    changed = np.abs(last.astype(np.int16) - first).max(axis=2) > LOOP_STEP
+    if float(changed.mean()) > LOOP_SHARE:
+        lines.append(f"주의: {path.name} 의 끝이 처음과 달라 되풀이할 때 튑니다. --seconds 를 움직임 한 바퀴의 길이로 준다")
+    return lines
+
+
+def both(work, *values) -> list:
+    """PC 와 휴대폰을 함께 만든다."""
+    with ProcessPoolExecutor(max_workers=2) as pool:
+        jobs = [pool.submit(work, *values[:2], kind, *values[2:]) for kind in ("pc", "mobile")]
+        return [line for job in jobs for line in job.result()]
 
 
 def make(photo_path: Path, prefix: Path, options: Options) -> list:
     hi.open_photo(photo_path)  # 사진이 틀리면 두 작업을 띄우기 전에 멈춘다
-    with ProcessPoolExecutor(max_workers=2) as pool:
-        jobs = [pool.submit(make_one, photo_path, prefix, kind, options) for kind in ("pc", "mobile")]
-        return [line for job in jobs for line in job.result()]
+    return both(make_one, photo_path, prefix, options)
+
+
+def make_from_page(page_path: Path, prefix: Path, seconds: float) -> list:
+    if not page_path.is_file():
+        raise hi.HeroImageError(f"HTML 파일이 없습니다: {page_path}")
+    if find_spec("playwright") is None:
+        raise hi.HeroImageError("HTML 을 찍으려면 Playwright 가 필요합니다(pip install playwright, playwright install chromium)")
+    check_range("--seconds", seconds, SECONDS_RANGE)
+    return both(film_page, page_path, prefix, seconds)
+
+
+def check_range(name: str, value: float, limits: tuple) -> None:
+    if not limits[0] <= value <= limits[1]:
+        raise hi.HeroImageError(f"{name} 는 {limits[0]}~{limits[1]} 여야 합니다: {value:g}")
 
 
 def read_options(args: argparse.Namespace) -> Options:
-    if args.photo.suffix.lower() in hi.PAGE_SUFFIXES:
-        raise hi.HeroImageError("영상은 사진으로만 만듭니다(HTML 로 그린 바탕은 그림 배너로 둔다)")
+    if not args.color:
+        raise hi.HeroImageError("사진으로 만들 때는 --color 가 필요합니다(hero_image.py 에 준 값)")
     if args.effect not in EFFECTS:
         raise hi.HeroImageError(f"--effect 는 {EFFECTS} 중 하나여야 합니다: {args.effect!r}")
     if args.text_side not in hi.TEXT_SIDES:
         raise hi.HeroImageError(f"--text-side 는 {hi.TEXT_SIDES} 중 하나여야 합니다: {args.text_side!r}")
-    for name, value, (low, high) in (("--seconds", args.seconds, SECONDS_RANGE), ("--zoom", args.zoom, ZOOM_RANGE)):
-        if not low <= value <= high:
-            raise hi.HeroImageError(f"{name} 는 {low}~{high} 여야 합니다: {value:g}")
+    check_range("--seconds", args.seconds, SECONDS_RANGE)
+    check_range("--zoom", args.zoom, ZOOM_RANGE)
     return Options(
         color=hi.parse_color(args.color), focus=hi.parse_focus(args.focus), text_side=args.text_side, effect=args.effect,
         subject=hi.parse_focus(args.subject, "--subject"), seconds=args.seconds, zoom=args.zoom, loop=args.loop,
@@ -329,10 +407,10 @@ def read_options(args: argparse.Namespace) -> Options:
 
 def main(argv: list | None = None) -> int:
     use_utf8_output()
-    parser = argparse.ArgumentParser(description="사진 한 장으로 히어로 배너 영상(PC, 휴대폰)을 만든다")
-    parser.add_argument("photo", type=Path, help="사진 파일(배너 그림을 만든 그 사진)")
+    parser = argparse.ArgumentParser(description="사진이나 움직이는 HTML 한 장으로 히어로 배너 영상(PC, 휴대폰)을 만든다")
+    parser.add_argument("photo", type=Path, help="사진 파일, 또는 움직이는 바탕을 그린 .html 파일(배너 그림을 만든 그 파일)")
     parser.add_argument("prefix", type=Path, help="출력 앞이름(<앞이름>-pc.mp4, <앞이름>-mobile.mp4)")
-    parser.add_argument("--color", required=True, help="덮개·바탕 색 #RRGGBB(hero_image.py 에 준 값)")
+    parser.add_argument("--color", help="덮개·바탕 색 #RRGGBB(사진일 때 꼭. hero_image.py 에 준 값)")
     parser.add_argument("--focus", default="0.5,0.5", help="사진에서 남길 자리 가로,세로(hero_image.py 에 준 값)")
     parser.add_argument("--text-side", default="left", help="배너 글자가 놓이는 쪽: left | right")
     parser.add_argument("--effect", default="light", help=" | ".join(EFFECTS))
@@ -344,7 +422,9 @@ def main(argv: list | None = None) -> int:
     try:
         if av is None:
             raise hi.HeroImageError("영상을 만들려면 numpy 와 av 가 필요합니다(pip install numpy av)")
-        print("\n".join(make(args.photo, args.prefix, read_options(args))))
+        is_page = args.photo.suffix.lower() in hi.PAGE_SUFFIXES
+        lines = make_from_page(args.photo, args.prefix, args.seconds) if is_page else make(args.photo, args.prefix, read_options(args))
+        print("\n".join(lines))
     except hi.HeroImageError as error:
         print(f"오류: {error}", file=sys.stderr)
         return 1

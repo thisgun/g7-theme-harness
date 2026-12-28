@@ -75,3 +75,34 @@ def test_survey_still_reports_a_colour_box_that_does_not_reach_the_screen_edge(b
     page.close()
 
     assert len(edges) == 1
+
+
+LABEL = """<meta charset="utf-8"><style>body { margin: 0; background: #fff; } p { margin: 0; } figure { position: relative; width: 600px; height: 300px; margin: 40px; background: #1f5a50; color: #fff; }
+.tag { position: absolute; left: 0; bottom: 0; background: #111; } .in { padding: 6px 12px; }</style>"""
+
+
+@pytest.mark.parametrize(("cls", "count"), [("tag in", 0), ("tag", 1)])
+def test_survey_measures_the_letters_not_the_box_of_a_label_on_a_picture(browser, cls, count):
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.set_content(LABEL + f'<figure><p class="{cls}">그림 이름표</p></figure>')
+    edges = survey_edges(page)
+    page.close()
+
+    assert len(edges) == count
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '<p style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{}</p>',
+        '<div style="overflow-x:auto"><p style="width:max-content">{}</p></div>',
+    ],
+)
+@pytest.mark.parametrize(("padding", "count"), [(24, 0), (0, 1)])
+def test_survey_measures_only_the_letters_that_are_shown(browser, text, padding, count):
+    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page.set_content(LABEL + f'<div style="margin:40px;width:400px;height:200px;background:#1f5a50;color:#fff;box-sizing:border-box;padding:{padding}px">{text.format("긴 제목입니다 " * 40)}</div>')
+    edges = survey_edges(page)
+    page.close()
+
+    assert len(edges) == count

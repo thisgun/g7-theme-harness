@@ -3,6 +3,7 @@
 import json
 import sys
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -157,20 +158,31 @@ class PagedClient:
 
     def send_json(self, method, path, payload=None):
         self.paths.append(path)
-        page = int(path.split("page=")[1]) if "page=" in path else 1
-        last = max(1, -(-len(self.rows) // self.per_page))
+        query = parse_qs(urlsplit(path).query)
+        page = int(query.get("page", ["1"])[0])
+        rows = [row for row in self.rows if row["position"] == query.get("position", ["home_hero"])[0]]
+        last = max(1, -(-len(rows) // self.per_page))
         start = (page - 1) * self.per_page
-        return {"data": {"data": self.rows[start:start + self.per_page], "pagination": {"current_page": page, "last_page": last}}}
+        return {"data": {"data": rows[start:start + self.per_page], "pagination": {"current_page": page, "last_page": last}}}
 
 
 @pytest.mark.parametrize("total", [0, 20, 22, 45])
 def test_list_reads_every_page(total):
     client = PagedClient(total)
 
-    rows = hb.list_banners(client)
+    rows = hb.list_banners(client, [HOME])
 
     assert [row["id"] for row in rows] == list(range(1, total + 1))
     assert len(client.paths) == max(1, -(-total // 20))
+
+
+def test_list_includes_banners_outside_the_home_position():
+    client = PagedClient(2)
+    client.rows = [*client.rows, {"id": 9, "position": "shop_hero", "status": "active", "title_localized": "가게"}]
+
+    rows = hb.list_banners(client, [HOME, {"key": "shop_hero", "settings": {}}])
+
+    assert [row["id"] for row in rows] == [1, 2, 9]
 
 
 def test_list_shows_each_position_with_its_settings():
@@ -449,3 +461,39 @@ def test_dry_run_shows_that_the_banner_will_be_a_video(media_dir, capsys):
     assert hb.main([str(path), "--dry-run"]) == 0
 
     assert json.loads(capsys.readouterr().out)["media_type"] == "video"
+
+
+class TargetClient(PagedClient):
+    """게시판 위치에는 공통 배너만 돌려주고, 대상 키를 주면 그 대상의 배너를 돌려준다."""
+
+    def send_json(self, method, path, payload=None):
+        url = urlsplit(path)
+        if url.path.endswith("/positions/board_hero/placements"):
+            page = int(parse_qs(url.query)["page"][0])
+            targets = [{"key": "notice", "total": 1}, {"key": "빈 게시판", "total": 0}] if page == 1 else [{"key": "질문&답", "total": 1}]
+            return {"data": {"data": targets, "pagination": {"current_page": page, "last_page": 2}}}
+        target = parse_qs(url.query).get("target_key", [None])[0]
+        kept = self.rows
+        self.rows = [row for row in kept if row.get("target_key") == target]
+        try:
+            return super().send_json(method, path, payload)
+        finally:
+            self.rows = kept
+
+
+def test_list_includes_banners_tied_to_one_board():
+    client = TargetClient(1)
+    common = {"id": 7, "position": "board_hero", "target_key": None, "status": "active", "title_localized": "공통"}
+    client.rows = [*client.rows, common, {**common, "id": 8, "target_key": "notice"}, {**common, "id": 9, "target_key": "질문&답"}]
+
+    rows = hb.list_banners(client, [HOME, {"key": "board_hero", "dynamic": True, "settings": {}}])
+
+    assert [row["id"] for row in rows] == [1, 7, 8, 9]
+    assert not any("%EB%B9%88" in path for path in client.paths)
+    assert [line.split("\t")[1] for line in hb.format_rows(rows)] == ["home_hero", "board_hero", "board_hero/notice", "board_hero/질문&답"]
+
+
+def test_a_title_with_line_breaks_stays_on_one_row():
+    row = {"id": 3, "position": "home_hero", "status": "active", "title_localized": "아침에 받은 딸기로\n만들어요"}
+
+    assert hb.format_rows([row]) == ["3\thome_hero\tactive\t아침에 받은 딸기로 만들어요"]

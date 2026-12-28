@@ -10,7 +10,8 @@
 
 히어로에 사진이 없고 모눈·도형·큰 글자로만 되어 있으면 그 바탕만 그린 HTML 을 준다(글과 단추는 배너가 얹으므로 넣지 않는다).
     창을 1920×640 과 750×1000 으로 열어 찍는다. 휴대폰의 배치는 @media (max-width: 750px) 로 나눈다.
-    가는 선이 흐려지지 않게 두 배 크기(3840×1280, 1500×2000)로 쓴다.
+    가는 선이 흐려지지 않게 두 배 크기(3840×1280, 1500×2000)로 쓴다. 되풀이하는 움직임이 있으면 0초의 모습을 찍는다
+    (같은 HTML 을 hero_video.py 에 주면 그 움직임이 영상이 된다).
 
 사용법:
     python tools/hero_image.py <바탕.html> <출력 앞이름>
@@ -38,6 +39,24 @@ from apply_header import use_utf8_output
 PAGE_SUFFIXES = (".html", ".htm")
 PAGE_SCALE = 2
 PAGE_SETTLE_MS = 400
+# 움직이는 바탕을 한 시각에 세운다. 되풀이하는 것만 그 시각으로 옮기고, 한 번 나타나는 연출은 끝난 모습으로 둔다.
+# SVG 는 그림마다 시계가 하나라 따로 옮길 수 없으므로, 한 번 나타나는 것이 모두 끝난 시각을 0 으로 삼는다.
+# 돌려주는 값은 되풀이하는 것의 수(CSS·WAAPI, SVG 의 animate)
+SEEK_JS = """(ms) => {
+  const endless = document.getAnimations().filter((a) => {
+    if (a.effect.getComputedTiming().endTime === Infinity) return true;
+    a.finish();
+    return false;
+  });
+  endless.forEach((a) => { a.pause(); a.currentTime = ms; });
+  const isEndless = (a) => a.getAttribute('repeatCount') === 'indefinite' || a.getAttribute('repeatDur') === 'indefinite';
+  const known = (read) => { try { return read(); } catch { return 0; } };
+  const settled = (a) => known(() => a.getStartTime()) + (isEndless(a) ? 0 : known(() => a.getSimpleDuration()) * (parseFloat(a.getAttribute('repeatCount')) || 1));
+  const drawings = [...document.querySelectorAll('svg')].filter((svg) => !svg.ownerSVGElement)
+    .map((svg) => [svg, [...svg.querySelectorAll('animate, animateTransform, animateMotion, set')]]).filter(([, parts]) => parts.length);
+  drawings.forEach(([svg, parts]) => { svg.settledAt ??= Math.max(...parts.map(settled)); svg.pauseAnimations(); svg.setCurrentTime(svg.settledAt + ms / 1000); });
+  return endless.length + drawings.filter(([, parts]) => parts.some(isEndless)).length;
+}"""
 PC_W, PC_H = 1920, 640
 MOB_W, MOB_H = 750, 1000
 PHOTO_SHARE = 0.72
@@ -178,6 +197,7 @@ def draw(page_path: Path, prefix: Path) -> list:
                 page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=PAGE_SCALE)
                 page.goto(page_path.resolve().as_uri())
                 page.wait_for_timeout(PAGE_SETTLE_MS)
+                page.evaluate(SEEK_JS, 0)
                 image = Image.open(BytesIO(page.screenshot()))
                 path = prefix.with_name(f"{prefix.name}-{suffix}.jpg")
                 lines.append(f"{path} {image.width}×{image.height} {save(image, path)} 바이트")

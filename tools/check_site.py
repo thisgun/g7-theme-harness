@@ -174,9 +174,15 @@ SURVEY_JS = """([keyRoots, needles = []]) => {
     .filter((t) => t.children.length === 0 && (t.textContent || '').trim().length > 1 && shown(t, 1));
   // 전폭 색 띠(.g7-band)는 그림자로 화면 끝까지 칠한다. 그림자가 없으면(색 변수를 안 정함) 그냥 색 면이라 그대로 본다
   const isBand = (el) => el.matches('.g7-band') && getComputedStyle(el).boxShadow !== 'none';
+  // 상자가 아니라 글자가 놓인 자리를 잰다 — 안쪽 여백이 있는 이름표(그림 왼쪽 아래의 낱말표)는 상자만 끝에 닿고 글은 떨어져 있다.
+  // 말줄임이나 옆으로 미는 칸에 가려진 글자는 보이지 않으므로 가리는 상자까지만 잰다
+  const letters = (el, card) => { const range = document.createRange(); range.selectNodeContents(el); let { left, right } = range.getBoundingClientRect();
+    for (let n = el; n && n !== card; n = n.parentElement) if (getComputedStyle(n).overflowX !== 'visible') {
+      const box = n.getBoundingClientRect(); left = Math.max(left, box.left); right = Math.min(right, box.right); }
+    return { left, right }; };
   const edges = blocks.filter(([el, r]) => r.width >= 320 && r.width < window.innerWidth - 2 && r.height >= 120 && !chrome(el) && !isBand(el)
       && !nearPage(el) && !el.querySelector('.hs-slider, .swiper'))
-    .filter(([el, r]) => { const inner = leaves(el).map((t) => t.getBoundingClientRect()); if (!inner.length) return false;
+    .filter(([el, r]) => { const inner = leaves(el).map((t) => letters(t, el)); if (!inner.length) return false;
       const left = Math.min(...inner.map((t) => t.left)) - r.left; const right = r.right - Math.max(...inner.map((t) => t.right));
       return left < 4 || right < 4; })
     .map(([el]) => el.className.toString().split(' ')[0] || el.tagName.toLowerCase());

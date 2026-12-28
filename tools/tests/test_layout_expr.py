@@ -67,6 +67,8 @@ def test_leaves_objects_placeholders_and_two_brace_expressions_alone(markup):
         ("{{_local.size ?? 'h-12'}}", ["h-12"]),
         ("{{['a', 'b'].includes((x ?? 'all')) ? 'grid' : ''}}", ["grid"]),
         ("{{x?.startsWith('ab') || list.indexOf(String(x ?? 'cd')) > 0 ? 'grid' : ''}}", ["grid"]),
+        ("{{(_local.season ?? (day &lt; 59 ? 'winter' : (day &lt; 151 ? 'spring' : 'fall'))) === 'spring' ? 'grid' : 'flex'}}", ["grid", "flex"]),
+        ("{{(_local.wide ? 'grid' : 'flex') + (_local.tab === 'open' ? ' h-12' : ' h-10')}}", ["grid", "flex", "h-12", "h-10"]),
     ],
 )
 def test_reads_classes_but_not_compared_values(value, words):

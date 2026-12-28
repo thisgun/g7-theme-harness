@@ -181,6 +181,7 @@
 - 두 줄 머리(도구를 적용하지 않은 템플릿)에서는 `boards`가 게시판을 탭으로 늘어놓는다. 수가 많으면 `defaults.header.max_boards`(1~10)를 줄인다.
 - 업종에 필요한 게시판이 하나뿐이면(병원의 공지사항 등) `boards`를 빼고 그 게시판에 `link` 항목을 거는 편이 깔끔하다. 그 게시판 주소가 이 사이트에 실제로 있는지 먼저 확인한다.
 - 업종에 필요 없는 자동 항목(병원의 `shop`, `coupons`)은 목록에서 뺀다.
+- 상위와 하위를 모두 세어 30개까지다(꺼 둔 항목도 센다). 하위까지 풍부하게 짜면 넘기 쉽다. 넘으면 반영할 때 메뉴 전체가 거부되고 이유는 `defaults.header.menu`의 형식이 틀렸다고만 나온다. 같은 파일의 스키마(`header.menu`)에 있는 `max_items`를 필요한 만큼 올린다. 코어가 받는 최댓값은 100이다. 겹친 `id`, 빈 이름, 두 단계 아래의 하위처럼 코어가 거부하는 다른 것까지 `check_theme`이 `menu-refused`로 하나씩 알린다.
 - 이것은 기본값이라 운영자가 템플릿 설정에서 메뉴를 저장한 뒤에는 운영자의 값이 쓰인다.
 - 사이트 이름과 로고는 템플릿이 아니라 환경설정의 값이다. 바꾸지 않고 보고에 "환경설정에서 사이트 이름을 정해야 한다"고 적는다.
 
@@ -323,6 +324,31 @@ i { left: 1150px; top: 50px; width: 370px; height: 370px; border-radius: 50%; ba
 - 명세는 `"overlay": "none"`, `tone`은 바탕색이 밝으면 `light`로 둔다.
 - 휴대폰에서는 사진을 한 장만 남기고 도형과 둘째 사진은 뺀다. 좁은 그림에 다 넣으면 글자 뒤로 들어간다.
 - 그림은 배너를 꽉 채우며 잘린다. PC 그림(1920×640)에서 늘 보이는 것은 가운데뿐이므로 사진과 도형은 가로 400~1520px 안에 둔다(아래 「배너를 기본보다 높게」처럼 높이를 키우면 1024~1280px 창에서 391~1529px만 보인다). 휴대폰 그림(750×1000)도 배너가 길어지면 좌우가 잘려, 창 폭 320px에서는 170~580px만 보인다. 피사체의 중심을 가운데(375px)에 둔다.
+- 다른 높이에서 보이는 폭은 「창 폭 ÷ 배너 높이 × 640」px이고(1920을 넘으면 전부), 그림의 가운데를 기준으로 양쪽이 똑같이 잘린다. 창 1440px에 배너가 800px 높이면 1152px, 곧 384~1536px만 보인다. 도형과 큰 글자로만 된 히어로도 같다.
+
+### 히어로 위에 검색칸이나 로그인 카드
+
+커뮤니티 시안은 히어로 위에 글 검색칸과 로그인 카드를 겹쳐 두는 일이 많다. 배너에는 그런 항목이 없으므로 홈 본문의 **첫 조각**으로 만들고, 넓은 화면에서만 배너 위로 끌어올린다. 배너를 끄거나 창이 좁으면 배너 아래의 보통 구역으로 남는다.
+
+```css
+/* main.css 끝, @layer 밖 */
+@media (min-width: 1024px) {
+  html:has(.hs-slider--full) .home-tools { position: relative; z-index: 5; height: 0; }
+  html:has(.hs-slider--full) .home-tools-search { position: absolute; left: 0; bottom: 136px; width: min(41%, 31rem); }
+  html:has(.hs-slider--full) .home-tools-login { position: absolute; right: 0; bottom: 64px; width: 19rem; }
+}
+```
+
+```css
+/* 덮기 CSS, 표식 구간 밖 — 글 아래에 검색칸 자리를 비운다 */
+@media (min-width: 1024px) {
+  html:has(.home-tools) .hs-slider--full:not(.hs-slider--promo) .hs-slider__text { padding-bottom: 240px; }
+}
+```
+
+- 배너 그림은 카드가 올 자리를 비우고 그린다. 1024px과 1280px에서 카드가 그림의 중심을 가리지 않는지 본다. 가리면 그 폭에서 카드를 좁힌다.
+- 배너 그림은 어두운 테마에서도 그대로다. 카드 없이 그림 위에 바로 놓이는 글자(자주 찾는 말)는 테마를 따르지 않는 고정 색으로 적는다.
+- 이 조각에는 `g7-reveal-group`을 달지 않는다(첫 화면에 바로 보여야 한다).
 
 ### 배너를 기본보다 높게
 
@@ -372,6 +398,7 @@ i { left: 1150px; top: 50px; width: 370px; height: 370px; border-radius: 50%; ba
 
 - `title_color`와 `description_color`는 시안의 글자색이다.
 - 넘김 화살표와 쪽 표시는 머리가 겹치는 배너(`header_overlay`)에서 저절로 짙어진다(`apply_hero.py`가 넣는 구간이 장마다 바탕 밝기를 따른다). 덮기 CSS로 색을 다시 정하지 않는다. 머리가 겹치지 않는 배너는 확장이 바탕 밝기를 알려 주지 않아 흰색 그대로다.
+- 그림이 뜨기 전의 바탕도 같은 구간이 밝게(`gray-100`) 바꾼다. 확장은 그림 뒤에 늘 짙은 남색을 깔아, 느린 회선에서는 짙은 제목이 남색에 묻힌 채 보인다. 구간이 옛것이면 `check_theme`이 `hero-fit`으로 알리니 `apply_hero.py`를 다시 돌린다.
 - 확장의 글자 그림자가 짙은 글자를 흐리게 하면 덮기 CSS의 표식 구간 밖에서 `text-shadow: none`을 준다.
 
 ## 5. 움직임(스크롤 등장, 카드 떠오름)
@@ -434,7 +461,7 @@ i { left: 1150px; top: 50px; width: 370px; height: 370px; border-radius: 50%; ba
 
 - 한 파일의 실패 건수는 테마마다 조금 다르다(메뉴 기본값, 새 조각 수).
 - 도구가 바꿔 넣는 원본 시험: `public-settings-consumed-keys`의 「푸터는 사업자 정보를 받지 않는다」는 한국형 꼬리가 템플릿 설정의 회사 정보를 넘기므로 `apply_header.py`가 「쇼핑몰이 그리는 사이트에서는 비우고 쇼핑몰 값을 직접 읽지 않는다」로 바꿔 잰다(같은 정보를 두 번 그리지 않는다는 뜻은 같다). `ResponsiveWidthClasses`의 「Footer 본문 칸 여백」도 도구가 꼬리 여백을 1024px 미만에서 `px-4`로 맞추므로 그 값을 기대하게 바꾼다.
-- 시간 제한을 늘리지 않고 돌리면(기본 5초) 느린 시험이 `Test timed out`으로 실패해 새 결함처럼 보인다. `popular-searches-widget`은 파일 하나에 1분쯤 걸린다. `--testTimeout=90000`을 주면 통과한다. 전에 「기본 템플릿에서도 실패」로 적었던 `popular-searches-widget`, `multilingualFieldRender`, `assetOrigin.directAsset`, `ImageGalleryDownloadHeaders`는 코어 7.2.2 에서 모두 통과하므로, 이제 실패하면 새 결함으로 본다.
+- 시간 제한을 늘리지 않고 돌리면(기본 5초) 느린 시험이 `Test timed out`으로 실패해 새 결함처럼 보인다. `popular-searches-widget`은 파일 하나에 1분쯤 걸린다. `--testTimeout=90000`을 주면 통과한다. 전에 「기본 템플릿에서도 실패」로 적었던 `popular-searches-widget`, `multilingualFieldRender`, `assetOrigin.directAsset`, `ImageGalleryDownloadHeaders`는 코어 7.2.2 에서 모두 통과하므로, 이제 실패하면 새 결함으로 본다. 예외가 하나 있다. 홈에서 최근 글 자료(`boards/posts/recent`)의 `limit`을 5가 아닌 수로 바꾸거나 같은 주소를 다른 수로 하나 더 부르면 `popular-searches-widget`의 「보내는 파라미터 값이 같은 API 를 부르는 레이아웃 선언과 같다」가 실패한다. 편집기 목록의 값과 견주는 시험이라 화면에는 문제가 없다. 새 글을 더 많이 그리려고 일부러 바꾼 것이면 그대로 두고 보고에 적는다.
 - 전체 시험과 사이트 검사(`check_site.py`)를 동시에 돌리지 않는다. 둘 다 컴퓨터를 꽉 써서 `popular-searches-widget`이 90초를 넘겨 실패한 적이 있다. 혼자 다시 돌려 통과하면 결함이 아니다.
 - 새 조각이 걸리는 시험: `productThumbnailFallback`은 실제 자료의 사진을 그리는 새 조각에 대체 아이콘 짝이 없으면 실패한다. 위 목록의 원인이 아니라 고칠 결함이다(1절의 그림 자리 모양).
 - 자료를 받아 그리는 새 조각과 영어 문구가 걸리는 시험도 셋 있다. 모두 고칠 결함이거나 시험에 내 조각을 알리는 일이다.
@@ -530,8 +557,46 @@ i { left: 1150px; top: 50px; width: 370px; height: 370px; border-radius: 50%; ba
 
 - 글 목록은 `case_posts?.data?.data`다. 글마다 `id`, `title`, `thumbnail`, `created_at_formatted`, `is_notice`가 있다. 사례·사진 구역은 공지 글을 빼고(`.filter((p) => !p.is_notice)`), 공지 구역은 그대로 쓴다.
 - 글 주소는 `/board/<슬러그>/{{post.id}}`, 모두 보기는 `/board/<슬러그>`다. 조각의 뿌리에 `data-if`로 게시판 모듈과 글이 있는지(`… .length > 0`)를 함께 건다. 글이 없으면 구역째 그리지 않는다.
+- 홈에 바로 쓸 수 있는 게시판 자료는 다음과 같다. 「없는 자료」라고 판단하기 전에 여기서 찾는다.
+
+| 시안의 구역 | 주소(`/api/modules/sirsoft-board` 뒤) | 목록의 자리 |
+| --- | --- | --- |
+| 모든 게시판의 새 글 | `/boards/posts/recent?limit=20` | `x?.data` |
+| 모든 게시판의 최근 댓글 | `/boards/new?view=comments&per_page=5` | `x?.data?.data`(글 주소는 `url`, 댓글은 `content_preview`) |
+| 인기 글 | `/boards/popular?limit=5&period=week`(`month`는 한 달, `year`는 최근 1년) | `x?.data` |
+| 게시판 하나의 글 | `/boards/<슬러그>/posts?per_page=12` | `x?.data?.data` |
+| 로그인한 회원의 글·댓글·반응 수 | `/me/activity-stats`(`:auth_required="true"`) | `x?.data?.total_posts`, `total_comments`, `total_reactions` |
+
+  레이아웃 속성 안에서는 `&`를 `&amp;`로 적는다. 모든 게시판을 모으는 목록에는 1:1 문의와 비밀글이 섞이므로 `.filter((p) => p.board_slug !== 'inquiry' && !p.is_secret)`로 뺀다(문의 게시판의 슬러그는 사이트마다 확인한다). 인기 글이 이번 주에 몇 건 안 되면 `month`나 `year`로 늘리고 머리글도 그 기간으로 적는다. `period=all`도 실제로는 최근 1년이니 「전체 기간」이라고 적지 않는다.
+- 글 미리보기(`content_preview`)는 서버가 줄바꿈을 지워 「닫아요.하루에」처럼 문장이 붙는다. 사이트 검사가 `b-word-break`로 알린다. 문장 끝 글자를 문구 파일에 두고(`home.preview.end_da`는 「다.」, `end_yo`는 「요.」) 식에서 나눠 다시 잇는다: `{{(post.content_preview ?? '').split($t('home.preview.end_yo')).join($t('home.preview.end_yo') + ' ')}}`. 레이아웃에 한글을 바로 적으면 번역 시험이 실패한다.
+- 시안의 게시판이 사이트에 없으면(나눔·교환 등) 그 구역은 이용 방법처럼 늘 맞는 안내로 바꾸고, 만들어야 할 게시판의 슬러그를 보고의 운영자 할 일에 적는다.
+- 투표 결과, 「해결됨」 표시처럼 저장하는 기능이 없는 것은 숫자를 지어내지 않는다. 고르면 도움말이 바뀌는 식으로 바꾸거나 뺀다.
 - 사진은 1절의 그림 자리처럼 `post.thumbnail`이 없을 때의 아이콘을 짝으로 둔다(`productThumbnailFallback`).
 - 목록을 `<ul>`·`<li>`로 짤 때 `<li>`에는 제목 태그(`<h3>`)를 넣을 수 없다(`li`가 받는 것은 `span`·`a`·`img`·`icon`·`p`·`div`·`button`). 글 제목은 `<p>`나 `<div>`로 쓴다. 굽기가 `nesting_violation`으로 알린다.
+
+### 홈에 로그인 폼 두기
+
+폼을 새로 짜지 않고 로그인 화면의 조각(`partials/auth/_login_form.g7.html`)을 불러 쓴다. 2단계 인증과 비밀번호 변경까지 그 조각이 맡는다.
+
+1. `layouts/auth/login.g7.html`의 `<action name="applyLoginResult">` 전체와, `<init>`에서 `twoFactor`·`passwordChange`를 비우는 `<set-state>` 한 줄을 `home.g7.html`에 옮긴다. 조각이 이 이름의 액션을 부르므로 없으면 로그인에 성공해도 화면이 그대로다.
+2. 폼을 감싼 요소의 조건은 `data-if="{{_global.currentUser !== undefined &amp;&amp; !_global.currentUser?.uuid}}"`로 쓴다. 로그인 화면의 조건에 있는 `|| _local.isLoginAction`은 뺀다. 로그인 화면은 다른 화면으로 떠나지만 홈은 그대로 남아, 이 값이 참으로 남은 채 로그인한 뒤에도 폼이 보인다.
+3. 회원에게는 같은 자리에 인사와 바로가기를 보인다(`data-if="{{!!_global.currentUser?.uuid}}"`). 회원 자료를 그리면 `applyLoginResult` 안, 마지막 `<navigate>` 앞에 그 자료를 다시 받는 `<refetch-data-source if="{{!response.two_factor_required &amp;&amp; !response.password_change_required}}" dataSourceId="…"/>`를 넣는다.
+4. 홈에서 실제로 로그인해 폼이 회원 자리로 바뀌는지 본다. 2단계 인증이나 비밀번호 변경으로 끝나는 로그인은 조각 안에서 끝나고 `applyLoginResult`를 거치지 않으므로, 3의 회원 자료는 새로 고친 뒤에 나올 수 있다(그런 계정이 있으면 따로 본다).
+
+### 가게 첫 화면을 따로 만들기
+
+홈은 커뮤니티이고 가게의 첫 화면이 따로 있는 시안이면 `layouts/shop/index.g7.html`(`/shop/products`)을 둘로 나눈다. 조건 없이 들어오면 가게 첫 화면, 분류·검색·정렬·쪽을 고르면 원본 목록이다. 새 주소와 레이아웃은 만들지 않는다.
+
+```html
+<computed name="shopFront">{{!query?.category &amp;&amp; !query?.keyword &amp;&amp; !query?.sort &amp;&amp; !query?.exclude_sold_out &amp;&amp; !(Number(query?.page ?? 1) > 1)}}</computed>
+```
+
+- 히어로 자리(`shop_hero`)에는 `data-if="{{_computed.shopFront}}"`를 달아 목록에서는 배너를 그리지 않는다. 배너는 `"position": "shop_hero"`로 등록하고 위치 설정도 이 자리의 것을 바꾼다.
+- 조각은 `layouts/partials/shop/front/`에 두고, 원본의 제목·분류 줄·목록은 `data-if="{{!_computed.shopFront}}"`로 감싼다. 첫 화면에도 `<h1 class="sr-only">`를 하나 둔다. 첫 화면만 쓰는 자료의 `<data-source>`에도 같은 조건을 `if`로 적는다(목록 화면에서 받지 않게).
+- 「전체 상품」 링크는 `/products?sort=latest`처럼 조건을 하나 붙인다. 조건이 없으면 첫 화면으로 되돌아온다. 원본의 「전체」 단추도 같다.
+- 머리의 「쇼핑」 판에 있는 「전체 상품」은 부품이 만드는 링크라 가게 첫 화면으로 간다. 보고에 적는다.
+- 커뮤니티와 가게를 오가는 단추는 상단 안내 띠에 둔다(3절). 머리의 로고 옆에는 넣을 자리가 없다.
+- `<computed>` 바로 앞에는 주석을 달 수 없다(굽기가 `comment_not_attachable`로 멈춘다). 설명은 다음에 오는 요소 앞에 적는다.
 
 ## 8. 서브 화면 본문 짜임(`apply_body.py`)
 

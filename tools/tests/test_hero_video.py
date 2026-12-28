@@ -149,12 +149,80 @@ def test_wrong_values_are_refused(tmp_path, capsys, extra, message):
     assert message in capsys.readouterr().err
 
 
-def test_a_page_is_not_a_photo_and_missing_libraries_are_named(tmp_path, capsys, monkeypatch):
-    page = tmp_path / "bg.html"
-    page.write_text("<p>x</p>", encoding="utf-8")
-    assert hv.main([str(page), str(tmp_path / "x"), "--color", "#2c1012"]) == 1
-    assert "사진" in capsys.readouterr().err
+def test_missing_libraries_and_color_are_named(tmp_path, capsys, monkeypatch):
+    assert hv.main([str(photo_file(tmp_path)), str(tmp_path / "x")]) == 1
+    assert "--color" in capsys.readouterr().err
 
     monkeypatch.setattr(hv, "av", None)
     assert hv.main([str(photo_file(tmp_path)), str(tmp_path / "x"), "--color", "#2c1012"]) == 1
     assert "pip install numpy av" in capsys.readouterr().err
+
+
+# 상자가 3초에 한 바퀴 돈다(왼쪽 → 오른쪽 → 왼쪽). 나타나는 연출은 한 번뿐이라 그림에도 영상에도 끝난 모습으로 담긴다
+MOVING = """<style>body {{ margin: 0; background: #101418; }} i, b {{ position: absolute; width: 200px; height: 200px; }}
+i {{ top: 0; left: 0; background: #ffc220; animation: go 3s linear infinite; }} b {{ top: 300px; left: 0; background: #4090a0; animation: show 9s both; }}
+@keyframes go {{ 50% {{ transform: translateX(500px); }} {end} }} @keyframes show {{ from {{ opacity: 0; }} }}</style><i></i><b></b>"""
+
+
+def page_file(tmp_path: Path, html: str) -> Path:
+    page = tmp_path / "bg.html"
+    page.write_text(html, encoding="utf-8")
+    return page
+
+
+def frames_of(path: Path) -> list:
+    with av.open(str(path)) as video:
+        return [frame.to_ndarray(format="rgb24") for frame in video.decode(video=0)]
+
+
+def test_films_the_endless_motion_of_a_drawn_page_from_the_same_first_scene_as_the_image(tmp_path, capsys):
+    pytest.importorskip("playwright.sync_api")
+    page, prefix = page_file(tmp_path, MOVING.format(end="")), tmp_path / "out" / "slide"
+    assert hi.main([str(page), str(prefix)]) == 0
+
+    assert hv.main([str(page), str(prefix), "--seconds", "3"]) == 0
+
+    frames = frames_of(prefix.with_name("slide-pc.mp4"))
+    assert len(frames) == 90 and frames[0].shape == (640, 1920, 3)
+    yellow = lambda frame, x: frame[100, x, 0] > 180
+    assert yellow(frames[0], 100) and not yellow(frames[0], 600)
+    assert yellow(frames[45], 600) and not yellow(frames[45], 100)
+    assert frames[0][400, 100, 2] > 120, "한 번만 나타나는 것은 끝난 모습이어야 한다"
+    assert frames_of(prefix.with_name("slide-mobile.mp4"))[0].shape == (1000, 750, 3)
+    out = capsys.readouterr().out
+    assert "다릅니다" not in out and "튑니다" not in out
+
+
+def test_says_when_a_drawn_page_does_not_loop_or_does_not_move(tmp_path, capsys):
+    pytest.importorskip("playwright.sync_api")
+    page = page_file(tmp_path, MOVING.format(end="100% { transform: translateX(900px); }"))
+    assert hv.main([str(page), str(tmp_path / "slide"), "--seconds", "4"]) == 0
+    assert "튑니다" in capsys.readouterr().out
+
+    still = page_file(tmp_path, "<body style='background:#123'><p>x</p>")
+    assert hv.main([str(still), str(tmp_path / "still")]) == 1
+    assert "움직" in capsys.readouterr().err
+    assert not (tmp_path / "still-pc.mp4").exists()
+
+
+def test_an_interrupted_video_leaves_neither_a_cut_file_nor_harm_to_the_old_one(tmp_path):
+    path = tmp_path / "slide-pc.mp4"
+    path.write_bytes(b"old")
+
+    def frames():
+        yield from (np.full((64, 64, 3), number, np.uint8) for number in range(200))  # 인코더가 파일에 쓰기 시작할 만큼
+        raise RuntimeError("멈춤")
+
+    with pytest.raises(RuntimeError):
+        hv.write_video(frames(), path)
+
+    assert [item.name for item in tmp_path.iterdir()] == ["slide-pc.mp4"] and path.read_bytes() == b"old"
+
+
+def test_says_which_width_has_no_motion(tmp_path):
+    pytest.importorskip("playwright.sync_api")
+    page = tmp_path / "hero.html"
+    page.write_text("<style>@keyframes go { to { opacity: .5; } } @media (min-width: 900px) { i { animation: go 1s infinite; } }</style><i>x</i>", encoding="utf-8")
+
+    with pytest.raises(hv.hi.HeroImageError, match="750px 폭"):
+        hv.film_page(page, tmp_path / "slide", "mobile", 1.0)
