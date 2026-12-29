@@ -448,6 +448,9 @@ def test_workers_option_is_passed_on_and_must_be_at_least_one(monkeypatch):
 
 SITE_PAGES = {
     "/plain": "<p>" + "가지런한 본문 글입니다. " * 8 + "</p>",
+    "/brackets": "<p>" + "가지런한 본문 글입니다. " * 8 + "</p><p style='width:90px'>「가게」에서 만나요</p><p style='width:240px'>주문하신 상품의 결제 금액(166,000원)을 확인했어요</p><p style='width:120px'>결제하실 금액（166,000원）을</p>",
+    "/narrow": "<p>" + "가지런한 본문 글입니다. " * 8 + "</p><p style='width:40px;overflow-wrap:break-word'>무료배송</p><p style='width:60px;overflow-wrap:break-word'>금액(166,000원)을</p><p style='width:40px;overflow-wrap:break-word'>壽福康寧</p>",
+    "/chinese": "<p>" + "가지런한 본문 글입니다. " * 8 + "</p><p lang='zh' style='width:120px;word-break:normal'>综合服务窗口提供电话翻译。</p><p lang='zh' style='width:120px;overflow-wrap:break-word'>综合服务窗口提供电话翻译</p><p style='width:120px;overflow-wrap:break-word'>窓口で通訳をご利用いただけます</p>",
     "/wide": "<p>" + "넓은 상자가 화면 밖으로 나갑니다. " * 6 + "</p><div style='width:2000px;height:10px'></div>",
 }
 
@@ -488,6 +491,27 @@ def test_parallel_survey_reports_the_same_findings_in_the_same_order_as_one_by_o
 
     assert parallel == one_by_one
     assert [(item.key, item.path, item.width) for item in parallel] == [("b-overflow", "/wide", 375), ("b-overflow", "/wide", 1024)]
+
+
+def broken_paths(site, paths, monkeypatch):
+    pytest.importorskip("playwright.sync_api")
+    monkeypatch.setattr(cs, "SETTLE_MS", 100)
+    monkeypatch.setattr(cs, "MOTION_SETTLE_MS", 100)
+    found = cs.survey_all(site, [(path, 1024) for path in paths], None, workers=1)
+    return [(item.path, item.message) for item in found if item.key in ("b-word-break", "b-korean-break")]
+
+
+def test_line_breaks_beside_brackets_are_not_reported_as_a_narrow_column(tiny_site, monkeypatch):
+    # 여는 괄호 앞과 닫는 괄호 뒤는 칸이 넉넉해도 브라우저가 줄을 바꾸는 자리다. 낱말 안에서 끊긴 것만 칸이 좁은 것이다
+    broken = broken_paths(tiny_site, ["/brackets", "/narrow"], monkeypatch)
+
+    assert [path for path, _ in broken] == ["/narrow"] * 3
+    assert "무료배송" in broken[0][1] and "166,000원" in broken[1][1] and "壽福康寧" in broken[2][1]
+
+
+def test_chinese_and_japanese_sentences_are_not_judged_by_the_korean_line_break_rule(tiny_site, monkeypatch):
+    # 중국어와 일본어는 띄어쓰기가 없어 문장 하나가 낱말 하나로 보인다. 글자 사이에서 줄이 바뀌는 것이 정상이다
+    assert broken_paths(tiny_site, ["/chinese"], monkeypatch) == []
 
 
 def test_json_tour_keeps_stdout_a_plain_list_and_prints_the_seen_paths_to_stderr(monkeypatch, capsys):

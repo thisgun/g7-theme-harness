@@ -387,6 +387,23 @@ def test_update_restores_hand_broken_files_from_the_base_and_current_assets(temp
     assert ah.apply_one_row_header(template, update=True, base=base) == []
 
 
+def test_update_replaces_edited_footer_values_instead_of_adding_a_second_set(template, base):
+    # 꼬리 태그의 쇼핑몰 값을 손으로 바꾼 테마에 --update 를 돌리면 옛 값이 남은 채 네 속성이 한 벌 더 들어갔다
+    ah.apply_one_row_header(template)
+    clean = read(template, ah.LAYOUT_FILE)
+    edited = clean.replace('loggedIn="', 'loggedIn="{{false}}" data-shop="mine" data-old="', 1)
+    assert edited != clean
+    (template / ah.LAYOUT_FILE).write_text(edited, encoding="utf-8")
+
+    ah.apply_one_row_header(template, update=True, base=base)
+
+    footer = re.search(r"<footer[^\n]*", read(template, ah.LAYOUT_FILE)).group(0)
+    for name in ("availableLocales", "currentLocale", "shopEnabled", "loggedIn"):
+        assert footer.count(f' {name}="') == 1, name
+    assert 'loggedIn="{{false}}"' not in footer
+    assert 'data-shop="mine"' in footer
+
+
 def test_update_needs_an_applied_template_a_base_and_the_style_markers(template, base):
     with pytest.raises(ah.ApplyError):
         ah.apply_one_row_header(template, update=True, base=base)

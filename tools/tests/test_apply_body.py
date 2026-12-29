@@ -447,6 +447,28 @@ def test_order_history_list_gets_the_korean_marker_and_css(folders):
     assert ab.apply_body(template) == []
 
 
+def test_unread_count_stays_readable_on_the_gray_band_in_both_themes():
+    # 밝은 띠에 맞춘 짙은 빨강이 어두운 화면에도 남아 짙은 회색 띠에 묻혔다. 두 테마의 띠 위에서 실제로 그려진 색을 잰다
+    sync_api = pytest.importorskip("playwright.sync_api")
+    css = (ab.ASSET_DIR / "body.css").read_text(encoding="utf-8")
+    colors = {"gray-100": "#f3f4f6", "gray-800": "#1e2939", "red-400": "#ff6467", "red-600": "#e7000b", "red-700": "#c10007"}
+    root = ":root{" + "".join(f"--color-{name}:{value};" for name, value in colors.items()) + "}"
+    utilities = ".text-red-600{color:var(--color-red-600)} .dark .dark-red{color:var(--color-red-400)}"
+    band = "<div data-notification-list='korean'><div><span class='text-red-600 dark-red'>안 읽음 3</span></div></div>"
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page()
+        page.set_content(f"<style>{root}{utilities}{css}</style>{band}")
+        color = "() => getComputedStyle(document.querySelector('.text-red-600')).color"
+        light = page.evaluate(color)
+        page.evaluate("() => document.documentElement.classList.add('dark')")
+        dark = page.evaluate(color)
+        browser.close()
+
+    assert light == "rgb(193, 0, 7)"
+    assert dark == "rgb(255, 100, 103)"
+
+
 def test_review_and_inquiry_lists_get_the_korean_rows(folders):
     template, _ = folders
     ab.apply_body(template)

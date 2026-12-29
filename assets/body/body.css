@@ -590,6 +590,11 @@ div:has(> [data-testid="address-card"]) > * + * {
   color: var(--color-red-700);
 }
 
+/* 위 규칙이 원본의 어두운 화면용 빨강까지 덮으므로 여기서 되돌린다 */
+.dark [data-notification-list="korean"] > div:first-child .text-red-600 {
+  color: var(--color-red-400);
+}
+
 [data-notification-list="korean"] > .divide-y {
   border-bottom: 1px solid var(--color-gray-200);
 }

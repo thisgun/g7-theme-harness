@@ -189,6 +189,7 @@ FOOT_BOX = (
     "      <Div className={`max-w-7xl mx-auto ${isDesktop ? containerPaddingClass(width) : 'px-4'} py-12`}>",
 )
 LAYOUT_FOOTER_ATTR = 'documentAvailability="{{pageAvailability?.data?.items ?? null}}"'
+FOLLOWING_ATTRS = re.compile(r'(?:\s+[\w:.-]+="[^"]*")*')  # 같은 태그 안에서 그 뒤에 이어지는 속성들
 
 # 한국형 꼬리 — 원본 Footer.tsx 의 묶음·문서 링크·사이트 이름 칸·아래 줄에 이름 속성만 붙인다. 배치는 main.css 구간(CSS 조각)이
 # 맡는다. 원본은 묶음이 이름 없이 그려지고 게시판 모듈이 꺼지면 순서가 바뀌어, CSS 가 순서로 고르면 깨진다
@@ -490,9 +491,13 @@ def plan_settings(template: Path) -> dict:
 
 
 def rewrite_layout(source: str, fragments: dict) -> str:
-    """베이스 레이아웃의 꼬리에 언어·쇼핑몰·로그인 값을 넘긴다."""
+    """베이스 레이아웃의 꼬리에 언어·쇼핑몰·로그인 값을 넘긴다. 같은 이름의 값이 이미 있으면(손으로 바꾼 테마) 지금의 조각으로 갈아 끼운다."""
     position = find_once(source, LAYOUT_FOOTER_ATTR, "_user_base.g7.html") + len(LAYOUT_FOOTER_ATTR)
-    return source[:position] + fragments["LAYOUT_ATTRS"].rstrip("\n") + source[position:]
+    attrs = fragments["LAYOUT_ATTRS"].rstrip("\n")
+    following = FOLLOWING_ATTRS.match(source, position).group(0)
+    names = "|".join(re.findall(r'(\w+)="', re.sub(r'="[^"]*"', '=""', attrs)))
+    kept = re.sub(rf'\s+(?:{names})="[^"]*"', "", following)
+    return source[:position] + attrs + kept + source[position + len(following):]
 
 
 def add_category_menu(source: str, fragments: dict) -> str:

@@ -15,6 +15,8 @@
 8. 서브 화면 본문 짜임(`apply_body.py`)
 9. 한국형 꼬리(`apply_header.py`)
 10. 캡처하기 전에 개인정보 가리기
+11. 창 열기, 목록 거르기, 계산하기, 글자 크기 단추
+12. 서브 화면 띠의 색
 
 ## 1. 홈 조각의 뼈대와 표·그림 자리
 
@@ -259,6 +261,10 @@
 3. 문구를 `lang/partial/ko/user.json`과 `en/user.json`의 `top_notice` 아래에 넣는다(`text`, `more`).
 4. 두 파일을 굽는다.
 
+베이스 레이아웃에 `<include>`와 `<init>`의 동작을 더하는 것은 안전하다. 검사 도구의 `harness-file-edited`는 이것 때문에 나오지 않고, 도구가 쓴 문장(머리와 꼬리의 태그 한 줄)을 바꿨을 때 나온다. 그 경고가 나오면 바꾼 줄을 보고에 적는다. 다음에 `--update`를 돌리면 그 값은 도구의 것으로 돌아간다.
+
+띠 안에 펼치는 목록(언어, 관련 누리집)이 있으면 목록이 머리 뒤로 깔린다. 목록이 열린 동안에만 띠의 층을 머리보다 올린다. 늘 올려 두면 메가 메뉴가 띠 뒤로 깔린다.
+
 띠는 일반 흐름에 있고 머리는 화면 맨 위에 붙는 요소라, 띠를 `sticky`나 `fixed`로 만들지 않는다(머리와 겹친다). 히어로의 머리 겹침과도 그대로 맞물린다. 맨 위에서는 띠 아래에 투명한 머리가 히어로 위로 겹치고, 스크롤하면 띠가 지나간 뒤 머리가 불투명해진다. 스크롤을 20px쯤 내린 동안에는 띠 일부와 불투명한 머리가 함께 보이는데, 이것은 코어의 머리 전환 기준(맨 위에서만 투명)에 따른 것이라 고치지 않는다.
 
 ## 4. 히어로 슬라이더의 모양(덮기 CSS)
@@ -461,7 +467,7 @@ i { left: 1150px; top: 50px; width: 370px; height: 370px; border-radius: 50%; ba
 
 - 한 파일의 실패 건수는 테마마다 조금 다르다(메뉴 기본값, 새 조각 수).
 - 도구가 바꿔 넣는 원본 시험: `public-settings-consumed-keys`의 「푸터는 사업자 정보를 받지 않는다」는 한국형 꼬리가 템플릿 설정의 회사 정보를 넘기므로 `apply_header.py`가 「쇼핑몰이 그리는 사이트에서는 비우고 쇼핑몰 값을 직접 읽지 않는다」로 바꿔 잰다(같은 정보를 두 번 그리지 않는다는 뜻은 같다). `ResponsiveWidthClasses`의 「Footer 본문 칸 여백」도 도구가 꼬리 여백을 1024px 미만에서 `px-4`로 맞추므로 그 값을 기대하게 바꾼다.
-- 시간 제한을 늘리지 않고 돌리면(기본 5초) 느린 시험이 `Test timed out`으로 실패해 새 결함처럼 보인다. `popular-searches-widget`은 파일 하나에 1분쯤 걸린다. `--testTimeout=90000`을 주면 통과한다. 전에 「기본 템플릿에서도 실패」로 적었던 `popular-searches-widget`, `multilingualFieldRender`, `assetOrigin.directAsset`, `ImageGalleryDownloadHeaders`는 코어 7.2.2 에서 모두 통과하므로, 이제 실패하면 새 결함으로 본다. 예외가 하나 있다. 홈에서 최근 글 자료(`boards/posts/recent`)의 `limit`을 5가 아닌 수로 바꾸거나 같은 주소를 다른 수로 하나 더 부르면 `popular-searches-widget`의 「보내는 파라미터 값이 같은 API 를 부르는 레이아웃 선언과 같다」가 실패한다. 편집기 목록의 값과 견주는 시험이라 화면에는 문제가 없다. 새 글을 더 많이 그리려고 일부러 바꾼 것이면 그대로 두고 보고에 적는다.
+- 시간 제한을 늘리지 않고 돌리면(기본 5초) 느린 시험이 `Test timed out`으로 실패해 새 결함처럼 보인다. `popular-searches-widget`은 파일 하나에 1분쯤 걸린다. `--testTimeout=90000`을 주면 통과한다. 전에 「기본 템플릿에서도 실패」로 적었던 `popular-searches-widget`, `multilingualFieldRender`, `assetOrigin.directAsset`, `ImageGalleryDownloadHeaders`는 코어 7.2.2 에서 모두 통과하므로, 이제 실패하면 새 결함으로 본다. 예외가 하나 있다. 홈에서 최근 글 자료(`boards/posts/recent`)의 `limit`을 5가 아닌 수로 바꾸거나 같은 주소를 다른 수로 하나 더 부르면 `popular-searches-widget`의 「보내는 파라미터 값이 같은 API 를 부르는 레이아웃 선언과 같다」가 실패한다. 편집기 목록의 값과 견주는 시험이라 화면에는 문제가 없다. 이 시험은 `templates/_bundled`에 있는 모든 테마의 레이아웃을 함께 읽으므로, 그 폴더의 다른 테마가 값을 바꿨어도 내 테마의 시험이 실패한다. 메시지에 나온 값이 내 테마에 없으면 다른 테마의 것이다. 새 글을 더 많이 그리려고 일부러 바꾼 것이면 그대로 두고 보고에 적는다.
 - 전체 시험과 사이트 검사(`check_site.py`)를 동시에 돌리지 않는다. 둘 다 컴퓨터를 꽉 써서 `popular-searches-widget`이 90초를 넘겨 실패한 적이 있다. 혼자 다시 돌려 통과하면 결함이 아니다.
 - 새 조각이 걸리는 시험: `productThumbnailFallback`은 실제 자료의 사진을 그리는 새 조각에 대체 아이콘 짝이 없으면 실패한다. 위 목록의 원인이 아니라 고칠 결함이다(1절의 그림 자리 모양).
 - 자료를 받아 그리는 새 조각과 영어 문구가 걸리는 시험도 셋 있다. 모두 고칠 결함이거나 시험에 내 조각을 알리는 일이다.
@@ -691,3 +697,102 @@ i { left: 1150px; top: 50px; width: 370px; height: 370px; border-radius: 50%; ba
 ```
 
 글로 나온 이름과 주소는 이 스크립트가 알아보지 못한다. 그런 칸이 보이면 그 칸을 빼고 찍는다. 입력칸 값의 대비나 잘림을 볼 때는 가리기 전에 재고, 그 화면은 저장하지 않는다.
+
+## 11. 창 열기, 목록 거르기, 계산하기, 글자 크기 단추
+
+시안에 눌러서 뜨는 창, 매장이나 부서를 찾는 칸, 값을 넣으면 금액이 나오는 계산기가 있으면 이 절대로 만든다. 창, 거르기, 계산은 스크립트 없이 상태(`_local`, `_global`)와 `<computed>`로 끝난다. 모든 화면에 남는 글자 크기와 초점 옮기기만 작은 핸들러를 쓴다.
+
+### 창(모달)
+
+창은 홈 파일의 `<data-sources>`·`<computed>` 옆에 `<modal src="partials/home/_modal_<업종>_dish.g7.html"/>`로 한 번만 적고, 조각 안의 `data-ref`를 단추가 연다. 여러 항목이 창 하나를 함께 쓰면 무엇을 눌렀는지 먼저 `_global`에 적고 연다. 창은 홈 본문의 바깥에 그려져 `_local`을 읽지 못한다.
+
+```html
+<button type="button" class="…">
+  <on type="click">
+    <sequence>
+      <set-state target="global" dish="noodle"/>
+      <open-modal target="dish_modal"/>
+    </sequence>
+  </on>
+  $t:home.<업종>.more
+</button>
+```
+
+```html
+<partial description="메뉴 정보 창">
+  <modal data-type="composite" data-ref="dish_modal" title="{{$t('home.<업종>.dish.' + (_global.dish ?? 'basic') + '.name')}}" width="480px">
+    <p>{{$t('home.<업종>.dish.' + (_global.dish ?? 'basic') + '.desc')}}</p>
+  </modal>
+</partial>
+```
+
+- 창 안의 링크가 같은 화면의 다른 구역으로 가면 `<on type="click"><close-modal/></on>`을 단다. 없으면 창이 구역을 가린 채 남는다.
+- Esc로 닫히는 것과, 닫은 뒤 초점이 누른 단추로 돌아오는 것을 브라우저에서 확인한다.
+
+### 거르는 목록
+
+- 자료가 길고 상품·게시판이 아니면 `public/data/<이름>.json`에 두고 `<data-source … endpoint="/api/templates/assets/<식별자>/data/<이름>.json" method="GET" :auto_fetch="true" loading_strategy="progressive">`로 읽는다. 파일은 `{"data": { "stores": [ … ] }}`처럼 `data`로 감싸고, 식에서는 `stores_data?.data`(데이터 소스 `id`가 `stores_data`일 때)로 쓴다. 운영자가 고칠 파일이므로 보고에 적는다.
+- 고른 조건은 `_local`의 묶음 하나에 두고, `<computed>` 하나가 지금 조건(`q`)과 거른 결과를 함께 낸다. 처음에는 `_local`이 비어 있으므로 기본값을 여기서 채운다.
+
+```html
+<computed name="finder">{{((data, picked, place) =&gt; { const q = picked ?? { word: place, open: false, limit: 6 }; const found = (data?.stores ?? []).filter((s) =&gt; (!q.word || (s.name + s.address).includes(q.word)) &amp;&amp; (!q.open || s.isOpen)); return { q: q, total: found.length, shown: found.slice(0, q.limit) }; })(stores_data?.data, _local.finder, query?.place ?? '')}}</computed>
+```
+
+- 칸마다 `change`에서 그 묶음을 새로 만든다: `<set-state target="local" finder="{{({ ..._computed.finder.q, word: $event.target.value, limit: 6 })}}"/>`. 체크 상자는 `$event.target.checked`를 넣는다. 조건을 바꾸면 더 보기의 개수(`limit`)를 처음으로 되돌린다.
+- 상태에 묶인 입력칸, 선택 목록, 체크 상자에는 `:autoBinding="false"`를 단다. 없으면 `name`과 같은 이름의 상태에 저절로 저장되어 두 값이 어긋난다.
+- 결과가 없을 때의 안내와 「조건 지우기」를 함께 만든다. 결과 수는 `aria-live="polite"`인 자리에 둔다.
+- 다른 구역이나 메뉴에서 조건을 걸고 들어오게 하려면 주소의 쿼리(`/?place=…#stores`)를 `query?.place`로 읽어 처음 값으로 쓴다.
+
+### 계산하기
+
+```html
+<computed name="calc">{{((guests, spend) =&gt; { if (!(guests &gt; 0 &amp;&amp; spend &gt; 0)) { return null; } return { sales: Math.round(guests * spend * 26 / 10000).toLocaleString('ko-KR') }; })(Number(_local.guests), Number(_local.spend))}}</computed>
+```
+
+- 값이 모자라거나 0 이하이면 `null`을 내고, 화면은 `data-if="{{!!_computed.calc}}"`로 결과를, `data-if="{{!_computed.calc}}"`로 「값을 넣으면 나와요」를 그린다. 0원이나 `NaN`이 보이면 안 된다.
+- 값을 넣고, 하나를 지우고, 음수를 넣어 본다. 금액 하나는 손으로 계산해 맞춰 본다.
+- 예상 수익처럼 약속으로 읽힐 숫자는 계산에 쓴 가정(영업일, 비율)을 결과 옆에 적는다.
+
+### 모든 화면의 글자 크기 단추
+
+공공기관이나 병원 시안의 「글자 크기」 단추는 홈 조각만으로 끝나지 않는다. 다른 화면으로 옮겨도 남아야 하므로 작은 핸들러 하나를 더한다.
+
+1. `src/support/textSize.ts`: 고른 크기를 `<html data-text-size>`에 적고, 이 브라우저의 `localStorage`에 저장하고 읽는다. 저장소가 막힌 브라우저에서도 멈추지 않게 읽기와 쓰기를 `try`로 감싼다.
+2. `src/index.ts`: 등장 연출을 시작하는 줄 옆에서 `applyTextSize(readTextSize())`를 부른다. 화면이 그려지기 전에 적용되어 크기가 바뀌는 순간이 보이지 않는다.
+3. `src/handlers/index.ts`: `<식별자>.setTextSize`와, 단추의 눌림 상태를 되살리는 `<식별자>.initTextSize`를 등록한다. 뒤의 것은 `_user_base.g7.html`의 `<init>`에서 `initTheme` 다음에 부른다.
+4. `main.css`: `html[data-text-size="l"] { font-size: 115%; }`처럼 뿌리 글자 크기를 바꾼다. 원본의 글자와 간격은 대부분 `rem`이라 함께 커진다. 머리는 함께 커지면 한 줄에 들어가지 않으므로 `.g7-site-header`의 `--spacing`과 `--text-*`를 px로 다시 적어 덜 키운다.
+5. 단추는 상단 띠(3절)에 두고 `aria-pressed="{{_global.<이름> === 'l'}}"`로 고른 크기를 알린다.
+
+- 조각에 적은 `<action handler="…" target="l"/>`의 값은 핸들러에 `action.params.target`으로 들어온다. `action.target`으로 읽으면 단위 시험은 그 모양대로 통과해도 화면에서는 아무 일도 일어나지 않는다. 브라우저에서 눌러 본다.
+- 가장 큰 크기로 놓고 로그인, 게시판, 문서, 검색 화면을 휴대폰 폭에서 열어 가로로 넘치지 않는지 본다.
+
+### 누른 단추가 사라질 때의 초점
+
+안내 띠를 닫으면 누른 단추가 함께 사라져 키보드 초점을 잃는다. 이어받을 단추(닫으면 「다시 보기」, 열면 「닫기」)로 옮긴다. 정해 둔 시간(예: 60ms) 뒤에 옮기면 그때까지 단추가 그려지지 않은 브라우저에서 초점이 사라진다. 단추가 나타날 때까지 기다렸다가 옮긴다. 아래 함수를 `src/handlers/`의 파일 하나에 두고, 상태를 바꾼 뒤 이것을 부르는 핸들러(`<식별자>.toggleAlert`)를 글자 크기와 같은 방법으로 등록해 두 단추의 `click`에서 부른다.
+
+```ts
+const FOCUS_TRIES = 60;
+
+function focusWhenReady(id: string, tries = FOCUS_TRIES): void {
+  const element = document.getElementById(id);
+  element?.focus();
+  if (element && document.activeElement === element) return;
+  if (tries > 0) requestAnimationFrame(() => focusWhenReady(id, tries - 1));
+}
+```
+
+닫고 열기를 서너 번 되풀이하며 `document.activeElement`가 매번 이어받은 단추인지 확인한다.
+
+## 12. 서브 화면 띠의 색
+
+띠(`.g7-sub-header`)의 기본 바탕은 밝은 테마 `blue-50`, 어두운 테마 `gray-900`이다. 다른 색은 `main.css`의 표식 구간 밖, `@layer` 밖에 적는다. 이 자리의 규칙은 어두운 테마의 유틸리티 클래스까지 이기므로 두 테마의 값을 따로 적는다.
+
+```css
+.g7-sub-header { background-color: var(--color-blue-800); }
+.g7-sub-header:is(.dark *) { background-color: var(--color-gray-800); }
+/* 짙은 띠일 때만 — 이동 경로, 제목, 소개, 탭의 글자 */
+.g7-sub-header :is([data-testid="sub-page-crumbs"], [data-testid="sub-page-crumbs"] span, [data-testid="sub-page-title"], [data-testid="sub-page-title"] + p, [data-testid="sub-page-tab"]) { color: #ffffff; }
+.g7-sub-header [data-testid="sub-page-tab"][aria-current="page"] { border-color: currentColor; font-weight: 700; }
+```
+
+글자 선택자를 `p`나 `a`로 넓히지 않는다. 마이페이지의 회원 요약 상자는 밝은 바탕이라 그 안의 글까지 밝아지면 묻힌다.

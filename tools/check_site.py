@@ -216,6 +216,21 @@ SURVEY_JS = """([keyRoots, needles = []]) => {
   const looseWords = [];
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
+  const boxesOf = (node, start, end) => { range.setStart(node, start); range.setEnd(node, end);
+    return [...range.getClientRects()].filter((r) => r.width > 0); };
+  // 여는 괄호 앞과 닫는 괄호 뒤는 칸이 넉넉해도 브라우저가 줄을 바꾸는 자리라 세지 않는다(「결제 금액 / (166,000원)을」)
+  const splitsInWord = (node, start, word) => {
+    if (new Set(boxesOf(node, start, start + word.length).map((r) => Math.round(r.top))).size < 2) return false;
+    let before = null;
+    for (let i = 0; i < word.length; i += 1) {
+      const box = boxesOf(node, start + i, start + i + 1)[0];
+      if (!box) continue;
+      const top = Math.round(box.top);
+      if (before !== null && top !== before && !/[(\\[{「『《〈（［｛【〔]/.test(word[i]) && !/[)\\]}」』》〉）］｝】〕]/.test(word[i - 1])) return true;
+      before = top;
+    }
+    return false;
+  };
   for (let node = walker.nextNode(); node && brokenWords.length + looseWords.length < 12; node = walker.nextNode()) {
     const host = node.parentElement;
     if (!host || !shown(host, 1) || chrome(host) || inSlider(host) || host.closest('[aria-hidden="true"], .sr-only, script, style, textarea')) continue;
@@ -223,9 +238,10 @@ SURVEY_JS = """([keyRoots, needles = []]) => {
     for (const match of value.matchAll(/\\S+/g)) {
       const word = match[0];
       if (word.length < 2 || word.length > 20 || /[\\/@:_-]/.test(word)) continue;
-      range.setStart(node, match.index); range.setEnd(node, match.index + word.length);
-      const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
-      if (tops.size > 1) {
+      // 중국어·일본어는 띄어쓰기가 없어 문장이 한 낱말로 잡힌다. 글자 사이에서 줄이 바뀌는 것이 정상이다(「壽福康寧」 같은 한자 제목은 한국어로 본다)
+      const isChineseOrJapanese = /[\\u3040-\\u30ff]/.test(word) || (/[\\u3400-\\u9fff]/.test(word) && (/[。、，]/.test(word) || host.closest('[lang^="zh"], [lang^="ja"]')));
+      if (isChineseOrJapanese && !/[가-힣]/.test(word)) continue;
+      if (splitsInWord(node, match.index, word)) {
         const box = host.closest('[data-testid], [id]');
         const where = word + ' (' + ((box && (box.getAttribute('data-testid') || box.id)) || host.tagName.toLowerCase()) + ')';
         (getComputedStyle(host).wordBreak === 'keep-all' ? brokenWords : looseWords).push(where);
