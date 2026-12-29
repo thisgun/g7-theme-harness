@@ -54,3 +54,24 @@ def test_every_engine_opens_in_korean_and_only_safari_gets_its_styles_rewritten(
 
     assert asked == {"viewport": {"width": 375, "height": 900}, "locale": "ko-KR"}
     assert bool(routes) == routed
+
+
+class Route:
+    """받는 도중에 끝나는 스타일 파일 요청. reason 이 그때 Playwright 가 내는 말이다."""
+
+    def __init__(self, reason: str):
+        self.reason = reason
+
+    def fetch(self):
+        raise RuntimeError(self.reason)
+
+
+@pytest.mark.parametrize("reason", ["Route.fetch: Request context disposed.", "Route.fetch: Target page, context or browser has been closed"])
+def test_a_style_still_loading_when_its_window_closes_is_not_an_error(reason):
+    # 여기서 예외를 내면 Playwright 가 다음 화면에서 던져, 멀쩡한 화면을 「열지 못했습니다」로 알린다
+    be._rewrite(Route(reason))
+
+
+def test_a_style_that_could_not_be_fetched_is_still_an_error():
+    with pytest.raises(RuntimeError, match="ECONNREFUSED"):
+        be._rewrite(Route("Route.fetch: connect ECONNREFUSED"))

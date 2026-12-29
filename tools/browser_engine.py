@@ -16,6 +16,7 @@ LOCALE = "ko-KR"
 STYLE_URL = re.compile(r"\.css(\?|$)")
 OLD_SAFARI_SIGN = "(-webkit-hyphens:none)"
 NEVER_TRUE = "(-webkit-hyphens:not-old-safari)"
+WINDOW_CLOSED = re.compile(r"disposed|has been closed")
 
 
 class EngineMissing(Exception):
@@ -36,8 +37,13 @@ def without_old_safari_fallback(css: str) -> str:
 
 
 def _rewrite(route) -> None:
-    response = route.fetch()
-    route.fulfill(response=response, body=without_old_safari_fallback(response.text()))
+    """스타일 파일을 받아 고쳐 건넨다. 받는 도중에 창이 닫힌 것은 넘긴다 — 여기서 던지면 다음에 여는 화면의 실패로 알려진다."""
+    try:
+        response = route.fetch()
+        route.fulfill(response=response, body=without_old_safari_fallback(response.text()))
+    except Exception as error:
+        if not WINDOW_CLOSED.search(str(error)):
+            raise
 
 
 def open_context(browser, **options):
