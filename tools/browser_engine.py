@@ -11,6 +11,8 @@ import re
 
 ENGINES = ("chromium", "webkit", "firefox")
 DEFAULT_ENGINE = ENGINES[0]
+# 정하지 않으면 엔진마다 다른 언어로 연다(파이어폭스는 영어). 여러 언어를 쓰는 사이트에서 엔진끼리 같은 화면을 견주게 한다
+LOCALE = "ko-KR"
 STYLE_URL = re.compile(r"\.css(\?|$)")
 OLD_SAFARI_SIGN = "(-webkit-hyphens:none)"
 NEVER_TRUE = "(-webkit-hyphens:not-old-safari)"
@@ -39,8 +41,8 @@ def _rewrite(route) -> None:
 
 
 def open_context(browser, **options):
-    """새 창 묶음을 연다. webkit 이면 스타일 파일이 옛 사파리용 대비책을 켜지 않게 한다."""
-    context = browser.new_context(**options)
+    """새 창 묶음을 한국어로 연다. webkit 이면 스타일 파일이 옛 사파리용 대비책을 켜지 않게 한다."""
+    context = browser.new_context(**{"locale": LOCALE, **options})
     if browser.browser_type.name == "webkit":
         context.route(STYLE_URL, _rewrite)
     return context

@@ -43,7 +43,8 @@ def test_the_fallback_for_old_safari_is_switched_off_and_nothing_else_changes():
 
 
 @pytest.mark.parametrize("name, routed", [("webkit", True), ("chromium", False), ("firefox", False)])
-def test_only_safari_windows_get_their_styles_rewritten(name, routed):
+def test_every_engine_opens_in_korean_and_only_safari_gets_its_styles_rewritten(name, routed):
+    # 언어를 정하지 않으면 파이어폭스만 영어 화면을 연다. 그러면 한국어 화면을 보지 않고 통과로 알리게 된다
     routes = []
     context = SimpleNamespace(route=lambda pattern, handler: routes.append(pattern))
     asked = {}
@@ -51,5 +52,5 @@ def test_only_safari_windows_get_their_styles_rewritten(name, routed):
 
     assert be.open_context(browser, viewport={"width": 375, "height": 900}) is context
 
-    assert asked == {"viewport": {"width": 375, "height": 900}}
+    assert asked == {"viewport": {"width": 375, "height": 900}, "locale": "ko-KR"}
     assert bool(routes) == routed
