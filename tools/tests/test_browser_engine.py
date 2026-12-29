@@ -1,0 +1,55 @@
+"""여는 브라우저 고르기 — 고른 엔진만 열고, 사파리 계열에서는 옛 사파리용 대비책이 켜지지 않게 한다."""
+
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import browser_engine as be  # noqa: E402
+
+
+class Engine:
+    """Playwright 의 브라우저 하나. 설치돼 있지 않으면 launch 가 예외를 낸다."""
+
+    def __init__(self, installed: bool):
+        self.installed, self.opened = installed, 0
+
+    def launch(self):
+        self.opened += 1
+        if not self.installed:
+            raise RuntimeError("Executable doesn't exist")
+        return self
+
+
+def test_the_asked_engine_is_opened_and_never_replaced_by_another():
+    # 사파리 계열로 봐 달라고 했는데 크롬으로 열면, 보지 않은 것을 통과로 알리게 된다
+    webkit, chromium = Engine(installed=True), Engine(installed=True)
+    assert be.open_browser(SimpleNamespace(webkit=webkit, chromium=chromium), "webkit") is webkit
+
+    with pytest.raises(be.EngineMissing, match="playwright install webkit"):
+        be.open_browser(SimpleNamespace(webkit=Engine(installed=False), chromium=chromium), "webkit")
+    assert chromium.opened == 0
+
+
+def test_the_fallback_for_old_safari_is_switched_off_and_nothing_else_changes():
+    css = "@supports ((-webkit-hyphens:none) and (not (margin-trim:inline))) or (-moz-orient:inline){*{--tw-translate-y:initial}} p{-webkit-hyphens:none}"
+
+    changed = be.without_old_safari_fallback(css)
+
+    assert "(-webkit-hyphens:none) and" not in changed
+    assert "(-moz-orient:inline)" in changed and "p{-webkit-hyphens:none}" in changed
+
+
+@pytest.mark.parametrize("name, routed", [("webkit", True), ("chromium", False), ("firefox", False)])
+def test_only_safari_windows_get_their_styles_rewritten(name, routed):
+    routes = []
+    context = SimpleNamespace(route=lambda pattern, handler: routes.append(pattern))
+    asked = {}
+    browser = SimpleNamespace(browser_type=SimpleNamespace(name=name), new_context=lambda **options: asked.update(options) or context)
+
+    assert be.open_context(browser, viewport={"width": 375, "height": 900}) is context
+
+    assert asked == {"viewport": {"width": 375, "height": 900}}
+    assert bool(routes) == routed

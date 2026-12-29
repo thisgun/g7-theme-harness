@@ -18,6 +18,7 @@
     b-word-break     keep-all 이 걸린 낱말이 두 줄에 걸쳐 끊김(칸이 낱말보다 좁다. 「무료 / 배송」, 「38,00 / 0원」)
     b-korean-break   keep-all 이 안 걸린 한국어가 낱말 가운데서 끊김(「확인하 / 세요」. main.css 의 body 규칙이 없다)
     b-placeholder    입력칸이 안내 글보다 좁아 안내 글이 잘림(한 줄에 칸이 여럿인 검색 줄이 휴대폰에서 줄 때. 「검색어 입」)
+    b-input-zoom     휴대폰 폭에서 글자가 16px 보다 작은 입력칸(아이폰이 누르는 순간 화면을 확대한다. 닫힌 서랍 안의 칸까지 본다. input_zoom.py)
     b-popup-offscreen  꼬리의 펼침 목록(통화·언어 선택 등)이 화면 밖으로 열림. 홈에서만 맨 아래로 내려 단추를 눌러 본다(footer_popups.py)
     b-popup-contrast   그 목록을 펼쳤을 때 새로 보이는 글자의 대비가 4.5 미만(밝은 화면과 어두운 화면). 짙은 꼬리에서 목록만 흰 바탕으로 남을 때
     b-image-contrast   히어로 그림 위 글자(작은 머리글·제목·설명)의 대비가 모자람. 글자를 지우고 찍은 그림으로 잰다
@@ -44,6 +45,7 @@
     python tools/check_site.py <사이트 주소> --login --failed-from 결과.json      고친 뒤 지적이 난 경로·폭만 다시 본다
     python tools/check_site.py <사이트 주소> --width 768                         폭을 골라 본다(여러 번 줄 수 있다)
     python tools/check_site.py <사이트 주소> --tour --workers 1                  화면을 하나씩 본다(기본은 브라우저 3개가 나눠 본다)
+    python tools/check_site.py <사이트 주소> --tour --engine webkit              사파리 계열로 본다(firefox 도 있다. browser_engine.py)
     G7_EMAIL=<관리자> G7_PASSWORD=<비밀번호> python tools/check_site.py <사이트 주소> --tour --login
 
 --tour 는 서브 화면을 스스로 찾아 둘러본다: 홈, 게시판 모음, 첫 게시판의 목록과 글 하나, 다른 게시판 셋의 목록, 통합검색, 로그인, 가입,
@@ -69,10 +71,12 @@ import re
 import sys
 from dataclasses import asdict, dataclass
 
+from browser_engine import DEFAULT_ENGINE, ENGINES, EngineMissing, open_browser, open_context
 from footer_popups import footer_popups
 from header_logo import header_logo
 from hero_align import hero_align
 from hero_text_fit import hero_text_fit
+from input_zoom import MIN_INPUT_PX, input_zoom
 from menu_pages import DOCUMENT_NEEDLES, default_documents, is_missing_document, is_missing_screen, menu_links, menu_paths
 from rail_drag import rail_drag
 from text_cover import text_cover
@@ -249,14 +253,15 @@ SURVEY_JS = """([keyRoots, needles = []]) => {
       }
     }
   }
-  // 안내 글이 잘린 입력칸 — 값이 비어 안내 글이 보이는 칸마다 안내 글을 그 글꼴로 그린 폭과 칸 안쪽 폭(여백 뺀)을 잰다.
+  // 안내 글이 잘린 입력칸 — 값이 비어 안내 글이 보이는 칸마다 안내 글을 그 글꼴로 그린 폭과 칸 안쪽 폭(테두리와 여백 뺀)을 잰다.
+  // clientWidth 는 쓰지 않는다 — 새 브라우저는 입력칸의 안쪽 여백을 이미 뺀 값을 주고, 예전 브라우저는 넣은 값을 준다.
   // 한 줄에 여러 칸이 들어간 검색 줄이 휴대폰에서 줄면 「검색어 입」처럼 잘리는데, 글 조각이 아니라 다른 검사는 못 본다
   const clippedPlaceholders = [...document.querySelectorAll('input[placeholder]')]
     .filter((el) => !el.value && !/^(checkbox|radio|hidden|file|range|color|submit|button|image)$/.test(el.type) && shown(el, 8))
     .map((el) => { const s = getComputedStyle(el, '::placeholder'); const box = getComputedStyle(el);
       paint.font = s.font || box.font;
       const need = paint.measureText(el.placeholder.trim()).width;
-      const room = el.clientWidth - parseFloat(box.paddingLeft) - parseFloat(box.paddingRight);
+      const room = el.offsetWidth - [box.borderLeftWidth, box.borderRightWidth, box.paddingLeft, box.paddingRight].reduce((sum, side) => sum + parseFloat(side), 0);
       if (need <= room + 1) return null;
       const near = el.closest('[id]');
       return el.placeholder.trim().slice(0, 16) + ' · ' + Math.round(need) + '/' + Math.round(room) + 'px ('
@@ -317,6 +322,7 @@ MOTION_JS = """async (settleMs) => {
 # 오는지 본다. 코어 라우터는 해시로 내려가지 않아 머리의 해시 감시가 맡는데, 그 감시가 폭에 따라 빠지면 링크가 아무 일도
 # 하지 않는다(메가 메뉴 안에 두었을 때 휴대폰 폭에서 그랬다). 머리·꼬리·서랍 안의 링크는 빼고, 화면 아래에 있는 구역만 고른다.
 HASH_LINK_JS = """async ({ waitMs, reachRatio }) => {
+  const REST_MS = 600;
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   const idOf = (a) => { const m = (a.getAttribute('href') || '').match(/^\\/?#([^#\\s]+)$/); return m ? decodeURIComponent(m[1]) : null; };
@@ -341,6 +347,13 @@ HASH_LINK_JS = """async ({ waitMs, reachRatio }) => {
     if (top >= -4 && top <= reach) break;
   }
   const label = (link.innerText.trim() || link.textContent.trim() || link.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').slice(0, 14);
+  // 해시 감시는 구역에 두 번 연속 머물 때까지 되풀이해 내린다. 스크롤이 멎은 뒤에 올려야 뒤의 검사가 맨 위를 잰다
+  const watched = Date.now();
+  for (let still = 0, before = NaN; still < REST_MS && Date.now() - watched < waitMs;) {
+    await wait(100);
+    still = window.scrollY === before ? still + 100 : 0;
+    before = window.scrollY;
+  }
   history.replaceState(history.state, '', location.pathname + location.search);
   window.scrollTo({ top: 0, behavior: 'instant' });
   if (top >= -4 && top <= reach) return [];
@@ -429,6 +442,8 @@ ORDER_BUTTON = "#cart_order_button"  # 장바구니 요약 칸의 「주문하�
 CHECKOUT_TIMEOUT_MS = 15000
 CHECKOUT_UNSEEN = "주문서: 보지 못함(장바구니가 비었거나 「주문하기」가 막혀 있다. 그 계정으로 상품을 하나 담고 다시 돌린다)"
 RATE_LIMIT_SIGN = "status of 429"
+# 크기를 재는 부품이 한 박자 늦게 답했다는 알림. 보이는 것은 달라지지 않는데 사파리 계열은 화면마다 낸다
+RESIZE_LOOP_SIGN = "ResizeObserver loop"
 MISSING_REQUEST_SIGN = "status of 404"
 MISSING_PAGE_HINT = "없는 화면(404)이 열림: 이 주소로 가는 메뉴·링크를 빼거나, 그 게시판·문서를 만든다"
 QUERY_LINK_LIMIT = 8
@@ -494,6 +509,10 @@ def judge_page(path: str, width: int, survey: dict, console_errors: list) -> lis
     found.extend(
         Finding("b-placeholder", path, width, f"입력칸이 안내 글보다 좁아 안내 글이 잘림(안내 글/칸 안쪽 폭): {text}")
         for text in survey.get("clippedPlaceholders", [])
+    )
+    found.extend(
+        Finding("b-input-zoom", path, width, f"아이폰에서 누르면 화면이 확대되는 입력칸(글자가 {MIN_INPUT_PX}px 보다 작음 — 본문 스타일 apply_body.py, 글자 크기 클래스가 없는 칸은 직접 16px): {text}")
+        for text in survey.get("zoomingInputs", [])
     )
     found.extend(
         Finding("b-popup-offscreen", path, width, f"꼬리의 펼침 목록이 화면 밖으로 열림(꼬리에서는 위로 열어야 한다): {text}")
@@ -651,14 +670,14 @@ def hero_text_contrast(page) -> list:
 
 
 def survey_page(browser, base_url: str, path: str, width: int, state=None) -> list:
-    context = browser.new_context(
-        viewport={"width": width, "height": VIEW_HEIGHT}, user_agent=BROWSER_USER_AGENT, storage_state=state
+    context = open_context(
+        browser, viewport={"width": width, "height": VIEW_HEIGHT}, user_agent=BROWSER_USER_AGENT, storage_state=state
     )
     try:
         page = context.new_page()
         errors: list = []
         page.on("console", lambda message: errors.append(message.text) if is_page_error(message.type, message.text) else None)
-        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("pageerror", lambda error: errors.append(str(error)) if is_page_error("error", str(error)) else None)
         not_found = []
         page.on("response", lambda response: not_found.append(response.url) if response.status == 404 else None)
         page.goto(base_url.rstrip("/") + path, wait_until="networkidle", timeout=LOAD_TIMEOUT_MS)
@@ -666,6 +685,7 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
         missing = is_missing_screen(page) or is_missing_document(path, not_found)
         motion = page.evaluate(MOTION_JS, MOTION_SETTLE_MS)
         survey = page.evaluate(SURVEY_JS, [list(KEY_ROOTS), list(SITE_TEXT_NEEDLES)])
+        zoom = input_zoom(page, width)
         # 꼬리는 어느 화면이나 같으므로 홈에서만 눌러 본다
         popups = footer_popups(page) if path == "/" else {}
         image_contrast = hero_text_contrast(page)
@@ -685,6 +705,7 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
             "imageContrast": image_contrast,
             "hashMisses": hash_misses,
             "missing": missing,
+            **zoom,
             **popups,
             **logo,
             **align,
@@ -698,8 +719,8 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
 
 
 def is_page_error(kind: str, text: str) -> bool:
-    """콘솔 메시지가 화면의 오류인가. 요청 횟수 제한(429)은 이 도구가 화면을 연달아 연 탓이라 화면의 결함으로 치지 않는다."""
-    return kind == "error" and RATE_LIMIT_SIGN not in text
+    """콘솔 메시지가 화면의 오류인가. 요청 횟수 제한(429)은 이 도구가 화면을 연달아 연 탓이고, 크기 재기 알림은 해가 없어 치지 않는다."""
+    return kind == "error" and RATE_LIMIT_SIGN not in text and RESIZE_LOOP_SIGN not in text
 
 
 def first_match(links: list, pattern: re.Pattern):
@@ -742,7 +763,7 @@ def enter_checkout(browser, base_url: str, checkout: str, state: dict):
     주문서는 주소만으로는 열리지 않는다. 누르면 서버가 임시 주문을 만들고(결제는 하지 않는다), 그 뒤로는 주소로 열린다.
     장바구니가 비었거나 주문할 수 없는 상품만 있으면 단추가 막혀 있어 들어가지 않는다.
     """
-    context = browser.new_context(viewport={"width": 1440, "height": VIEW_HEIGHT}, user_agent=BROWSER_USER_AGENT, storage_state=state)
+    context = open_context(browser, viewport={"width": 1440, "height": VIEW_HEIGHT}, user_agent=BROWSER_USER_AGENT, storage_state=state)
     try:
         page = context.new_page()
         cart = checkout[: -len("/checkout")] + "/cart"
@@ -768,7 +789,7 @@ def filtered_links(links: list) -> list:
 
 def page_links(browser, base_url: str, path: str, state=None, with_query: bool = False) -> list:
     """한 화면의 사이트 안 링크 경로를 모은다. 화면이 열리지 않으면 빈 목록. with_query 면 조건(?…)까지 붙여 돌려준다."""
-    context = browser.new_context(viewport={"width": 1440, "height": VIEW_HEIGHT}, user_agent=BROWSER_USER_AGENT, storage_state=state)
+    context = open_context(browser, viewport={"width": 1440, "height": VIEW_HEIGHT}, user_agent=BROWSER_USER_AGENT, storage_state=state)
     try:
         page = context.new_page()
         page.goto(base_url.rstrip("/") + path, wait_until="networkidle", timeout=LOAD_TIMEOUT_MS)
@@ -782,7 +803,7 @@ def page_links(browser, base_url: str, path: str, state=None, with_query: bool =
 
 def discover_menu(browser, base_url: str, seen: list, state=None) -> list:
     """홈의 메뉴가 여는 화면 가운데 둘러보기가 아직 보지 않는 것. 넓은 폭에서 펼치는 메뉴까지 연다."""
-    context = browser.new_context(viewport={"width": 1440, "height": VIEW_HEIGHT}, user_agent=BROWSER_USER_AGENT, storage_state=state)
+    context = open_context(browser, viewport={"width": 1440, "height": VIEW_HEIGHT}, user_agent=BROWSER_USER_AGENT, storage_state=state)
     try:
         page = context.new_page()
         page.goto(base_url.rstrip("/") + "/", wait_until="networkidle", timeout=LOAD_TIMEOUT_MS)
@@ -812,7 +833,7 @@ class SignInError(Exception):
 
 def sign_in(browser, base_url: str, email: str, password: str) -> dict:
     """로그인 화면에서 로그인하고, 다른 화면을 열 때 쓸 저장 상태(쿠키와 localStorage)를 돌려준다."""
-    context = browser.new_context(viewport={"width": 1440, "height": VIEW_HEIGHT}, user_agent=BROWSER_USER_AGENT)
+    context = open_context(browser, viewport={"width": 1440, "height": VIEW_HEIGHT}, user_agent=BROWSER_USER_AGENT)
     try:
         page = context.new_page()
         page.goto(base_url.rstrip("/") + "/login", wait_until="networkidle", timeout=LOAD_TIMEOUT_MS)
@@ -841,13 +862,13 @@ def split_checks(checks: list, workers: int) -> list:
     return [numbered[start::count] for start in range(count)] if numbered else []
 
 
-def survey_chunk(base_url: str, chunk: list, state) -> list:
+def survey_chunk(base_url: str, chunk: list, state, engine: str = DEFAULT_ENGINE) -> list:
     """작업자 하나가 자기 몫의 짝을 본다. Playwright 는 스레드 사이에 나눠 쓸 수 없어 작업자마다 브라우저를 따로 띄운다."""
     from playwright.sync_api import sync_playwright
 
     results = []
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = open_browser(playwright, engine)
         try:
             for index, (path, width) in chunk:
                 try:
@@ -861,22 +882,22 @@ def survey_chunk(base_url: str, chunk: list, state) -> list:
     return results
 
 
-def survey_all(base_url: str, checks: list, state, workers: int = WORKERS) -> list:
+def survey_all(base_url: str, checks: list, state, workers: int = WORKERS, engine: str = DEFAULT_ENGINE) -> list:
     """짝을 작업자 여럿이 나눠 보고, 지적을 하나씩 볼 때와 같은 순서로 돌려준다."""
     from concurrent.futures import ThreadPoolExecutor
 
     chunks = split_checks(checks, workers)
     with ThreadPoolExecutor(max_workers=max(1, len(chunks))) as pool:
-        done = [item for part in pool.map(lambda chunk: survey_chunk(base_url, chunk, state), chunks) for item in part]
+        done = [item for part in pool.map(lambda chunk: survey_chunk(base_url, chunk, state, engine), chunks) for item in part]
     return [finding for _, found in sorted(done, key=lambda item: item[0]) for finding in found]
 
 
-def prepare(base_url: str, paths: list, tour: bool, credentials: tuple | None, widths: tuple, pairs: list | None) -> tuple:
+def prepare(base_url: str, paths: list, tour: bool, credentials: tuple | None, widths: tuple, pairs: list | None, engine: str) -> tuple:
     """로그인하고, 둘러볼 경로를 찾고, 주문서에 들어가 (볼 짝, 본 경로, 저장 상태)를 돌려준다. 차례가 있는 일이라 한 브라우저로 한다."""
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = open_browser(playwright, engine)
         try:
             state = sign_in(browser, base_url, *credentials) if credentials else None
             if tour:
@@ -904,10 +925,11 @@ def run(
     widths: tuple = WIDTHS,
     pairs: list | None = None,
     workers: int = WORKERS,
+    engine: str = DEFAULT_ENGINE,
 ) -> tuple:
     """검사하고 (지적 목록, 본 경로 목록)을 돌려준다. pairs 를 주면 그 (경로, 폭) 짝만 본다(앞 결과의 실패만 다시 볼 때)."""
-    checks, paths, state = prepare(base_url, paths, tour, credentials, widths, pairs)
-    return survey_all(base_url, checks, state, workers), paths
+    checks, paths, state = prepare(base_url, paths, tour, credentials, widths, pairs, engine)
+    return survey_all(base_url, checks, state, workers, engine), paths
 
 
 def tour_lines(paths: list, credentials) -> list:
@@ -942,6 +964,7 @@ def main(argv: list | None = None) -> int:
     parser.add_argument(
         "--workers", type=int, default=WORKERS, help=f"화면을 동시에 여는 브라우저 수(기본: {WORKERS}. 1 이면 하나씩 본다)"
     )
+    parser.add_argument("--engine", choices=ENGINES, default=DEFAULT_ENGINE, help=f"여는 브라우저 엔진(기본: {DEFAULT_ENGINE}. 사파리는 webkit)")
     use_utf8_output()
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
     if args.workers < 1:
@@ -974,9 +997,12 @@ def main(argv: list | None = None) -> int:
             print("--login 에는 환경 변수 G7_EMAIL, G7_PASSWORD 가 필요합니다.", file=sys.stderr)
             return 2
     try:
-        found, paths = run(args.url, paths, tour=args.tour, credentials=credentials, widths=widths, pairs=pairs, workers=args.workers)
+        found, paths = run(args.url, paths, tour=args.tour, credentials=credentials, widths=widths, pairs=pairs, workers=args.workers, engine=args.engine)
     except ImportError:
         print(f"Playwright 가 없어 검사하지 못했습니다. {INSTALL_HINT}", file=sys.stderr)
+        return 2
+    except EngineMissing as error:
+        print(str(error), file=sys.stderr)
         return 2
     except SignInError as error:
         print(f"로그인하지 못했습니다. {error}", file=sys.stderr)
@@ -995,7 +1021,7 @@ def main(argv: list | None = None) -> int:
         return 1 if theme else 0
     lines = group_findings(theme)
     site_lines = group_site_data([item for item in found if is_site_data(item)])
-    signed = ", 로그인함" if credentials else ""
+    signed = (", 로그인함" if credentials else "") + ("" if args.engine == DEFAULT_ENGINE else f", {args.engine} 으로 봄")
     if pairs:
         print(f"검사 대상: 앞 결과에서 지적이 난 화면 {len(pairs)}개({', '.join(f'{p} {w}px' for p, w in pairs)})" + signed)
     else:

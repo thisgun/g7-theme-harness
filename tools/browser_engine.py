@@ -1,0 +1,46 @@
+"""여는 브라우저 고르기 — check_site.py 가 쓴다.
+
+webkit 은 사파리(아이폰의 모든 브라우저)와 같은 엔진이다. 다만 Playwright 의 webkit 은 요즘 사파리에 있는 `margin-trim` 이 꺼져 있어,
+Tailwind 4 가 옛 사파리(16.4 미만)를 위해 넣은 대비책이 켜진다. 그러면 `-translate-y-1/2` 같은 값이 0 이 되어 아이콘이 내려앉아 보이는데
+실제 사파리에서는 생기지 않는 일이다. 그래서 webkit 으로 볼 때만 스타일 파일에서 그 대비책의 조건을 꺼 둔다.
+"""
+
+from __future__ import annotations
+
+import re
+
+ENGINES = ("chromium", "webkit", "firefox")
+DEFAULT_ENGINE = ENGINES[0]
+STYLE_URL = re.compile(r"\.css(\?|$)")
+OLD_SAFARI_SIGN = "(-webkit-hyphens:none)"
+NEVER_TRUE = "(-webkit-hyphens:not-old-safari)"
+
+
+class EngineMissing(Exception):
+    """고른 브라우저를 열 수 없을 때 던진다."""
+
+
+def open_browser(playwright, engine: str = DEFAULT_ENGINE):
+    """고른 엔진만 연다. 없다고 다른 것으로 바꿔 열면 보지 않은 것을 본 것처럼 알리게 된다."""
+    try:
+        return getattr(playwright, engine).launch()
+    except Exception as error:
+        reason = str(error).splitlines()[0][:160]
+        raise EngineMissing(f"{engine} 을 열지 못했습니다. 설치하려면: python -m playwright install {engine} ({reason})") from error
+
+
+def without_old_safari_fallback(css: str) -> str:
+    return css.replace(OLD_SAFARI_SIGN, NEVER_TRUE)
+
+
+def _rewrite(route) -> None:
+    response = route.fetch()
+    route.fulfill(response=response, body=without_old_safari_fallback(response.text()))
+
+
+def open_context(browser, **options):
+    """새 창 묶음을 연다. webkit 이면 스타일 파일이 옛 사파리용 대비책을 켜지 않게 한다."""
+    context = browser.new_context(**options)
+    if browser.browser_type.name == "webkit":
+        context.route(STYLE_URL, _rewrite)
+    return context

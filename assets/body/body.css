@@ -611,6 +611,14 @@ div:has(> [data-testid="address-card"]) > * + * {
   border-bottom-color: var(--color-gray-700);
 }
 
+/* 휴대폰의 입력칸 글자(apply_body.py) — 아이폰은 16px 보다 작은 입력칸을 누르면 화면을 확대하고 되돌리지 않는다. 원본은 서랍의 검색,
+   게시판 검색, 상품 수량 칸이 14px 이다. 글자 크기 클래스가 붙은 작은 칸만 올리고, 더 크게 정한 칸은 그대로 둔다. */
+@media (max-width: 767.98px) {
+  :is(input:not([type="checkbox"], [type="radio"], [type="submit"], [type="button"]), select, textarea):is(.text-sm, .text-xs) {
+    font-size: 16px;
+  }
+}
+
 /* 마이페이지 검색 줄(apply_body.py) — 스크랩·게시판 활동은 「검색 대상 선택 + 검색칸 + 검색 + 초기화」가 한 줄이라 휴대폰 폭에서
    검색칸이 80px 남짓으로 줄어 안내 글이 잘렸다(「검색어 입」). 휴대폰에서는 줄을 감싸 내리고 검색칸을 맨 위 한 줄로 올린다.
    선택 칸에는 원본 이름(…_search_field_select → 화면의 id)이 있어 레이아웃은 고치지 않는다. */

@@ -114,6 +114,8 @@ def test_rate_limit_noise_from_the_tool_itself_is_not_a_page_error():
     assert cs.is_page_error("error", "Failed to load resource: the server responded with a status of 404 (Not Found)")
     assert not cs.is_page_error("error", "Failed to load resource: the server responded with a status of 429 (Too Many Requests)")
     assert not cs.is_page_error("warning", "deprecated")
+    # 크기를 재는 부품이 한 박자 늦게 답했다는 알림. 사파리 계열은 화면마다 내지만 보이는 것은 달라지지 않는다
+    assert not cs.is_page_error("error", "ResizeObserver loop completed with undelivered notifications.")
 
 
 def test_reports_text_touching_panel_edges_and_faint_text():
@@ -141,6 +143,71 @@ def test_korean_split_inside_a_word_without_keep_all_is_its_own_finding():
 
     assert keys(found) == ["b-korean-break"]
     assert "keep-all" in found[0].message
+
+
+def test_reports_inputs_that_make_a_phone_zoom_in():
+    found = cs.judge_page("/boards", 375, {**CLEAN, "zoomingInputs": ["search 14px"]}, [])
+
+    assert keys(found) == ["b-input-zoom"]
+    assert "search 14px" in found[0].message and "16px" in found[0].message
+
+
+@pytest.fixture(scope="module")
+def browser():
+    sync_api = pytest.importorskip("playwright.sync_api")
+    with sync_api.sync_playwright() as p:
+        opened = p.chromium.launch()
+        yield opened
+        opened.close()
+
+
+@pytest.mark.parametrize("width, cut", [(200, False), (150, True)])
+def test_a_placeholder_is_measured_against_the_room_inside_the_padding(browser, width, cut):
+    # 새 브라우저의 clientWidth 는 입력칸의 안쪽 여백을 이미 뺀 값이라, 거기서 여백을 또 빼면 멀쩡한 칸이 걸린다. 글 100px, 여백 80px
+    page = browser.new_page(viewport={"width": 375, "height": 800})
+    page.set_content(f"<input placeholder='{'가' * 5}' style='box-sizing: border-box; width: {width}px; padding: 8px 40px; border: 2px solid; font: 20px sans-serif'>")
+    found = page.evaluate(cs.SURVEY_JS, [list(cs.KEY_ROOTS), []])["clippedPlaceholders"]
+    page.close()
+
+    assert bool(found) == cut
+
+
+def test_the_page_rests_at_the_top_after_the_section_link_was_tried(browser):
+    # 머리의 해시 감시는 구역에 두 번 연속 머물 때까지 되풀이해 내린다. 도착하자마자 올려 두면 다시 내려가, 뒤의 로고 검사가 엉뚱한 자리를 잰다
+    script = """document.querySelector('a').onclick = (event) => { event.preventDefault(); let rested = 0;
+        const attempt = () => { const top = document.getElementById('hours').getBoundingClientRect().top;
+          if (Math.abs(top) <= 48) { rested += 1; if (rested >= 2) return; } else { rested = 0; scrollBy({ top, behavior: 'smooth' }); }
+          setTimeout(attempt, 150); }; attempt(); };"""
+    page = browser.new_page(viewport={"width": 768, "height": 900})
+    html = f"<meta charset='utf-8'><main><a href='#hours'>진료 시간</a><div style='height: 4000px'></div><section id='hours' style='height: 2000px'>시간표</section></main><script>{script}</script>"
+    page.route("http://site.test/", lambda route: route.fulfill(content_type="text/html", body=html))
+    page.goto("http://site.test/")
+
+    missed = page.evaluate(cs.HASH_LINK_JS, {"waitMs": cs.HASH_WAIT_MS, "reachRatio": cs.HASH_REACH_RATIO})
+    page.wait_for_timeout(700)
+    rested = page.evaluate("() => window.scrollY")
+    page.close()
+
+    assert (missed, rested) == ([], 0)
+
+
+def test_the_engine_reaches_every_browser_the_check_opens(monkeypatch):
+    asked = []
+    monkeypatch.setattr(cs, "prepare", lambda *args: asked.append(args[-1]) or ([("/", 375)], ["/"], None))
+    monkeypatch.setattr(cs, "survey_chunk", lambda base_url, chunk, state, engine: asked.append(engine) or [])
+
+    assert cs.main(["http://example.test", "--engine", "webkit"]) == 0
+    assert asked == ["webkit", "webkit"]
+
+
+def test_a_missing_engine_ends_with_the_way_to_install_it(monkeypatch, capsys):
+    def missing(*args):
+        raise cs.EngineMissing("webkit 을 열지 못했습니다. 설치하려면: python -m playwright install webkit")
+
+    monkeypatch.setattr(cs, "prepare", missing)
+
+    assert cs.main(["http://example.test", "--engine", "webkit"]) == 2
+    assert "playwright install webkit" in capsys.readouterr().err
 
 
 def test_reports_input_placeholders_cut_off_by_a_narrow_box():
@@ -280,16 +347,11 @@ SITE_DATA_PAGE = """<!doctype html><html><head><title>쇼핑 - 그누보드7</ti
 </body></html>"""
 
 
-def test_survey_collects_the_tab_title_and_visible_lines_with_default_content():
-    sync_api = pytest.importorskip("playwright.sync_api")
-    with sync_api.sync_playwright() as p:
-        browser = p.chromium.launch()
-        try:
-            page = browser.new_page(viewport={"width": 1200, "height": 800})
-            page.set_content(SITE_DATA_PAGE)
-            survey = page.evaluate(cs.SURVEY_JS, [list(cs.KEY_ROOTS), list(cs.SITE_TEXT_NEEDLES)])
-        finally:
-            browser.close()
+def test_survey_collects_the_tab_title_and_visible_lines_with_default_content(browser):
+    page = browser.new_page(viewport={"width": 1200, "height": 800})
+    page.set_content(SITE_DATA_PAGE)
+    survey = page.evaluate(cs.SURVEY_JS, [list(cs.KEY_ROOTS), list(cs.SITE_TEXT_NEEDLES)])
+    page.close()
 
     messages = " / ".join(item.message for item in cs.judge_page("/shop", 1200, {**CLEAN, **survey, "textLength": 800}, []))
     assert "탭 제목" in messages and "화면 글 「그누보드7」" in messages
@@ -342,17 +404,12 @@ FAINT_PAGE = """<!doctype html><html><body style="background:#fff;margin:0">
 </body></html>"""
 
 
-def test_contrast_survey_measures_footer_text_but_not_the_header():
+def test_contrast_survey_measures_footer_text_but_not_the_header(browser):
     # 짙은 꼬리 위 통화·언어 단추가 1.2 대비로 묻혀도 통과하던 것 — 꼬리는 단색 바탕이라 잴 수 있다. 머리는 히어로 그림 위라 뺀다
-    sync_api = pytest.importorskip("playwright.sync_api")
-    with sync_api.sync_playwright() as p:
-        browser = p.chromium.launch()
-        try:
-            page = browser.new_page(viewport={"width": 1200, "height": 800})
-            page.set_content(FAINT_PAGE)
-            faint = " ".join(page.evaluate(cs.SURVEY_JS, [list(cs.KEY_ROOTS)])["faint"])
-        finally:
-            browser.close()
+    page = browser.new_page(viewport={"width": 1200, "height": 800})
+    page.set_content(FAINT_PAGE)
+    faint = " ".join(page.evaluate(cs.SURVEY_JS, [list(cs.KEY_ROOTS)])["faint"])
+    page.close()
 
     assert "본문 글자" in faint and "KRW 통화" in faint and "이용약관 링크" in faint
     assert "머리 글자" not in faint
@@ -362,8 +419,8 @@ def test_contrast_survey_measures_footer_text_but_not_the_header():
 def capture_run(monkeypatch, found=()):
     calls = {}
 
-    def fake_run(base_url, paths, tour=False, credentials=None, widths=cs.WIDTHS, pairs=None, workers=cs.WORKERS):
-        calls.update(paths=paths, tour=tour, widths=widths, pairs=pairs, workers=workers)
+    def fake_run(base_url, paths, tour=False, credentials=None, widths=cs.WIDTHS, pairs=None, workers=cs.WORKERS, engine="chromium"):
+        calls.update(paths=paths, tour=tour, widths=widths, pairs=pairs, workers=workers, engine=engine)
         return list(found), paths
 
     monkeypatch.setattr(cs, "run", fake_run)
