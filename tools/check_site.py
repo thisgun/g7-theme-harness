@@ -144,17 +144,24 @@ SURVEY_JS = """([keyRoots, needles = []]) => {
     return !!m && !(m.length >= 4 && parseFloat(m[3]) <= 0.05); };
   const name = (el) => ((el.innerText || el.getAttribute('aria-label') || '').trim().replace(/\\s+/g, ' ').slice(0, 14)
     || el.className.toString().split(' ')[0] || el.tagName.toLowerCase());
+  // 가리는 상자(overflow)가 있으면 그 안에 보이는 부분만 — 옆으로 넘기는 칸의 다음 장은 자리만 옆 글과 겹치고 보이지 않는다
+  // 견줄 상대까지 품은 상자로는 자르지 않는다. 그 안에서 스크롤하면 둘이 함께 보이므로 겹침은 그대로 겹침이다
+  const visibleRect = (el, other = null) => { let { left, right, top, bottom } = el.getBoundingClientRect();
+    for (let n = el.parentElement; n && n !== document.body && n !== document.documentElement && !(other && n.contains(other)); n = n.parentElement) {
+      const s = getComputedStyle(n); if (s.overflowX === 'visible' && s.overflowY === 'visible') continue; const box = n.getBoundingClientRect();
+      if (s.overflowX !== 'visible') { left = Math.max(left, box.left); right = Math.min(right, box.right); }
+      if (s.overflowY !== 'visible') { top = Math.max(top, box.top); bottom = Math.min(bottom, box.bottom); } }
+    return { left, right, top, bottom }; };
   const controls = [...document.querySelectorAll('button, a[href]')].filter((el) => shown(el, 8) && !inSlider(el)).slice(0, 300);
   const blocks = [...document.querySelectorAll('body *')].filter((el) => shown(el, 8) && painted(el) && !inSlider(el))
     .map((el) => [el, el.getBoundingClientRect()]);
   const overlaps = [];
+  const collide = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) >= 8 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) >= 8;
   for (const control of controls) {
     const c = control.getBoundingClientRect();
     for (const [el, r] of blocks) {
       if (el === control || el.contains(control) || control.contains(el)) continue;
-      const w = Math.min(c.right, r.right) - Math.max(c.left, r.left);
-      const h = Math.min(c.bottom, r.bottom) - Math.max(c.top, r.top);
-      if (w < 8 || h < 8) continue;
+      if (!collide(c, r) || !collide(visibleRect(control, el), visibleRect(el, control))) continue;
       const root = common(control, el);
       if (!root || !flowUpTo(control, root) || !flowUpTo(el, root)) continue;
       overlaps.push(name(control) + ' ↔ ' + (el.className.toString().split(' ')[0] || el.tagName.toLowerCase()));
@@ -180,14 +187,15 @@ SURVEY_JS = """([keyRoots, needles = []]) => {
   // 전폭 색 띠(.g7-band)는 그림자로 화면 끝까지 칠한다. 그림자가 없으면(색 변수를 안 정함) 그냥 색 면이라 그대로 본다
   const isBand = (el) => el.matches('.g7-band') && getComputedStyle(el).boxShadow !== 'none';
   // 상자가 아니라 글자가 놓인 자리를 잰다 — 안쪽 여백이 있는 이름표(그림 왼쪽 아래의 낱말표)는 상자만 끝에 닿고 글은 떨어져 있다.
-  // 말줄임이나 옆으로 미는 칸에 가려진 글자는 보이지 않으므로 가리는 상자까지만 잰다
+  // 말줄임이나 옆으로 미는 칸에 가려진 글자는 보이지 않으므로 가리는 상자까지만 재고, 통째로 가려진 글은 재지 않는다
   const letters = (el, card) => { const range = document.createRange(); range.selectNodeContents(el); let { left, right } = range.getBoundingClientRect();
-    for (let n = el; n && n !== card; n = n.parentElement) if (getComputedStyle(n).overflowX !== 'visible') {
+    for (let n = el; n && n !== card.parentElement; n = n.parentElement) if (getComputedStyle(n).overflowX !== 'visible') {
       const box = n.getBoundingClientRect(); left = Math.max(left, box.left); right = Math.min(right, box.right); }
     return { left, right }; };
   const edges = blocks.filter(([el, r]) => r.width >= 320 && r.width < window.innerWidth - 2 && r.height >= 120 && !chrome(el) && !isBand(el)
       && !nearPage(el) && !el.querySelector('.hs-slider, .swiper'))
-    .filter(([el, r]) => { const inner = leaves(el).map((t) => letters(t, el)); if (!inner.length) return false;
+    .filter(([el]) => { const seen = visibleRect(el); return seen.right > seen.left; })
+    .filter(([el, r]) => { const inner = leaves(el).map((t) => letters(t, el)).filter((t) => t.right > t.left); if (!inner.length) return false;
       const left = Math.min(...inner.map((t) => t.left)) - r.left; const right = r.right - Math.max(...inner.map((t) => t.right));
       return left < 4 || right < 4; })
     .map(([el]) => el.className.toString().split(' ')[0] || el.tagName.toLowerCase());
