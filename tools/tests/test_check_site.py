@@ -465,6 +465,24 @@ def test_contrast_survey_measures_footer_text_but_not_the_header(browser):
     assert "머리 글자" not in faint
 
 
+TRANSLUCENT_PAGE = """<!doctype html><html><body style="background:#fff;margin:0"><main style="background:rgb(44,35,28)">
+<div style="background:oklab(0.396 0.127 0.061 / 0.2)"><p style="color:oklch(0.704 0.191 22.216);font-size:12px">옅은 붉은 상자의 안내</p></div>
+<div style="background:rgba(255,255,255,.9)"><p style="color:#eeeeee;font-size:12px">거의 흰 상자의 흐린 글</p></div>
+<div style="position:relative;background:#fff"><img alt="" style="width:200px;height:200px"><span style="position:absolute;top:8px;left:8px;background:rgba(0,0,0,.5);color:#fff;font-size:12px">사진 위 품절</span></div>
+</main></body></html>"""
+
+
+def test_contrast_survey_sees_through_a_translucent_background(browser):
+    # 사진 위에 띄운 반투명 이름표는 바탕이 사진이라 재지 않는다.
+    # 투명도 20%의 붉은 바탕을 짙은 붉은색으로 보고, 대비가 5를 넘는 안내 글을 3.46 이라고 알렸다
+    page = browser.new_page(viewport={"width": 1200, "height": 800})
+    page.set_content(TRANSLUCENT_PAGE)
+    faint = page.evaluate(cs.SURVEY_JS, [list(cs.KEY_ROOTS)])["faint"]
+    page.close()
+
+    assert len(faint) == 1 and faint[0].startswith("거의 흰 상자의")
+
+
 # 고친 뒤 다시 돌릴 때 — 앞 결과(--json)에서 지적이 난 경로·폭만 다시 본다(둘러보기 한 번이 8분 넘게 걸려서)
 def capture_run(monkeypatch, found=()):
     calls = {}

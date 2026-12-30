@@ -193,9 +193,13 @@ SURVEY_JS = """([keyRoots, needles = []]) => {
     .map(([el]) => el.className.toString().split(' ')[0] || el.tagName.toLowerCase());
   const channel = (v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
   const luminance = (c) => 0.2126 * channel(c[0]) + 0.7152 * channel(c[1]) + 0.0722 * channel(c[2]);
-  const backdrop = (el) => { for (let n = el; n; n = n.parentElement) { const s = getComputedStyle(n);
-      if (s.backgroundImage !== 'none') return null; if (painted(n)) return rgb(s.backgroundColor); }
-    return rgb(getComputedStyle(document.body).backgroundColor); };
+  // 반투명한 바탕은 불투명한 면까지 거슬러 올라가 아래부터 겹쳐 칠한 색으로 본다. 그림이 깔린 면과,
+  // 사진 위에 띄웠을 수 있는 반투명한 이름표(품절 등)는 바탕을 알 수 없어 재지 않는다
+  const backdrop = (el) => { const layers = []; for (let n = el; n; n = n.parentElement) { const s = getComputedStyle(n);
+      if (s.backgroundImage !== 'none') return null; const a = alpha(s.backgroundColor); layers.unshift(s.backgroundColor); if (a === 1) break;
+      if (a > 0.05 && /absolute|fixed/.test(s.position)) return null; }
+    paint.clearRect(0, 0, 1, 1); for (const value of ['#fff', ...layers]) { paint.fillStyle = value; paint.fillRect(0, 0, 1, 1); }
+    return [...paint.getImageData(0, 0, 1, 1).data.slice(0, 3)]; };
   const faint = [...document.querySelectorAll('p, h1, h2, h3, h4, li, dd, dt, td, th, label, span, a')]
     .filter((t) => t.children.length === 0 && (t.textContent || '').trim().length > 1 && shown(t, 1) && !contrastSkip(t) && !inSlider(t)
       && !t.closest('[aria-hidden="true"], [disabled], .sr-only'))
