@@ -73,6 +73,56 @@ def test_tour_for_a_member_adds_the_write_form_and_mypage():
     assert paths[-len(cs.TOUR_MEMBER):] == list(cs.TOUR_MEMBER)
 
 
+def test_member_tour_opens_the_first_order_and_the_screens_no_menu_links_to():
+    orders = ["/mypage/orders", "/mypage/orders/20260507-115", "/mypage/orders/20260507-116"]
+
+    paths = cs.build_tour(BOARDS, NOTICE, SHOP, signed_in=True, orders=orders)
+
+    assert paths[-1] == "/mypage/orders/20260507-115" and "/mypage/orders/20260507-116" not in paths
+    for path in ("/mypage/profile/edit", "/mypage/change-password", "/mypage/claims", "/mypage/mileage", "/mypage/activity", "/mypage/scrap"):
+        assert path in cs.TOUR_MEMBER
+
+
+GATE = """<form id="verifyPasswordForm"><input type="password" name="password"><button type="submit" disabled>확인</button></form><script>
+const form = document.forms[0], field = form.elements[0], button = form.elements[1]
+field.oninput = () => { button.disabled = !field.value }
+form.onsubmit = event => { event.preventDefault(); if (field.value === 'pw') setTimeout(() => { document.body.innerHTML = '<h1>내 정보 수정</h1>' }, 100) }
+</script>"""
+
+
+@pytest.mark.parametrize("password, passed", [("pw", True), ("wrong", False), ("", False)])
+def test_the_profile_form_is_seen_behind_its_password(password, passed, monkeypatch):
+    sync_api = pytest.importorskip("playwright.sync_api")
+    monkeypatch.setattr(cs, "GATE_TIMEOUT_MS", 1000)
+    with sync_api.sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.set_content(GATE)
+        problem = cs.pass_password_gate(page, password)
+        opened = page.locator("h1").count() == 1
+        page.set_content("<h1>다른 화면</h1>")
+        nothing = cs.pass_password_gate(page, password)
+        browser.close()
+
+    assert opened is passed and (problem == "") is passed and nothing == ""
+    assert "wrong" not in problem
+
+
+def test_order_numbers_are_hidden_in_what_people_read_but_kept_in_json(monkeypatch, capsys):
+    order = "/mypage/orders/ORD-20260102-0001"
+    monkeypatch.setattr(cs, "run", lambda *args, **options: ([cs.Finding("b-overflow", order, "넘칩니다", 375)], ["/mypage/orders", order]))
+    monkeypatch.setattr(cs, "load_failed_pairs", lambda path: [(order, 375)])
+
+    cs.main(["http://example.test", "--tour"])
+    cs.main(["http://example.test", "--failed-from", "before.json"])
+    read = capsys.readouterr().out
+    assert "ORD-" not in read and read.count("/mypage/orders/<번호>") == 4
+
+    cs.main(["http://example.test", "--tour", "--json"])
+    kept = capsys.readouterr()
+    assert json.loads(kept.out)[0]["path"] == order and "ORD-" not in kept.err
+
+
 def test_tour_skips_what_the_site_does_not_have_and_follows_a_shop_at_the_root():
     assert cs.build_tour([], [], [], signed_in=False) == list(cs.TOUR_PUBLIC)
     rooted = cs.build_tour([], [], ["/products/ABC-1"], signed_in=False)
@@ -194,7 +244,7 @@ def test_the_page_rests_at_the_top_after_the_section_link_was_tried(browser):
 def test_the_engine_reaches_every_browser_the_check_opens(monkeypatch):
     asked = []
     monkeypatch.setattr(cs, "prepare", lambda *args: asked.append(args[-1]) or ([("/", 375)], ["/"], None))
-    monkeypatch.setattr(cs, "survey_chunk", lambda base_url, chunk, state, engine: asked.append(engine) or [])
+    monkeypatch.setattr(cs, "survey_chunk", lambda base_url, chunk, state, engine, password: asked.append(engine) or [])
 
     assert cs.main(["http://example.test", "--engine", "webkit"]) == 0
     assert asked == ["webkit", "webkit"]

@@ -49,7 +49,8 @@
     G7_EMAIL=<관리자> G7_PASSWORD=<비밀번호> python tools/check_site.py <사이트 주소> --tour --login
 
 --tour 는 서브 화면을 스스로 찾아 둘러본다: 홈, 게시판 모음, 첫 게시판의 목록과 글 하나, 다른 게시판 셋의 목록, 통합검색, 로그인, 가입,
-상품 목록과 상품 하나, 장바구니, 그리고 홈의 머리(펼치는 메뉴까지)·본문·꼬리가 여는 나머지 화면. --login 을 함께 주면 글쓰기와 마이페이지(내 정보, 주문, 쿠폰, 리뷰, 상품 문의, 배송지, 알림, 찜, 내 글)도 본다.
+상품 목록과 상품 하나, 장바구니, 그리고 홈의 머리(펼치는 메뉴까지)·본문·꼬리가 여는 나머지 화면. --login 을 함께 주면 글쓰기와 마이페이지(내 정보와 수정, 비밀번호 변경, 주문과 첫 주문의 상세, 취소·교환, 마일리지, 쿠폰, 리뷰, 상품 문의, 배송지, 알림, 활동, 스크랩, 찜, 내 글)도 본다.
+내 정보 수정은 로그인한 비밀번호로 확인을 지나 양식까지 본다. 저장하지 않는다.
 로그인·가입 화면은 로그인한 채 열면 홈으로 돌아가므로 --login 이어도 손님으로 본다.
 로그인한 계정의 장바구니에 상품이 있으면 「주문하기」를 눌러 주문서도 본다(임시 주문이 생기고 결제는 하지 않는다).
 들어가지 못하면 「주문서: 보지 못함」으로 알린다.
@@ -429,7 +430,17 @@ HERO_MEASURE_JS = """async ({ png, targets }) => {
 # 둘러보기(--tour) — 늘 보는 화면, 로그인했을 때만 보는 화면, 화면에서 찾는 링크의 모양
 TOUR_PUBLIC = ("/", "/boards", "/search?q=test", "/login", "/register")
 GUEST_PATHS = ("/login", "/register")  # 로그인한 둘러보기에서도 손님으로 본다(로그인한 채면 홈으로 돌아간다)
-TOUR_MEMBER = ("/mypage/profile", "/mypage/orders", "/mypage/coupons", "/mypage/reviews", "/mypage/inquiries", "/mypage/addresses", "/mypage/notifications", "/mypage/wishlist", "/mypage/board")
+TOUR_MEMBER = (
+    "/mypage/profile", "/mypage/profile/edit", "/mypage/change-password", "/mypage/orders", "/mypage/claims", "/mypage/mileage", "/mypage/coupons", "/mypage/reviews",
+    "/mypage/inquiries", "/mypage/addresses", "/mypage/notifications", "/mypage/activity", "/mypage/scrap", "/mypage/wishlist", "/mypage/board",
+)
+ORDER_LIST = "/mypage/orders"
+ORDER_PATH = re.compile(rf"^{ORDER_LIST}/[^/?#]+$")
+ORDER_NUMBER = re.compile(rf"({ORDER_LIST}/)[^/?#\s,:()]+")
+# 내 정보 수정은 비밀번호를 확인해야 양식이 나온다. 확인만 하고 저장하지 않는다
+PASSWORD_GATE = "#verifyPasswordForm"
+GATE_TIMEOUT_MS = 10000
+GATE_CLOSED = "비밀번호 확인을 지나지 못해 그 뒤의 화면을 보지 못했습니다"
 SHOP_BASE = "/shop"
 DOCUMENT_BASE = "/page/"
 BOARD_LIST_PATH = re.compile(r"^/board/[^/?#]+$")
@@ -669,7 +680,26 @@ def hero_text_contrast(page) -> list:
     return found
 
 
-def survey_page(browser, base_url: str, path: str, width: int, state=None) -> list:
+def pass_password_gate(page, password: str) -> str:
+    """비밀번호를 물으면 넣고 지나간다. 묻지 않거나 지나갔으면 빈 문자열, 지나지 못했으면 까닭(넣은 값은 적지 않는다)."""
+    from playwright.sync_api import Error as PlaywrightError
+
+    gate = page.locator(PASSWORD_GATE)
+    if gate.count() == 0:
+        return ""
+    if not password:
+        return GATE_CLOSED
+    try:
+        gate.locator("input[name=password]").fill(password, timeout=GATE_TIMEOUT_MS)
+        gate.locator("[type=submit]").click(timeout=GATE_TIMEOUT_MS)
+        gate.wait_for(state="detached", timeout=GATE_TIMEOUT_MS)
+    except PlaywrightError as error:
+        return f"{GATE_CLOSED}({type(error).__name__})"
+    page.wait_for_timeout(SETTLE_MS)
+    return ""
+
+
+def survey_page(browser, base_url: str, path: str, width: int, state=None, password: str = "") -> list:
     context = open_context(
         browser, viewport={"width": width, "height": VIEW_HEIGHT}, user_agent=BROWSER_USER_AGENT, storage_state=state
     )
@@ -682,6 +712,8 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None) -> li
         page.on("response", lambda response: not_found.append(response.url) if response.status == 404 else None)
         page.goto(base_url.rstrip("/") + path, wait_until="networkidle", timeout=LOAD_TIMEOUT_MS)
         page.wait_for_timeout(SETTLE_MS)
+        gate = pass_password_gate(page, password)
+        errors.extend([gate] if gate else [])
         missing = is_missing_screen(page) or is_missing_document(path, not_found)
         motion = page.evaluate(MOTION_JS, MOTION_SETTLE_MS)
         survey = page.evaluate(SURVEY_JS, [list(KEY_ROOTS), list(SITE_TEXT_NEEDLES)])
@@ -727,10 +759,10 @@ def first_match(links: list, pattern: re.Pattern):
     return next((link for link in links if pattern.match(link)), None)
 
 
-def build_tour(board_index: list, board_list: list, shop_list: list, signed_in: bool) -> list:
+def build_tour(board_index: list, board_list: list, shop_list: list, signed_in: bool, orders: list = ()) -> list:
     """둘러볼 경로를 만든다(브라우저 없이 시험할 수 있게 순수 함수로 둔다).
 
-    인자는 각각 게시판 모음(/boards), 첫 게시판의 목록, 상품 목록 화면에서 모은 링크 경로다.
+    인자는 각각 게시판 모음(/boards), 첫 게시판의 목록, 상품 목록 화면에서 모은 링크 경로다. orders 는 주문 내역에서 모은 것으로, 첫 주문의 상세를 본다.
     첫 게시판은 목록·글 하나·글쓰기를, 게시판 모음의 다른 게시판은 목록만 BOARD_LIST_LIMIT 개까지 본다.
     게시판이나 상품이 없으면 그 화면들은 빠진다. 로그인하지 않았으면 회원 화면은 넣지 않는다.
     """
@@ -748,7 +780,8 @@ def build_tour(board_index: list, board_list: list, shop_list: list, signed_in: 
         shop_base = product[: product.index("/products/")]
         paths.extend([f"{shop_base}/products", product, f"{shop_base}/cart"])
     paths.extend(TOUR_MEMBER if signed_in else [])
-    return paths
+    order = first_match(orders, ORDER_PATH) if signed_in else None
+    return [*paths, order] if order else paths
 
 
 def checkout_path(paths: list):
@@ -821,7 +854,8 @@ def discover_tour(browser, base_url: str, state=None) -> list:
     board = first_match(board_index, BOARD_LIST_PATH)
     board_list = page_links(browser, base_url, board, state) if board else []
     shop_list = page_links(browser, base_url, f"{SHOP_BASE}/products", state)
-    tour = build_tour(board_index, board_list, shop_list, signed_in=state is not None)
+    orders = page_links(browser, base_url, ORDER_LIST, state) if state is not None else []
+    tour = build_tour(board_index, board_list, shop_list, signed_in=state is not None, orders=orders)
     # 홈과 머리 메뉴가 거는 조건 붙은 주소(?sort=…, ?category=…)도 연다 — 지어낸 값이면 그 화면에서 서버 오류가 난다
     filtered = filtered_links(page_links(browser, base_url, "/", state, with_query=True))
     return [*tour, *filtered, *discover_menu(browser, base_url, tour, state)]
@@ -862,7 +896,7 @@ def split_checks(checks: list, workers: int) -> list:
     return [numbered[start::count] for start in range(count)] if numbered else []
 
 
-def survey_chunk(base_url: str, chunk: list, state, engine: str = DEFAULT_ENGINE) -> list:
+def survey_chunk(base_url: str, chunk: list, state, engine: str = DEFAULT_ENGINE, password: str = "") -> list:
     """작업자 하나가 자기 몫의 짝을 본다. Playwright 는 스레드 사이에 나눠 쓸 수 없어 작업자마다 브라우저를 따로 띄운다."""
     from playwright.sync_api import sync_playwright
 
@@ -872,7 +906,7 @@ def survey_chunk(base_url: str, chunk: list, state, engine: str = DEFAULT_ENGINE
         try:
             for index, (path, width) in chunk:
                 try:
-                    found = survey_page(browser, base_url, path, width, state_for(path, state))
+                    found = survey_page(browser, base_url, path, width, state_for(path, state), password)
                 except Exception as error:  # 한 화면이 열리지 않아도 나머지는 계속 본다
                     reason = str(error).splitlines()[0][:160]
                     found = [Finding("b-console", path, width, f"화면을 열지 못했습니다: {reason}")]
@@ -882,13 +916,13 @@ def survey_chunk(base_url: str, chunk: list, state, engine: str = DEFAULT_ENGINE
     return results
 
 
-def survey_all(base_url: str, checks: list, state, workers: int = WORKERS, engine: str = DEFAULT_ENGINE) -> list:
+def survey_all(base_url: str, checks: list, state, workers: int = WORKERS, engine: str = DEFAULT_ENGINE, password: str = "") -> list:
     """짝을 작업자 여럿이 나눠 보고, 지적을 하나씩 볼 때와 같은 순서로 돌려준다."""
     from concurrent.futures import ThreadPoolExecutor
 
     chunks = split_checks(checks, workers)
     with ThreadPoolExecutor(max_workers=max(1, len(chunks))) as pool:
-        done = [item for part in pool.map(lambda chunk: survey_chunk(base_url, chunk, state, engine), chunks) for item in part]
+        done = [item for part in pool.map(lambda chunk: survey_chunk(base_url, chunk, state, engine, password), chunks) for item in part]
     return [finding for _, found in sorted(done, key=lambda item: item[0]) for finding in found]
 
 
@@ -929,7 +963,7 @@ def run(
 ) -> tuple:
     """검사하고 (지적 목록, 본 경로 목록)을 돌려준다. pairs 를 주면 그 (경로, 폭) 짝만 본다(앞 결과의 실패만 다시 볼 때)."""
     checks, paths, state = prepare(base_url, paths, tour, credentials, widths, pairs, engine)
-    return survey_all(base_url, checks, state, workers, engine), paths
+    return survey_all(base_url, checks, state, workers, engine, credentials[1] if credentials else ""), paths
 
 
 def tour_lines(paths: list, credentials) -> list:
@@ -938,6 +972,11 @@ def tour_lines(paths: list, credentials) -> list:
     if checkout_path(paths) and not any(path.endswith("/checkout") for path in paths):
         lines.append(CHECKOUT_UNSEEN if credentials else "주문서: 보지 못함(--login 으로 로그인해야 들어간다)")
     return lines
+
+
+def hide_order_numbers(line: str) -> str:
+    """사람이 읽는 줄에서 주문번호를 가린다. 보고에 그대로 옮겨 적는 줄이다. --json 은 --failed-from 이 다시 열어야 해서 그대로 둔다."""
+    return ORDER_NUMBER.sub(r"\1<번호>", line)
 
 
 def use_utf8_output() -> None:
@@ -1017,19 +1056,17 @@ def main(argv: list | None = None) -> int:
         print(json.dumps([asdict(item) for item in found], ensure_ascii=False, indent=2))
         # 결과 파일(표준 출력)은 지적 목록 그대로 두고, 보고에 적을 본 경로 줄은 오류 출력으로 낸다
         for line in tour_lines(paths, credentials) if args.tour else []:
-            print(line, file=sys.stderr)
+            print(hide_order_numbers(line), file=sys.stderr)
         return 1 if theme else 0
     lines = group_findings(theme)
     site_lines = group_site_data([item for item in found if is_site_data(item)])
     signed = (", 로그인함" if credentials else "") + ("" if args.engine == DEFAULT_ENGINE else f", {args.engine} 으로 봄")
     if pairs:
-        print(f"검사 대상: 앞 결과에서 지적이 난 화면 {len(pairs)}개({', '.join(f'{p} {w}px' for p, w in pairs)})" + signed)
+        print(hide_order_numbers(f"검사 대상: 앞 결과에서 지적이 난 화면 {len(pairs)}개({', '.join(f'{p} {w}px' for p, w in pairs)})") + signed)
     else:
         print(f"검사 대상: 경로 {len(paths)}개 × 폭 {len(widths)}개({'·'.join(str(w) for w in widths)}px)" + signed)
-    for line in tour_lines(paths, credentials) if args.tour else []:
-        print(line)
-    for line in lines:
-        print(line)
+    for line in [*(tour_lines(paths, credentials) if args.tour else []), *lines]:
+        print(hide_order_numbers(line))
     if site_lines:
         print("사이트 자료(오류 아님 — 테마가 아니라 관리 화면에서 고칠 것. 보고의 운영자 할 일로 옮긴다):")
     for line in site_lines:

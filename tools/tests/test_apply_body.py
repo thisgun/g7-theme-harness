@@ -190,6 +190,34 @@ def test_sale_color_falls_back_to_the_point_color_unless_the_theme_sets_it(folde
     assert "text-sale-600 dark:text-sale-400" in read(template, ab.CARD_FILE)
 
 
+def primary_tokens(style: str) -> dict:
+    """브라우저가 쓰는 마지막 값"""
+    return dict(re.findall(r"--color-(primary-\d+):\s*([^;]+);", style))
+
+
+ORIGINAL_PRIMARY = "@theme {\n  --color-primary-50: #eff6ff;\n  --color-primary-600: #2563eb;\n  --color-primary-950: #172554;\n}\n"
+
+
+def test_screens_that_use_the_primary_color_follow_the_theme_color(folders):
+    # 비밀번호 변경·찾기, 오류 화면, 수신 거부의 단추는 원본의 primary 파랑을 쓴다 — 잇지 않으면 그 화면만 파랗게 남는다
+    template, _ = folders
+    write(template, ab.STYLE_FILE, ORIGINAL_PRIMARY + read(template, ab.STYLE_FILE))
+    ab.apply_body(template)
+
+    tokens = primary_tokens(read(template, ab.STYLE_FILE))
+    assert tokens["primary-600"] == "var(--color-blue-600)" and tokens["primary-50"] == "var(--color-blue-50)" and tokens["primary-950"] == "var(--color-blue-950)"
+    assert ab.apply_body(template) == []
+
+
+def test_a_primary_color_the_theme_chose_itself_is_kept(folders):
+    template, _ = folders
+    write(template, ab.STYLE_FILE, ORIGINAL_PRIMARY + "@theme { --color-primary-600: #7a4b1e; }\n" + read(template, ab.STYLE_FILE))
+    ab.apply_body(template)
+
+    tokens = primary_tokens(read(template, ab.STYLE_FILE))
+    assert tokens["primary-600"] == "#7a4b1e" and tokens["primary-50"] == "var(--color-blue-50)"  # 정하지 않은 단계만 잇는다
+
+
 def test_missing_discount_rate_stops_before_any_file_is_written(folders):
     template, _ = folders
     relative, _ = ab.DISCOUNT_RATES[-1]

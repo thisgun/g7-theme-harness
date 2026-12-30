@@ -47,6 +47,7 @@ from pathlib import Path
 
 from apply_header import (
     MARK_BEGIN,
+    MARK_END,
     ApplyError,
     append_marked,
     find_once,
@@ -480,6 +481,12 @@ EXTENSION_PALETTE = {
              "oklch(70.7% .022 261.325)", "oklch(55.1% .027 264.364)", "oklch(44.6% .03 256.802)", "oklch(37.3% .034 259.733)",
              "oklch(27.8% .033 256.848)", "oklch(21% .034 264.665)"),
 }
+# 원본의 primary 색 — 비밀번호 변경·찾기, 오류 화면, 수신 거부, 점검 안내만 쓴다. 원본의 블록이 값을 못박아, 잇지 않으면 그 화면만 파랗게 남는다
+PRIMARY_STEP = re.compile(r"--color-primary-(\d+):\s*([^;]+);")
+ORIGINAL_PRIMARY = {50: "#eff6ff", 100: "#dbeafe", 200: "#bfdbfe", 300: "#93c5fd", 400: "#60a5fa", 500: "#3b82f6",
+                    600: "#2563eb", 700: "#1d4ed8", 800: "#1e40af", 900: "#1e3a8a", 950: "#172554"}
+PRIMARY_NOTE = """/* 비밀번호 변경·찾기, 오류 화면, 수신 거부, 점검 안내의 색(apply_body.py 가 만든다) — 원본이 못박은 primary 단계를 테마의 파랑 단계에 잇는다 */
+"""
 EXTENSION_PALETTE_NOTE = """/* 확장의 색(apply_body.py 가 만든다) — 확장은 Tailwind 색을 자기 이름의 변수로 따로 들고 있어, 테마가 파랑·회색 단계를
    바꿔도 확장이 그리는 곳이 기본 파랑·회색으로 남는다. 확장 CSS 는 고치지 않고 그 변수의 파랑·회색만 테마의 같은 단계에 잇는다.
    사이트가 확장 CSS 를 한 파일로 묶을 때 층(@layer theme)이 벗겨져 층 없는 `:root,:host` 가 테마 CSS 뒤에 불려 오므로,
@@ -654,6 +661,17 @@ def extension_palette_css(names: list) -> str:
     return EXTENSION_PALETTE_NOTE + "html:root {\n" + "\n".join(lines) + "\n}\n" + extension_literal_text_css()
 
 
+def primary_palette_css(source: str) -> str:
+    """원본 값 그대로인 primary 단계를 테마의 파랑 단계에 잇는 블록. 테마가 스스로 정한 단계는 두고, 이을 것이 없으면 빈 문자열."""
+    before, _, rest = source.partition(MARK_BEGIN.format(name=STYLE_MARK))
+    own = before + rest.partition(MARK_END.format(name=STYLE_MARK))[2]  # 전에 이 도구가 이은 것은 테마가 정한 것이 아니다
+    values = {int(step): value.strip().lower() for step, value in PRIMARY_STEP.findall(own)}
+    lines = [f"  --color-primary-{step}: var(--color-blue-{step});" for step, original in ORIGINAL_PRIMARY.items() if values.get(step) == original]
+    if not lines:
+        return ""
+    return PRIMARY_NOTE + "@theme {\n" + "\n".join(lines) + "\n}\n\n"
+
+
 def rewrite_style(source: str, css: str) -> str:
     """main.css 의 표식 구간에 본문 규칙을 넣는다. 구간이 있으면 통째로 갈아 끼운다."""
     if MARK_BEGIN.format(name=STYLE_MARK) in source:
@@ -676,6 +694,7 @@ def plan(template: Path, base: Path, asset_dir: Path = ASSET_DIR) -> dict:
         read_required(template, relative)
     fragments = load_fragments(asset_dir)
     board_list = (asset_dir / BOARD_LIST_ASSET).read_text(encoding="utf-8")
+    style = read_required(template, STYLE_FILE)
     planned = {
         **{
             relative: compose_list_type(board_list, head, (asset_dir / asset).read_text(encoding="utf-8"))
@@ -686,8 +705,8 @@ def plan(template: Path, base: Path, asset_dir: Path = ASSET_DIR) -> dict:
         BOARD_LIST_FILE: board_list,
         **plan_restyles(template),
         STYLE_FILE: rewrite_style(
-            read_required(template, STYLE_FILE),
-            (asset_dir / BODY_CSS).read_text(encoding="utf-8") + "\n" + extension_palette_css(extension_namespaces(template)),
+            style,
+            (asset_dir / BODY_CSS).read_text(encoding="utf-8") + "\n" + primary_palette_css(style) + extension_palette_css(extension_namespaces(template)),
         ),
     }
     layouts = [planned[BOARD_LIST_FILE], *(planned[relative] for relative, _, _ in LIST_TYPES), planned[CART_ITEM_FILE]]
