@@ -87,3 +87,60 @@ def test_light_banner_waits_for_its_photo_on_a_light_ground(template):
     rules = [line for line in style(template).splitlines() if "data-header-overlay='light'" in line and "background: var(--color-gray-100" in line]
     assert len(rules) == 1
     assert ":not(.hs-slider--skeleton)" in rules[0]
+
+
+def test_text_stays_below_the_photo_on_phones_unless_the_theme_places_it_itself(template):
+    ah.apply_hero(template)
+    assert "41fr" in style(template)
+
+    path = template / ah.STYLE_FILE
+    own = ".hs-slider--mobile.hs-slider--header-overlay:not(.hs-slider--promo) .hs-slider__text { padding-top: 452px; }\n"
+    path.write_text(own + style(template), encoding="utf-8")
+
+    assert ah.apply_hero(template) == [ah.STYLE_FILE.as_posix()]
+    assert "41fr" not in style(template) and style(template).startswith(own)
+    assert ah.apply_hero(template) == []
+
+
+@pytest.mark.parametrize(
+    ("rule", "places"),
+    [
+        (".hs-slider__text { padding-bottom: 300px; }", True),
+        (".hs-slider__text { padding: 40px 20px !important; }", True),
+        ("html:has(.tools) .hs-slider--full.hs-slider--mobile:not(.hs-slider--promo)::before { max-height: 11rem; }", True),
+        ("@media (max-width: 767px) { .hs-slider__text { padding-top: 30px; } }", True),
+        ("@media (min-width: 640px) { .hs-slider__text { padding-top: 30px; } }", True),
+        ("@media (min-width: 1024px) { .hs-slider--full .hs-slider__text { padding-bottom: 290px; } }", False),
+        ("@media (width >= 48rem) { .hs-slider__text { padding-bottom: 290px; } }", False),
+        (".hs-slider--full:not(.hs-slider--mobile) .hs-slider__text { padding-bottom: 240px; }", False),
+        (".hs-slider--full:not(.hs-slider--promo):not(.hs-slider--mobile)::before { min-height: 612px; }", False),
+        (".hs-slider--mobile :is(.hs-slider__text) { padding-top: 452px; }", True),
+        (".hs-slider__text { padding-block-start: 452px; }", True),
+        ("@media not all and (min-width: 768px) { .hs-slider__text { padding-top: 452px; } }", True),
+        ("@media (min-width: 1024px), (max-width: 767px) { .hs-slider__text { padding-top: 452px; } }", True),
+        (".hs-slider:not(.hs-slider--promo) .hs-slider__text { padding-top: 452px; }", True),
+        ("@media (768px <= width) { .hs-slider__text { padding-top: 40px; } }", False),
+        (".hs-slider__text { @variant lg { padding-bottom: 240px; } }", False),
+        (".hs-slider__textbox { padding: 12px; }", False),
+        (".hs-slider--promo .hs-slider__text { padding-top: 20px; }", False),
+        (".hs-slider--skeleton .hs-slider__text { padding-bottom: 20px; }", False),
+        (".hs-slider__text { padding-inline: 20px; }", False),
+        (".hs-slider__eyebrow::before { content: ''; height: 2px; }", False),
+        (".hs-slider__title { font-size: 2rem; padding-bottom: 8px; }", False),
+    ],
+)
+def test_knows_which_theme_rules_place_the_text_on_phones(template, rule, places):
+    path = template / "src" / "styles" / "main.css"
+    path.parent.mkdir(parents=True)
+    path.write_text(rule + "\n", encoding="utf-8")
+
+    assert ah.places_mobile_text(template) is places
+
+
+def test_command_says_when_the_phone_rule_is_left_out(template, capsys):
+    path = template / ah.STYLE_FILE
+    path.parent.mkdir(parents=True)
+    path.write_text(".hs-slider__text { padding-bottom: 300px; }\n", encoding="utf-8")
+
+    assert ah.main([str(template)]) == 0
+    assert "휴대폰" in capsys.readouterr().out

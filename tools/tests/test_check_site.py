@@ -294,6 +294,7 @@ def test_reports_hero_text_that_is_hard_to_read_over_its_picture():
 
     assert keys(found) == ["b-image-contrast"]
     assert "설명" in found[0].message and "1.62" in found[0].message
+    assert "hero_banner.py --list" in found[0].message
 
 
 def test_reports_headings_with_nothing_to_read():

@@ -1,0 +1,14 @@
+
+/*
+ * 휴대폰에서 글이 사진 위로 올라가지 않게 한다 — 하네스의 휴대폰 그림(tools/hero_image.py)은 사진이 높이 41% 에서 끝나고 그 아래는 글 자리다.
+ * 글은 아래 끝에 붙어 있어, 제목이 크거나 창이 좁아 글이 길어지면 위로 자라 사진을 덮는다. 글 자리를 아래 59% 로 정하면 글이 길 때 배너가 함께 길어진다.
+ * 관리 화면에서 글을 다른 높이로 옮긴 배너(휴대폰 세로 위치가 100 이 아닌 것)는 그 자리를 지킨다. 글 뒤에 그늘을 깐 배너(--dark, --light)도 그대로 둔다 — 사진 위에서 읽히라고 까는 그늘이고, 위 여백을 걷으면 첫 줄의 그늘이 사라진다.
+ * 테마가 휴대폰 글 자리나 배너 높이를 스스로 정했으면 tools/apply_hero.py 가 이 규칙을 넣지 않는다.
+ */
+.hs-slider--mobile:not(.hs-slider--promo) .hs-slider__slide:has(> .hs-slider__text:is([style*='--hs-ty-mobile: 100'], [style*='--hs-ty-mobile:100']):not(.hs-slider__text--dark, .hs-slider__text--light)) {
+  grid-template-rows: minmax(0, 41fr) 59fr;
+}
+.hs-slider--mobile:not(.hs-slider--promo) .hs-slider__slide > .hs-slider__text:is([style*='--hs-ty-mobile: 100'], [style*='--hs-ty-mobile:100']):not(.hs-slider__text--dark, .hs-slider__text--light) {
+  grid-area: 2 / 1;
+  padding-top: 0;
+}

@@ -405,6 +405,14 @@ HERO_SLIDES_JS = "() => { const s = document.querySelector('.hs-slider__track')?
 HERO_GOTO_JS = """(index) => { const s = document.querySelector('.hs-slider__track')?.swiper; if (!s) return;
   if (s.autoplay) s.autoplay.stop(); if (s.params.loop) s.slideToLoop(index, 0); else s.slideTo(index, 0); }"""
 HERO_SLIDE_SETTLE_MS = 1200
+# 글이 길어지면 사진 위로 올라가는 일은 가장 좁은 휴대폰에서 먼저 난다
+NARROW_PHONE_PX = 320
+PHONE_LIMIT_PX = 768
+NARROW_SETTLE_MS = 500
+HERO_CONTRAST_HINT = (
+    "글자 자리의 가장 나쁜 10% 대비. 배너는 사이트의 자료라 테마를 바꿔도 그대로다. 켜진 배너가 이 테마의 것인지 "
+    "tools/hero_banner.py --list 로 먼저 보고, 맞으면 tools/apply_hero.py 를 돌리거나 그림의 사진 칸과 글 자리를 맞춘다"
+)
 HERO_MEASURE_JS = """async ({ png, targets }) => {
   document.getElementById('g7-check-hero-text')?.remove();
   const image = new Image(); image.src = 'data:image/png;base64,' + png; await image.decode();
@@ -538,7 +546,7 @@ def judge_page(path: str, width: int, survey: dict, console_errors: list) -> lis
         for text in survey.get("faintPopups", [])
     )
     found.extend(
-        Finding("b-image-contrast", path, width, f"히어로 그림 위 글자가 잘 안 읽힘(글자 자리의 가장 나쁜 10% 대비): {text}")
+        Finding("b-image-contrast", path, width, f"히어로 그림 위 글자가 잘 안 읽힘({HERO_CONTRAST_HINT}): {text}")
         for text in survey.get("imageContrast", [])
     )
     found.extend(
@@ -684,6 +692,20 @@ def hero_text_contrast(page) -> list:
     return found
 
 
+def narrow_hero_contrast(page, width: int, known: list) -> list:
+    """휴대폰 폭이면 창을 320px 로 좁혀 다시 재고, 원래 폭에서 이미 나온 것(known)을 뺀 지적만 돌려준다. 창 폭은 되돌린다."""
+    if not NARROW_PHONE_PX < width < PHONE_LIMIT_PX:
+        return []
+    size = page.viewport_size
+    page.set_viewport_size({**size, "width": NARROW_PHONE_PX})
+    page.wait_for_timeout(NARROW_SETTLE_MS)
+    found = hero_text_contrast(page)
+    page.set_viewport_size(size)
+    page.wait_for_timeout(NARROW_SETTLE_MS)
+    seen = {text.split(" · ")[0] for text in known}
+    return [f"창 폭 {NARROW_PHONE_PX}px 에서 {text}" for text in found if text.split(" · ")[0] not in seen]
+
+
 def pass_password_gate(page, password: str) -> str:
     """비밀번호를 물으면 넣고 지나간다. 묻지 않거나 지나갔으면 빈 문자열, 지나지 못했으면 까닭(넣은 값은 적지 않는다)."""
     from playwright.sync_api import Error as PlaywrightError
@@ -729,6 +751,9 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None, passw
         hash_misses = page.evaluate(HASH_LINK_JS, {"waitMs": HASH_WAIT_MS, "reachRatio": HASH_REACH_RATIO}) if path == "/" else []
         logo = header_logo(page) if path == "/" else {}
         align = hero_align(page) if path == "/" else {}
+        # 창 폭을 바꾸고, 맨 위가 보여야 히어로를 찍는다
+        page.evaluate("scrollTo(0, 0)")
+        narrow_contrast = narrow_hero_contrast(page, width, image_contrast) if path == "/" else []
         # 홈의 카드는 테마마다 새로 짜므로 세 폭 사이도 본다. 창 폭을 바꾸는 검사들은 뒤에 둔다
         covers = text_cover(page, width, sweep=path == "/")
         # 창 폭과 문구를 바꾸므로 맨 뒤에 잰다
@@ -738,7 +763,7 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None, passw
         extra = {
             "stuckHidden": motion["stuck"],
             "revealOnce": motion["once"],
-            "imageContrast": image_contrast,
+            "imageContrast": [*image_contrast, *narrow_contrast],
             "hashMisses": hash_misses,
             "missing": missing,
             **zoom,
