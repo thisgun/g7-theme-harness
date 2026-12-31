@@ -9,6 +9,8 @@
     b-squeezed  좁은 칸에 갇혀 한두 글자씩 줄바꿈되는 글
     b-overlap   버튼·링크가 일반 흐름의 옆 요소와 겹침
     b-text-cover  단추나 링크가 제자리의 글을 덮음(카드에 띄운 담기 단추가 가격을 덮는 것). 홈은 세 폭 사이의 창 폭도 잰다(text_cover.py)
+    b-long-text  글 제목·상품 이름·작성자 이름이 길어지면 화면이 어긋남(옆으로 밀림, 값이나 날짜가 사라짐, 이름이 옆 글을 덮음).
+                 화면의 이름만 브라우저 안에서 긴 글로 바꿔 한 번 더 재고 바로 되돌린다(long_text.py)
     b-rawkey    번역 키 원문이 화면에 그대로 보임
     b-hidden    등장 연출을 단 요소가 화면에 들어와도 숨은 채 남음(한 화면씩 내리며 본다)
     b-reveal-once  등장 연출이 처음 한 번만 재생됨(스크롤을 올리거나 다시 내리면 움직임이 없다). 고치는 도구는 apply_motion.py --update
@@ -78,6 +80,7 @@ from header_logo import header_logo
 from hero_align import hero_align
 from hero_text_fit import hero_text_fit
 from input_zoom import MIN_INPUT_PX, input_zoom
+from long_text import long_text
 from menu_pages import DOCUMENT_NEEDLES, default_documents, is_missing_document, is_missing_screen, menu_links, menu_paths
 from rail_drag import rail_drag
 from text_cover import text_cover
@@ -123,7 +126,7 @@ LOGO_IMAGE_HINT = (
     "밝은 바탕에는 환경설정의 사이트 로고(짙은 색 그림)를 등록한다"
 )
 
-SURVEY_JS = """([keyRoots, needles = []]) => {
+SURVEY_JS = """([keyRoots, needles = [], most = 6]) => {
   const style = document.createElement('style');
   style.textContent = '* { transition: none !important; animation: none !important; }'
     + ' .g7-reveal, .g7-reveal-group > * { opacity: 1 !important; transform: none !important; }';
@@ -248,7 +251,7 @@ SURVEY_JS = """([keyRoots, needles = []]) => {
     }
     return false;
   };
-  for (let node = walker.nextNode(); node && brokenWords.length + looseWords.length < 12; node = walker.nextNode()) {
+  for (let node = walker.nextNode(); node && brokenWords.length + looseWords.length < most * 2; node = walker.nextNode()) {
     const host = node.parentElement;
     if (!host || !shown(host, 1) || chrome(host) || inSlider(host) || host.closest('[aria-hidden="true"], .sr-only, script, style, textarea')) continue;
     const value = node.nodeValue || '';
@@ -288,9 +291,9 @@ SURVEY_JS = """([keyRoots, needles = []]) => {
   style.remove();
   return { scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth,
     textLength: text.replace(/\\s+/g, '').length, squeezed: [...new Set(squeezed)], overlaps: [...new Set(overlaps)],
-    rawKeys: [...new Set(text.match(keyPattern) || [])].slice(0, 10), edges: [...new Set(edges)].slice(0, 6),
+    rawKeys: [...new Set(text.match(keyPattern) || [])].slice(0, 10), edges: [...new Set(edges)].slice(0, most),
     faint: [...new Set(faint)].slice(0, 6), emptyHeadings: [...new Set(emptyHeadings)].slice(0, 6),
-    brokenWords: [...new Set(brokenWords)].slice(0, 6), looseWords: [...new Set(looseWords)].slice(0, 6),
+    brokenWords: [...new Set(brokenWords)].slice(0, most), looseWords: [...new Set(looseWords)].slice(0, 6),
     clippedPlaceholders: [...new Set(clippedPlaceholders)].slice(0, 6), siteTexts: { title: document.title, lines: siteLines } };
 }"""
 
@@ -484,6 +487,11 @@ LINKS_JS = """(withQuery) => [...new Set([...document.querySelectorAll('a[href]'
   .filter(Boolean))]"""
 
 
+# 이름을 긴 글로 바꾸기 전과 뒤를 견줄 때는 목록을 자르지 않는다. 잘리면 원래 있던 문제가 새 문제로 보인다
+SURVEY_ARGS = [list(KEY_ROOTS), [], 1000]
+LONG_TEXT_HINT = "격자 칸은 minmax(0, 1fr), flex 자식은 min-w-0 으로 줄어들게 하고, 이름은 줄을 바꾸거나 line-clamp·truncate 로 줄인다"
+
+
 @dataclass(frozen=True)
 class Finding:
     key: str
@@ -513,6 +521,9 @@ def judge_page(path: str, width: int, survey: dict, console_errors: list) -> lis
     found.extend(Finding("b-overlap", path, width, f"버튼·링크가 옆 요소와 겹침: {text}") for text in survey.get("overlaps", []))
     found.extend(
         Finding("b-text-cover", path, width, f"단추가 글을 덮어 읽을 수 없음(글 아래나 옆으로 옮긴다): {text}") for text in survey.get("coveredTexts", [])
+    )
+    found.extend(
+        Finding("b-long-text", path, width, f"이름이 길어지면 화면이 어긋남({LONG_TEXT_HINT}): {text}") for text in survey.get("longTexts", [])
     )
     found.extend(Finding("b-rawkey", path, width, f"번역 키 원문이 보임: {text}") for text in survey.get("rawKeys", []))
     found.extend(
@@ -752,6 +763,7 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None, passw
         motion = page.evaluate(MOTION_JS, MOTION_SETTLE_MS)
         survey = page.evaluate(SURVEY_JS, [list(KEY_ROOTS), list(SITE_TEXT_NEEDLES)])
         zoom = input_zoom(page, width)
+        names = long_text(page, SURVEY_JS, SURVEY_ARGS)
         # 꼬리는 어느 화면이나 같으므로 홈에서만 눌러 본다
         popups = footer_popups(page) if path == "/" else {}
         image_contrast = hero_text_contrast(page)
@@ -775,6 +787,7 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None, passw
             "hashMisses": hash_misses,
             "missing": missing,
             **zoom,
+            **names,
             **popups,
             **logo,
             **align,

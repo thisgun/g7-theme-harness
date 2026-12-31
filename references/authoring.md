@@ -533,6 +533,7 @@ i { left: 1150px; top: 50px; width: 370px; height: 370px; border-radius: 50%; ba
 - **`@layer components` 안에 적지 않는다.** 카드 안쪽에는 유틸리티 클래스(`aspect-square`, `text-sm`)가 박혀 있고, 유틸리티 층은 앞 층을 늘 이긴다. 층 안의 규칙은 빌드도 되고 오류도 없이 무시된다. `check_theme`이 `layer-loses`로 알린다. 내가 만든 칸 자체의 모양(`.shop-item`)은 층 안에 두어도 된다.
 - 담기 단추를 카드 밖에 따로 그리면(가격 옆의 글자 단추) 카드의 담기를 `display: none`으로 숨기고, 단추에 같은 처리기를 단다: `<action handler="<식별자>.quickAddToCart" product="{{product}}"/>`. 옵션이 있는 상품은 이 처리기가 고르는 창을 연다. 살 수 없는 상품에는 그리지 않는다(`data-if="{{product.sales_status === 'on_sale' &amp;&amp; product.options_count !== 0}}"`).
 - 단추를 가격 줄 옆에 띄우면(`position: absolute`) 할인율이 붙은 긴 가격과 겹친다. 칸이 200px보다 좁은 폭(태블릿의 네 칸, 휴대폰의 두 칸)에서는 `position: static`으로 가격 아래에 둔다. 사이트 검사가 `b-text-cover`로 알리고, 홈은 320~1920px 사이의 여러 창 폭에서 잰다. 다만 지금 진열된 상품의 가격으로만 재므로, 할인 상품이 없는 사이트에서는 긴 가격(「30% 129,000원」)이 들어갈 자리를 눈으로 본다.
+- 이름은 지금 진열된 것보다 길어질 수 있다(상품 이름은 100자, 글 제목은 기본 설정에서 200자까지 들어간다). 격자 칸은 `minmax(0, 1fr)`(Tailwind의 `grid-cols-*`는 이미 그렇다)로, flex 줄의 이름 칸은 `min-w-0`으로 줄어들게 한다. 이름은 줄을 바꾸거나 `line-clamp-2`·`truncate`로 줄이고, 날짜와 가격처럼 짧은 칸에는 `shrink-0 whitespace-nowrap`을 준다. 카드 높이를 고정하면 이름이 두 줄이 될 때 가격이 잘린다. 사이트 검사가 이름을 긴 글로 바꿔 보고 `b-long-text`로 알린다.
 - 카드 자체를 `display: flex`로 바꿀 때(1위 카드의 사진을 남는 높이만큼 키우는 등)는 `align-items: stretch; justify-content: flex-start`를 함께 적는다. 카드는 링크 부품이라 가운데 정렬 클래스(`items-center justify-center`)를 이미 달고 있어, 그대로 두면 사진 칸의 폭이 0이 되어 사진이 사라진다.
 
 ### 시안에는 있고 사이트에는 없는 상품
