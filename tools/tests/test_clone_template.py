@@ -94,3 +94,38 @@ def test_main_returns_error_code_for_missing_manifest(tmp_path, capsys):
 
     assert code == 1
     assert "복제 실패" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("name", ["template.json", "package.json", "package-lock.json"])
+@pytest.mark.parametrize("broken", ["{broken", "[]"])
+def test_a_broken_json_makes_no_folder_so_the_clone_can_be_retried(tmp_path, name, broken):
+    src = make_source(tmp_path)
+    healthy = (src / name).read_text(encoding="utf-8") if (src / name).exists() else "{}"
+    (src / name).write_text(broken, encoding="utf-8")
+
+    with pytest.raises(ct.CloneError, match=name):
+        ct.clone_template(src, tmp_path, "acme-clinic", "Clinic", "acme")
+    assert [path.name for path in tmp_path.iterdir()] == ["oldco-basic"]
+
+    (src / name).write_text(healthy, encoding="utf-8")
+    assert ct.clone_template(src, tmp_path, "acme-clinic", "Clinic", "acme")["target"].is_dir()
+
+
+def test_a_manifest_without_an_identifier_is_refused(tmp_path):
+    src = make_source(tmp_path)
+    (src / "template.json").write_text("{}", encoding="utf-8")
+
+    with pytest.raises(ct.CloneError, match="identifier"):
+        ct.clone_template(src, tmp_path, "acme-clinic", "Clinic", "acme")
+
+
+def test_a_copy_that_stops_midway_leaves_nothing_behind(tmp_path, monkeypatch):
+    src = make_source(tmp_path)
+    monkeypatch.setattr(ct, "reset_versions", lambda *_: (_ for _ in ()).throw(OSError("disk full")))
+
+    (src / "logo.png").chmod(0o444)  # Windows 는 읽기 전용 파일이 든 폴더를 지우지 못한다
+
+    with pytest.raises(ct.CloneError, match="disk full"):
+        ct.clone_template(src, tmp_path, "acme-clinic", "Clinic", "acme")
+
+    assert [path.name for path in tmp_path.iterdir()] == ["oldco-basic"]

@@ -497,3 +497,60 @@ def test_a_title_with_line_breaks_stays_on_one_row():
     row = {"id": 3, "position": "home_hero", "status": "active", "title_localized": "아침에 받은 딸기로\n만들어요"}
 
     assert hb.format_rows([row]) == ["3\thome_hero\tactive\t아침에 받은 딸기로 만들어요"]
+
+
+CHANGES = {
+    "delete": ["--delete", "7"],
+    "off": ["--off", "7"],
+    "on": ["--on", "7"],
+    "settings": ["--settings", "home_hero", "width=content"],
+}
+
+
+@pytest.fixture
+def never_connects(monkeypatch):
+    monkeypatch.setattr(hb, "connect", lambda: (_ for _ in ()).throw(AssertionError("connected")))
+
+
+@pytest.mark.parametrize("name", [*CHANGES, "list"])
+@pytest.mark.parametrize("dry_run_first", [True, False])
+def test_dry_run_never_connects_whatever_the_command(name, dry_run_first, never_connects, capsys):
+    command = CHANGES.get(name, ["--list"])
+    argv = ["--dry-run", *command] if dry_run_first else [*command, "--dry-run"]
+
+    assert hb.main(argv) == 0
+
+    shown = capsys.readouterr().out
+    assert "보내지 않았습니다" in shown
+    assert name == "list" or command[1] in shown
+
+
+def test_dry_run_still_refuses_settings_that_would_fail(never_connects, capsys):
+    assert hb.main(["--settings", "home_hero", "colour=red", "--dry-run"]) == 1
+    assert "colour" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("argv", [
+    ["--delete", "7", "--off", "8"],
+    ["--list", "--delete", "7"],
+    ["--on", "7", "--off", "7"],
+    ["spec.json", "--update", "3", "--delete", "3"],
+])
+def test_only_one_command_at_a_time(argv, never_connects, capsys):
+    with pytest.raises(SystemExit) as stopped:
+        hb.main(argv)
+
+    assert stopped.value.code == 2
+
+
+@pytest.mark.parametrize("command", [*CHANGES.values(), ["--list"]])
+def test_an_update_option_beside_another_command_is_refused(command, never_connects, capsys):
+    for option in ("--with-image", "--with-video", "--no-video"):
+        assert hb.main([*command, option]) == 1
+        assert "--update" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", [*CHANGES.values(), ["--list"]])
+def test_a_spec_beside_a_command_that_ignores_it_is_refused(command, never_connects, capsys):
+    assert hb.main(["spec.json", *command]) == 1
+    assert "명세" in capsys.readouterr().err

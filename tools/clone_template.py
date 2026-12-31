@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import sys
@@ -23,6 +24,7 @@ from pathlib import Path
 SKIP_DIRS = frozenset({"node_modules", ".git"})
 IDENTIFIER_PATTERN = re.compile(r"^[a-z][a-z0-9]*-[a-z][a-z0-9_]*$")
 INITIAL_VERSION = "0.1.0"
+REWRITTEN_JSON = ("template.json", "package.json", "package-lock.json")
 REMOVED_MANIFEST_KEYS = ("github_url", "github_changelog_url")
 
 
@@ -111,7 +113,7 @@ def copy_tree(src: Path, dst: Path, replacements: list) -> int:
         target.parent.mkdir(parents=True, exist_ok=True)
         text = read_text(path)
         if text is None:
-            shutil.copy2(path, target)
+            shutil.copyfile(path, target)  # 읽기 전용 표시까지 옮기면 멈췄을 때 Windows 에서 지우지 못한다
             continue
         renamed = rename_identifiers(text, replacements)
         target.write_bytes(renamed.encode("utf-8"))
@@ -137,7 +139,24 @@ def write_json(path: Path, data: dict) -> None:
 
 
 def read_json(path: Path) -> dict:
-    return json.loads(path.read_bytes().decode("utf-8"))
+    try:
+        data = json.loads(path.read_bytes().decode("utf-8"))
+    except ValueError as error:  # 깨진 JSON 과 UTF-8 이 아닌 글자
+        raise CloneError(f"원본의 {path.name} 을(를) 읽을 수 없습니다: {error}") from error
+    if not isinstance(data, dict):
+        raise CloneError(f"원본의 {path.name} 이(가) 이름과 값의 묶음이 아닙니다")
+    return data
+
+
+def read_source_id(src: Path) -> str:
+    """원본의 식별자. 복제하며 다시 쓸 JSON 도 여기서 미리 읽어 보아, 깨졌으면 복사하기 전에 멈춘다."""
+    for name in REWRITTEN_JSON[1:]:
+        if (src / name).exists():
+            read_json(src / name)
+    identifier = read_json(src / REWRITTEN_JSON[0]).get("identifier")
+    if not isinstance(identifier, str) or "-" not in identifier:
+        raise CloneError(f"원본의 {REWRITTEN_JSON[0]} 에 identifier 가 없거나 vendor-name 꼴이 아닙니다: {identifier!r}")
+    return identifier
 
 
 def reset_versions(dst: Path, new_id: str, new_name: str, author: str, today: str) -> None:
@@ -185,9 +204,18 @@ def clone_template(src: Path, parent: Path, new_id: str, new_name: str, author: 
     if dst.exists():
         raise CloneError(f"대상 폴더가 이미 있습니다: {dst}")
 
-    old_id = read_json(src / "template.json")["identifier"]
-    changed = copy_tree(src, dst, build_replacements(old_id, new_id, new_name))
-    reset_versions(dst, new_id, new_name, author, date.today().isoformat())
+    old_id = read_source_id(src)
+    # 다 만든 뒤에 이름을 바꾼다. 중간에 멈춰도 다시 복제하는 것을 막는 반쪽 폴더가 남지 않는다
+    building = parent / f".{new_id}.{os.getpid()}"
+    try:
+        changed = copy_tree(src, building, build_replacements(old_id, new_id, new_name))
+        reset_versions(building, new_id, new_name, author, date.today().isoformat())
+        building.rename(dst)
+    except OSError as error:
+        raise CloneError(f"폴더를 만들지 못했습니다: {error}") from error
+    finally:
+        # 정리가 안 되더라도 멈춘 까닭을 가리지 않는다
+        shutil.rmtree(building, ignore_errors=True)
     return {"target": dst, "changed_files": changed, "leftovers": find_leftovers(dst, old_id)}
 
 

@@ -27,12 +27,14 @@ import apply_rail
 import header_button
 import layered_rules
 import layout_expr
+import layout_names
 import menu_shape
 import serif_font
 
 ERROR = "오류"
 WARNING = "주의"
 MIN_CONTRAST = 4.5
+SHOWN_SCREENS = 3
 # 시각만 늦은 레이아웃을 그누보드7 굽기 대조로 다시 물을 때 한 파일에 기다리는 시간
 BAKE_CHECK_TIMEOUT_S = 60
 ANCHOR_REFS = (
@@ -81,7 +83,6 @@ COMMENT = re.compile(r"<!--.*?-->", re.S)
 CSS_COMMENT = re.compile(r"/\*.*?\*/", re.S)
 CLASS_ATTR = re.compile(r'class="([^"]*)"')
 RESPONSIVE_PREFIX = re.compile(r"(?<![\w-])(?:sm|md|lg|xl|2xl):[a-z\[-]")
-EXTENSION_POINT = re.compile(r'<extension-point\s+name="([^"]+)"')
 DATA_REF = re.compile(r'data-ref="([^"]+)"')
 TRANSLATION_KEY = re.compile(r"\$t[:(]'?([A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]+)+)")
 TEXT_NODE = re.compile(r">([^<>{}]*[가-힣][^<>{}]*)<")
@@ -161,20 +162,26 @@ def check_layouts_kept(root: Path, base: Path) -> list:
 
 
 def check_extension_points_kept(root: Path, base: Path) -> list:
-    kept = set(EXTENSION_POINT.findall(joined_layouts(root)))
-    missing = sorted(set(EXTENSION_POINT.findall(joined_layouts(base))) - kept)
+    slots, _ = layout_names.lost_names(root, base)
     return [
-        Finding(ERROR, "extension-point-missing", f"확장이 붙는 자리가 사라졌습니다: {name}") for name in missing
+        Finding(ERROR, "extension-point-missing", f"확장이 붙는 자리가 사라졌습니다: {name} ({where(screens)})")
+        for name, screens in sorted(slots.items())
     ]
 
 
-def check_anchor_refs(root: Path) -> list:
-    refs = set(DATA_REF.findall(joined_layouts(root)))
+def check_anchor_refs(root: Path, base: Path) -> list:
+    _, refs = layout_names.lost_names(root, base)
     return [
-        Finding(ERROR, "anchor-missing", f"가입·내 정보 화면의 노드 이름이 없습니다: {name}")
+        Finding(ERROR, "anchor-missing", f"가입·내 정보 화면의 노드 이름이 없습니다: {name} ({where(refs[name])})")
         for name in ANCHOR_REFS
-        if name not in refs
+        if name in refs
     ]
+
+
+def where(screens: list) -> str:
+    """원본에서 그 이름이 나오던 화면. 다른 화면으로 옮겼을 때도 무엇이 비었는지 알 수 있게 적는다."""
+    more = f" 외 {len(screens) - SHOWN_SCREENS}곳" if len(screens) > SHOWN_SCREENS else ""
+    return f"원본의 {', '.join(screens[:SHOWN_SCREENS])}{more}에 있던 것"
 
 
 def route_pairs(root: Path) -> set:
@@ -920,7 +927,7 @@ def run_checks(root: Path, base: Path) -> list:
     return [
         *check_layouts_kept(root, base),
         *check_extension_points_kept(root, base),
-        *check_anchor_refs(root),
+        *check_anchor_refs(root, base),
         *check_routes_kept(root, base),
         *check_error_layouts(root),
         *check_baked(root),

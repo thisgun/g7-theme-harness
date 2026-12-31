@@ -708,3 +708,112 @@ def test_reads_section_names_from_tags_whose_values_hold_an_angle_bracket(pair):
     ids = ck.section_ids(root)
 
     assert {"news_list", "own_name"} <= ids and "shown_by_id" not in ids
+
+
+SLOT = '  <extension-point name="home_hero" data-ref="home_hero_slot"><default/></extension-point>\n'
+
+
+def rewrite(path: Path, old: str, new: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    write(path, text.replace(old, new))
+
+
+def kept_problems(root: Path, base: Path) -> list:
+    return [*ck.check_extension_points_kept(root, base), *ck.check_anchor_refs(root, base)]
+
+
+def test_reports_a_slot_moved_to_another_screen(pair):
+    root, base = pair
+    rewrite(root / "layouts" / "home.g7.html", SLOT, "")
+    write(root / "layouts" / "errors" / "404.g7.html", f'<layout name="errors/404" extends="_user_base">\n{SLOT}</layout>\n')
+
+    found = kept_problems(root, base)
+
+    assert keys(found) == ["extension-point-missing"]
+    assert "home_hero" in found[0].message and "home.g7.html" in found[0].message
+
+
+def test_reports_an_anchor_moved_to_another_screen(pair):
+    root, base = pair
+    anchor = '<div data-ref="profile_bio_card"/>'
+    rewrite(root / "layouts" / "home.g7.html", anchor, "")
+    write(root / "layouts" / "errors" / "404.g7.html", f'<layout name="errors/404" extends="_user_base">{anchor}</layout>\n')
+
+    assert keys(kept_problems(root, base)) == ["anchor-missing"]
+
+
+@pytest.mark.parametrize("call, part", [
+    ('  <include src="partials/home/_top.g7.html"/>\n', "partials/home/_top.g7.html"),
+    ('  <include class="a" src = \'partials/home/_top.g7.html\'/>\n', "partials/home/_top.g7.html"),
+    ('  <modal src="partials/home/_top.g7.html"/>\n', "partials/home/_top.g7.html"),
+])
+def test_a_slot_moved_into_a_part_of_the_same_screen_is_kept(pair, call, part):
+    root, base = pair
+    rewrite(root / "layouts" / "home.g7.html", SLOT, call)
+    write(root / "layouts" / part, SLOT)
+
+    assert kept_problems(root, base) == []
+
+
+def test_parts_calling_parts_by_a_relative_path_are_followed_even_in_a_circle(pair):
+    root, base = pair
+    rewrite(root / "layouts" / "home.g7.html", SLOT, '  <include src="partials/home/_top.g7.html"/>\n')
+    write(root / "layouts/partials/home/_top.g7.html", '<include src="../common/_slot.g7.html"/>')
+    write(root / "layouts/partials/common/_slot.g7.html", SLOT + '<include src="../home/_top.g7.html"/>')
+
+    assert kept_problems(root, base) == []
+
+
+def test_the_slots_of_the_parent_layout_belong_to_the_screen(pair):
+    root, base = pair
+    parent = '<layout name="_user_base"><extension-point name="overlay"/></layout>\n'
+    for template in pair:
+        write(template / "layouts/_user_base.g7.html", parent)
+    assert kept_problems(root, base) == []
+
+    rewrite(root / "layouts/home.g7.html", ' extends="_user_base"', "")
+    assert ["overlay" in item.message for item in kept_problems(root, base)] == [True]
+
+    rewrite(root / "layouts/home.g7.html", '<layout name="home"', '<layout name="home" extends="_user_base"')
+    rewrite(root / "layouts/home.g7.html", SLOT, "")
+    write(root / "layouts/_user_base.g7.html", parent.replace("</layout>", SLOT + "</layout>"))
+    assert kept_problems(root, base) == []
+
+
+def test_a_slot_moved_into_a_part_nobody_calls_is_reported(pair):
+    root, base = pair
+    rewrite(root / "layouts" / "home.g7.html", SLOT, '  <!-- <include src="partials/home/_top.g7.html"/> -->\n')
+    write(root / "layouts/partials/home/_top.g7.html", SLOT)
+
+    assert keys(kept_problems(root, base)) == ["extension-point-missing"]
+
+
+def test_a_part_no_screen_calls_in_the_original_is_compared_by_its_own_file(pair):
+    root, base = pair
+    for template in pair:
+        write(template / "layouts/partials/_loose.g7.html", '<extension-point name="loose_slot"/>')
+    assert kept_problems(root, base) == []
+
+    write(root / "layouts/partials/_loose.g7.html", "<p/>")
+    assert keys(kept_problems(root, base)) == ["extension-point-missing"]
+
+
+@pytest.mark.parametrize("tag", [
+    '<extension-point data-ref="home_hero_slot" name="home_hero">',
+    '<extension-point name = "home_hero" data-ref="home_hero_slot">',
+    "<extension-point name='home_hero' data-ref='home_hero_slot'>",
+    '<extension-point\n    if="{{ items.length > 0 }}"\n    name="home_hero">',
+])
+def test_a_slot_is_found_however_its_attributes_are_written(pair, tag):
+    root, base = pair
+    rewrite(root / "layouts" / "home.g7.html", '<extension-point name="home_hero" data-ref="home_hero_slot">', tag)
+
+    assert kept_problems(root, base) == []
+
+
+def test_a_name_inside_another_value_is_not_the_name_of_the_slot(pair):
+    root, base = pair
+    rewrite(root / "layouts" / "home.g7.html", 'name="home_hero" data-ref', "title=\"name='home_hero'\" data-name=\"home_hero\" name=\"other\" data-ref")
+
+    assert keys(kept_problems(root, base)) == ["extension-point-missing"]

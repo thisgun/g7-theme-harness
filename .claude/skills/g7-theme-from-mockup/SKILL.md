@@ -31,7 +31,7 @@ description: "HTML 디자인 시안을 그누보드7 사용자 템플릿(테마)
 python tools/clone_template.py <g7_path>/templates/_bundled/<기본 템플릿> <새 식별자> --name "<이름>"
 python tools/apply_header.py <g7_path>/templates/_bundled/<새 식별자>
 python tools/apply_motion.py <g7_path>/templates/_bundled/<새 식별자>
-python tools/apply_body.py <g7_path>/templates/_bundled/<새 식별자>
+python tools/apply_body.py <g7_path>/templates/_bundled/<새 식별자> --base <g7_path>/templates/_bundled/<기본 템플릿>
 python tools/apply_rail.py <g7_path>/templates/_bundled/<새 식별자>
 cd <g7_path>
 php artisan template:install <새 식별자>
@@ -49,7 +49,7 @@ cd templates/_bundled/<새 식별자> && npm install
 - `apply_motion.py`는 스크롤 등장과 카드 떠오름을 쓸 수 있게 한다(스크립트 하나, `src/index.ts`의 호출 한 줄, `main.css`의 규칙). 기본 템플릿의 본문에는 등장 연출이 없어서, 이 도구 없이 옮기면 시안의 움직임이 전부 빠진다. 클래스를 다는 일은 3단계의 「움직임」에서 한다.
 - `apply_body.py`는 서브 화면 본문(상품 카드, 게시판 목록 세 유형, 글 보기, 글쓰기, 상품 상세, 장바구니·주문서·주문 완료, 마이페이지)을 한국 쇼핑몰·게시판의 짜임으로 바꾸고, 홈 본문과 히어로 글 상자가 머리 로고·꼬리와 같은 선에서 시작하게 홈의 겹친 좌우 여백을 걷는다. 머리와 띠만 바꾸면 본문은 기본 템플릿 그대로라 색만 다른 같은 사이트가 된다. 화면별로 무엇이 어떻게 바뀌는지는 `references/authoring.md` 8절의 표에 있다. 돌린 뒤에는 `python tools/bake.py <테마>`로 굽고(3단계 끝의 굽기 도구), 5단계에서 전체 시험을 한 번 돌린다. 도구가 쓰는 파일(상품 카드, 게시판 목록 조각)과 `main.css`·`safelist.txt`의 `g7-harness:korean-body` 표식 구간은 손으로 고치지 않는다. 바꿀 자리를 못 찾아 멈추면 아무 파일도 바뀌지 않았으니 그대로 보고하고 본문 짜임 없이 진행한다.
 - `apply_rail.py`는 가로 상품 줄(인기·신상품·최근 본·관련 상품)을 PC에서도 마우스로 끌어 넘길 수 있게 한다. 원본은 브라우저 스크롤이라 손가락으로는 넘어가지만 마우스로는 끌리지 않는다. 넘기기를 Swiper에 맡기고(카드 폭·간격·단추는 그대로), 끌고 놓은 자리의 상품이나 담기 단추는 눌리지 않는다. 카드가 한 화면에 다 보이는 줄은 끌 것이 없어 움직이지 않는다. `package.json`에 의존성을 더하므로 `npm install`보다 먼저 돌린다. 압축한 스크립트가 약 24KB 늘어난다. Swiper(MIT)의 라이선스 전문(`dist/vendor/swiper/`)과 `LICENSE` 표의 줄은 지우지 않는다. 상품을 팔지 않는 테마에도 돌린다(쇼핑 화면은 남아 있다).
-- 이미 만든 테마를 하네스의 새 자산에 맞출 때는 두 도구에 `--update`를 붙인다: `python tools/apply_header.py <템플릿> --update --base <g7_path>/templates/_bundled/<기본 템플릿>`, `python tools/apply_motion.py <템플릿> --update`. `apply_body.py`와 `apply_rail.py`는 그대로 다시 돌린다(달라진 파일만 쓴다. `apply_rail.py`를 처음 돌렸으면 `npm install`도 한다). 머리와 꼬리(`Header.tsx`, `Footer.tsx`)를 기본 템플릿의 원본에서 다시 만들어 덮어쓰고, `main.css`는 `g7-harness:…:begin`과 `end` 표식 사이만 갈아 끼운다. 그래서 그 두 파일과 표식 구간은 손으로 고치지 않는다. 움직임 값(`--g7-motion-*`)을 바꿀 때는 표식 구간 뒤에 `:root { … }`로 덮어 적는다.
+- 이미 만든 테마를 하네스의 새 자산에 맞출 때는 두 도구에 `--update`를 붙인다: `python tools/apply_header.py <템플릿> --update --base <g7_path>/templates/_bundled/<기본 템플릿>`, `python tools/apply_motion.py <템플릿> --update`. `apply_body.py`(`--base` 포함)와 `apply_rail.py`는 그대로 다시 돌린다(달라진 파일만 쓴다. `apply_rail.py`를 처음 돌렸으면 `npm install`도 한다). 머리와 꼬리(`Header.tsx`, `Footer.tsx`)를 기본 템플릿의 원본에서 다시 만들어 덮어쓰고, `main.css`는 `g7-harness:…:begin`과 `end` 표식 사이만 갈아 끼운다. 그래서 그 두 파일과 표식 구간은 손으로 고치지 않는다. 움직임 값(`--g7-motion-*`)을 바꿀 때는 표식 구간 뒤에 `:root { … }`로 덮어 적는다.
 - `npm install`이 의존성 취약점 경고를 내도 자동 수정(`npm audit fix`)을 실행하지 않는다. 기본 템플릿의 의존성에서 오는 것이고, 자동 수정은 빌드를 깨뜨릴 수 있다. 건수만 보고에 적는다.
 - 버전(`template.json`의 `version`)은 올리지 않아도 된다. 만드는 동안에는 `--force` 반영이 같은 판을 다시 적용한다. 올렸다면 `package.json`, `package-lock.json`, `CHANGELOG.md`를 함께 맞추고 보고에 적는다.
 - 그누보드7 설치 저장소에서는 커밋하지 않는다. 복제본 폴더를 그 저장소의 `.git/info/exclude`에 넣는다.
@@ -272,6 +272,8 @@ python tools/bake.py <g7_path>/templates/_bundled/<식별자>
 ```bash
 G7_URL=<site_url> G7_EMAIL=<관리자> G7_PASSWORD=<비밀번호> python tools/hero_banner.py _workspace/hero/<이름>.json
 ```
+
+끄기, 켜기, 지우기, 위치 설정도 `--dry-run`을 붙이면 로그인하지 않고 할 일만 보여 준다.
 
 등록 전에 `python tools/hero_banner.py --list`로 같은 위치에 켜져 있는(`active`) 배너가 있는지 본다(목록 아래에 위치별 설정도 나온다). 있으면 함께 슬라이드로 나오므로 사용자에게 알리고 끌지 묻는다. 사용자가 배너 작업을 미리 맡겼으면 묻지 않고 끈 뒤 보고에 번호를 적는다(`--off <번호>`로 끄고 `--on <번호>`로 다시 켠다. 지우지 않는다). 다른 사람이 등록한 배너를 묻지 않고 지우지 않는다.
 

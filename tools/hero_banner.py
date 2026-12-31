@@ -19,6 +19,7 @@
     python tools/hero_banner.py --settings <위치> <키=값>...      그 위치의 설정만 바꿈(배너는 그대로).
                                                                  예: --settings home_hero width=content header_overlay=false
 
+--dry-run 은 어느 명령에 붙여도 로그인하지 않고 할 일만 보여 준다. --update, --off, --on, --delete, --list, --settings 는 한 번에 하나만 준다.
 명세의 settings 나 --settings 로 위치 설정을 바꾸면 결과의 settings_before 에 바꾸기 전 값이 나온다.
 되돌릴 때는 그 값을 --settings 로 다시 넣는다.
 
@@ -461,7 +462,34 @@ def check_video_flags(args: argparse.Namespace, specs: list) -> None:
         raise HeroError("--with-video 로 올릴 영상이 명세에 없습니다(video 항목)")
 
 
+def describe_command(args: argparse.Namespace) -> str | None:
+    """명세 없이 돌리는 명령이 할 일. 명세로 등록하거나 고치는 것이면 None."""
+    if args.list:
+        return "배너와 위치 설정 조회"
+    if args.settings:
+        position, *pairs = args.settings
+        return f"위치 설정 변경: {position} {json.dumps(parse_setting_pairs(pairs), ensure_ascii=False)}"
+    if args.delete is not None:
+        return f"배너 삭제: {args.delete}번(되돌릴 수 없음)"
+    if args.off is not None:
+        return f"배너 끄기: {args.off}번"
+    if args.on is not None:
+        return f"배너 켜기: {args.on}번"
+    return None
+
+
 def run(args: argparse.Namespace) -> str:
+    # 미리 보기가 먼저다 — 어떤 명령과 함께 줘도 로그인하지 않고 아무것도 보내지 않는다
+    if described := describe_command(args):
+        if args.spec:
+            raise HeroError("명세 파일은 등록과 --update 에만 씁니다. 다른 명령과 따로 돌리세요")
+        if args.with_image or args.with_video or args.no_video:
+            raise HeroError("--with-image, --with-video, --no-video 는 --update 와 함께 씁니다")
+        return f"[미리 보기] {described}. 보내지 않았습니다" if args.dry_run else run_command(args)
+    return run_spec(args)
+
+
+def run_command(args: argparse.Namespace) -> str:
     if args.list:
         client = connect()
         positions = list_positions(client)
@@ -472,9 +500,11 @@ def run(args: argparse.Namespace) -> str:
         return "위치 설정 변경 완료: " + json.dumps(change_settings(connect(), position, wanted), ensure_ascii=False)
     if args.delete is not None:
         return "배너 삭제 완료: " + json.dumps(delete(connect(), args.delete), ensure_ascii=False)
-    if args.off is not None or args.on is not None:
-        banner_id, is_active = (args.on, True) if args.on is not None else (args.off, False)
-        return ("배너를 켰습니다: " if is_active else "배너를 껐습니다: ") + json.dumps(set_active(connect(), banner_id, is_active), ensure_ascii=False)
+    banner_id, is_active = (args.on, True) if args.on is not None else (args.off, False)
+    return ("배너를 켰습니다: " if is_active else "배너를 껐습니다: ") + json.dumps(set_active(connect(), banner_id, is_active), ensure_ascii=False)
+
+
+def run_spec(args: argparse.Namespace) -> str:
     if not args.spec:
         raise HeroError("명세 파일이 필요합니다(등록과 --update)")
     # 여러 장이면 모두 먼저 검사한다 — 중간 장이 틀려 앞 장만 등록된 채 멈추지 않게
@@ -482,7 +512,6 @@ def run(args: argparse.Namespace) -> str:
     for spec, _ in specs:
         validate_spec(spec)
     check_video_flags(args, specs)
-    # 미리 보기가 먼저다 — --update 와 함께 줘도 아무것도 보내지 않는다
     if args.dry_run:
         for spec, spec_dir in specs:
             image_paths(spec, spec_dir)
@@ -520,16 +549,18 @@ def use_utf8_output() -> None:
 def main(argv: list | None = None) -> int:
     parser = argparse.ArgumentParser(description="히어로 배너를 등록, 수정, 삭제, 조회한다.")
     parser.add_argument("spec", type=Path, nargs="*", help="배너 명세 JSON(등록과 --update 에 필요). 여러 개면 준 순서대로 등록한다")
-    parser.add_argument("--dry-run", action="store_true", help="요청 본문만 출력하고 보내지 않는다")
-    parser.add_argument("--update", type=int, metavar="번호", help="이 번호의 배너를 명세대로 고친다")
+    parser.add_argument("--dry-run", action="store_true", help="보낼 것만 출력하고 보내지 않는다. 모든 명령에 붙일 수 있다")
+    # 한 번에 하나만 받는다. 둘을 주면 앞의 것만 하고 뒤의 것은 말없이 버리게 된다
+    commands = parser.add_mutually_exclusive_group()
+    commands.add_argument("--update", type=int, metavar="번호", help="이 번호의 배너를 명세대로 고친다")
     parser.add_argument("--with-image", action="store_true", help="--update 때 이미지도 다시 올린다")
     parser.add_argument("--with-video", action="store_true", help="--update 때 명세의 영상을 올려 영상 배너로 바꾼다")
     parser.add_argument("--no-video", action="store_true", help="--update 때 영상을 떼고 이미지 배너로 되돌린다")
-    parser.add_argument("--delete", type=int, metavar="번호", help="이 번호의 배너를 지운다")
-    parser.add_argument("--off", type=int, metavar="번호", help="이 번호의 배너를 끈다(지우지 않는다. --on 으로 다시 켠다)")
-    parser.add_argument("--on", type=int, metavar="번호", help="이 번호의 배너를 켠다")
-    parser.add_argument("--list", action="store_true", help="등록된 배너와 위치별 설정을 나열한다")
-    parser.add_argument(
+    commands.add_argument("--delete", type=int, metavar="번호", help="이 번호의 배너를 지운다")
+    commands.add_argument("--off", type=int, metavar="번호", help="이 번호의 배너를 끈다(지우지 않는다. --on 으로 다시 켠다)")
+    commands.add_argument("--on", type=int, metavar="번호", help="이 번호의 배너를 켠다")
+    commands.add_argument("--list", action="store_true", help="등록된 배너와 위치별 설정을 나열한다")
+    commands.add_argument(
         "--settings", nargs="+", metavar=("위치", "키=값"),
         help="그 위치의 설정만 바꾼다(배너는 그대로). 예: --settings home_hero width=content header_overlay=false",
     )
