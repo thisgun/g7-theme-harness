@@ -25,6 +25,8 @@
     8. 홈 본문의 좌우 여백(layouts/home.g7.html) — 원본은 본문 상자 여백 안에 컨테이너 좌우 여백을 한 번 더 둬서 본문이 머리
        로고보다 안쪽(데스크톱 32px)에서 시작한다. 컨테이너는 위아래 여백만 두고, 히어로 글 상자 값도 본문 상자 값 한 번으로(RESTYLES 표).
     9. 전폭 색 띠 — 본문 상자 안의 구역 배경을 화면 양 끝까지 칠하는 클래스 `g7-band`(assets/body/body.css, 쓰는 법은 authoring 1절).
+   10. 글 속의 표(HtmlContent.tsx) — 게시글·문서·상품 설명의 표에서 낱말이 글자마다 끊기지 않게 하고, 화면보다 넓은 표는 그 표만
+       좌우로 민다(assets/body/contentTables.ts 와 그 시험을 src/support/ 에 복사).
 
 상품 카드는 늘 기본 템플릿의 원본에서 다시 만든다(--base, 기본값은 템플릿 폴더 옆의 sirsoft-basic).
 그래서 처음 적용과 갱신이 같은 명령이고 몇 번 돌려도 결과가 같다. 두 파일을 손으로 고친 내용은 사라진다.
@@ -244,6 +246,25 @@ IMG_SRC_NEW = (
     "    : sited;\n"
     "  const finalSrc = sited !== undefined && preset ? thumbUrl(sited, preset) : bundled;\n"
 )
+# 글 속의 표 — 정화가 끝난 본문을 화면에 넣기 전에 표마다 미는 상자를 씌운다(assets/body/contentTables.ts)
+CONTENT_FILE = Path("src/components/composite/HtmlContent.tsx")
+CONTENT_IMPORTS = (
+    "import { decorateContentImages, ZOOM_ATTR } from '../../support/contentImages';\n",
+    "import { stripThumb } from '../../support/thumbnail';\n",
+)
+CONTENT_OUTPUT = ("    });\n\n", "    // 직렬화는 그 그릇에서 한 번만 한다\n")
+CONTENT_SWAPS = (
+    ("".join(CONTENT_IMPORTS), "import { decorateContentTables } from '../../support/contentTables';\n".join(CONTENT_IMPORTS)),
+    (
+        "".join(CONTENT_OUTPUT),
+        "    // 표는 낱말을 쪼개지 않고, 화면보다 넓으면 표만 좌우로 민다(한국형 본문, apply_body.py)\n    decorateContentTables(holder);\n\n".join(CONTENT_OUTPUT),
+    ),
+)
+# 템플릿에 새로 넣는 파일 — (자산 이름, 템플릿 안의 자리)
+NEW_FILES = (
+    ("contentTables.ts", Path("src/support/contentTables.ts")),
+    ("contentTables.test.tsx", Path("src/support/__tests__/contentTables.test.tsx")),
+)
 # 홈 본문의 좌우 여백 — 홈은 공통 틀의 본문 상자(main_content: px-4, 데스크톱 max-w-7xl mx-auto px-8) 안에 들어가는데, 원본은
 # 그 안의 컨테이너에 좌우 여백(px-4 · 태블릿 px-6 · 데스크톱 px-8)을 한 번 더 둔다. 그래서 본문이 머리 로고보다 데스크톱 32px ·
 # 태블릿 24px · 휴대폰 16px 안쪽에서 시작하고 휴대폰 글 칸이 32px 좁아진다. 컨테이너는 위아래 여백만 두고, 두 여백을 더한
@@ -367,6 +388,7 @@ RESTYLES = (
     ),
     *((TAB_FILE, old, new) for old, new in TAB_SWAPS),
     (IMG_FILE, IMG_SRC_OLD, IMG_SRC_NEW),
+    *((CONTENT_FILE, old, new) for old, new in CONTENT_SWAPS),
     # 상품 목록의 원본 제목 줄(「쇼핑 / 다양한 상품을 만나보세요」) — 서브 비주얼이 구역 이름과 탭을 보여 주면 같은 말을 한 번 더 한다.
     # 표식만 달고, 서브 비주얼이 있을 때 눈에서만 숨기는 것은 body.css 가 한다(화면 읽기에는 h1 을 남긴다)
     (
@@ -716,7 +738,14 @@ def plan(template: Path, base: Path, asset_dir: Path = ASSET_DIR) -> dict:
         for lang, additions in keys.items():
             relative = Path(pattern.format(lang=lang))
             planned[relative] = merge_lang(read_required(template, relative), additions)
+    for asset, relative in NEW_FILES:
+        planned[relative] = (asset_dir / asset).read_text(encoding="utf-8")
     return planned
+
+
+def differs(path: Path, content: str) -> bool:
+    """파일이 없거나 내용이 다른지. 줄 끝(CRLF·LF)만 다르면 같다고 본다 — Windows 에서 저장한 테마를 다시 쓰지 않게."""
+    return not path.is_file() or path.read_bytes().replace(b"\r\n", b"\n") != content.encode("utf-8").replace(b"\r\n", b"\n")
 
 
 def apply_body(template: Path, base: Path | None = None, asset_dir: Path = ASSET_DIR, dry_run: bool = False) -> list:
@@ -727,11 +756,11 @@ def apply_body(template: Path, base: Path | None = None, asset_dir: Path = ASSET
     writes = {
         relative: content.encode("utf-8")
         for relative, content in planned.items()
-        # 줄 끝(CRLF·LF)만 다른 파일은 같다고 본다 — Windows 에서 저장한 테마를 다시 쓰지 않게
-        if (template / relative).read_bytes().replace(b"\r\n", b"\n") != content.encode("utf-8").replace(b"\r\n", b"\n")
+        if differs(template / relative, content)
     }
     if not dry_run:
         for relative, content in writes.items():
+            (template / relative).parent.mkdir(parents=True, exist_ok=True)
             (template / relative).write_bytes(content)
     return [relative.as_posix() for relative in writes]
 

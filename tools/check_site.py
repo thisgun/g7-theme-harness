@@ -41,6 +41,9 @@
     b-hero-position    배너에 저장된 글 가로 위치 값(1~20) 때문에 글이 로고보다 안쪽에서 시작함. 더 큰 값은 일부러 옮긴 것으로 본다
     b-logo-image       머리 로고 그림이 바탕에 묻히는데 바꿔 끼울 로고가 없음. 대개 템플릿 설정의 「다크 모드 로고」가 비어 있다
 
+확인할 것(오류에 세지 않고 따로 묶어 알린다 — 사용자가 그렇게 정했으면 그대로 두고, 아니면 테마를 고친다):
+    b-page-color       밝은 화면의 글이 흰색이 아닌 옅은 색 바탕에 놓임. 글자 수로 센다(page_color.py)
+
 사용법:
     python tools/check_site.py <사이트 주소> [--path . --path boards --path login ...] [--json]
     python tools/check_site.py <사이트 주소> --tour --login --json > 결과.json     첫 결과를 파일로 남긴다
@@ -60,8 +63,8 @@
 
 경로는 앞의 빗금 없이 쓴다(홈은 `.`). Git Bash 가 빗금으로 시작하는 인자를 Windows 경로로 바꾸기 때문이다.
 주소는 인자로만 받고 어디에도 저장하지 않는다.
-종료 코드: 오류가 있으면 1, 없으면 0, 브라우저를 열 수 없으면 2. 사이트 자료 지적만 있으면 0 이다.
---json 결과에는 사이트 자료 지적도 들어가고, --failed-from 은 그 지적만 난 화면을 다시 열지 않는다.
+종료 코드: 오류가 있으면 1, 없으면 0, 브라우저를 열 수 없으면 2. 사이트 자료 지적과 확인할 것만 있으면 0 이다.
+--json 결과에는 그 지적도 들어가고, --failed-from 은 그 지적만 난 화면을 다시 열지 않는다(바탕색을 고쳤으면 --path 로 본다).
 """
 
 from __future__ import annotations
@@ -82,6 +85,7 @@ from hero_text_fit import hero_text_fit
 from input_zoom import MIN_INPUT_PX, input_zoom
 from long_text import long_text
 from menu_pages import DOCUMENT_NEEDLES, default_documents, is_missing_document, is_missing_screen, menu_links, menu_paths
+from page_color import page_color
 from rail_drag import rail_drag
 from text_cover import text_cover
 
@@ -112,6 +116,8 @@ KEY_ROOTS = ("common", "user", "nav", "auth", "home", "board", "shop", "claim", 
 # 시험 상품: 결제 플러그인의 시험 상품 만들기 기능(관리 화면의 CBT 시험 상품)이 만드는 상품 이름의 머리말(ko·en).
 # 예시 글: sirsoft-board 의 database/seeders/Sample/PostSampleSeeder.php 가 공지 게시판(notice)에 넣는 글 제목 열 개.
 SITE_DATA_KEYS = frozenset({"b-default-content", "b-logo-image", "b-hero-position"})
+# 테마의 일이지만 사용자가 일부러 정했을 수 있어 오류로 세지 않는 지적
+ADVICE_KEYS = frozenset({"b-page-color"})
 DEFAULT_SITE_NAME = "그누보드7"
 PLATFORM_CREDIT = re.compile(r"powered\s+by", re.I)
 TEST_PRODUCT_MARKS = ("[테스트]", "[Test]")
@@ -489,6 +495,7 @@ LINKS_JS = """(withQuery) => [...new Set([...document.querySelectorAll('a[href]'
 
 # 이름을 긴 글로 바꾸기 전과 뒤를 견줄 때는 목록을 자르지 않는다. 잘리면 원래 있던 문제가 새 문제로 보인다
 SURVEY_ARGS = [list(KEY_ROOTS), [], 1000]
+PAGE_COLOR_HINT = "밝은 화면의 글이 흰색이 아닌 바탕 {color} 에 놓여 있음(사용자가 바탕색을 직접 정하지 않았으면 #ffffff 로 두고, 색은 띠와 강조색으로 낸다)"
 LONG_TEXT_HINT = "격자 칸은 minmax(0, 1fr), flex 자식은 min-w-0 으로 줄어들게 하고, 이름은 줄을 바꾸거나 line-clamp·truncate 로 줄인다"
 
 
@@ -598,6 +605,8 @@ def judge_page(path: str, width: int, survey: dict, console_errors: list) -> lis
         Finding("b-hash", path, width, f"구역 링크를 눌러도 그 구역으로 내려가지 않음(머리의 해시 감시 — useHashScroll): {text}")
         for text in survey.get("hashMisses", [])
     )
+    if survey.get("tintedGround"):
+        found.append(Finding("b-page-color", path, width, PAGE_COLOR_HINT.format(color=survey["tintedGround"])))
     found.extend(Finding("b-default-content", path, width, text) for text in default_content(survey.get("siteTexts") or {}, path.startswith(DOCUMENT_BASE)))
     return found
 
@@ -629,8 +638,13 @@ def is_site_data(item: Finding) -> bool:
     return item.key in SITE_DATA_KEYS
 
 
-def group_site_data(found: list) -> list:
-    """사이트 자료 지적은 사이트 전체의 일이라 화면·폭을 가리지 않고 문장마다 한 줄로 묶고, 나온 화면을 몇 곳만 붙인다."""
+def is_error(item: Finding) -> bool:
+    """종료 코드와 「오류 N개」에 세는 지적인가."""
+    return item.key not in SITE_DATA_KEYS | ADVICE_KEYS
+
+
+def group_by_message(found: list) -> list:
+    """사이트 자료 지적과 확인할 것은 사이트 전체의 일이라 화면·폭을 가리지 않고 문장마다 한 줄로 묶고, 나온 화면을 몇 곳만 붙인다."""
     groups: dict = {}
     for item in found:
         groups.setdefault((item.key, item.message), {})[item.path] = None
@@ -669,8 +683,8 @@ def load_failed_pairs(file: str) -> list:
     )
     if not valid:
         raise FailedFromError("앞 결과가 --json 출력(지적 목록)이 아닙니다")
-    # 사이트 자료 지적은 테마를 고쳐도 그대로라 그 화면을 다시 열지 않는다
-    return list(dict.fromkeys((item["path"], item["width"]) for item in data if item.get("key") not in SITE_DATA_KEYS))
+    # 오류가 아닌 지적은 고친 뒤에도 남을 수 있어 그 화면을 다시 열지 않는다
+    return list(dict.fromkeys((item["path"], item["width"]) for item in data if item.get("key") not in SITE_DATA_KEYS | ADVICE_KEYS))
 
 
 class PathError(Exception):
@@ -762,6 +776,7 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None, passw
         missing = is_missing_screen(page) or is_missing_document(path, not_found)
         motion = page.evaluate(MOTION_JS, MOTION_SETTLE_MS)
         survey = page.evaluate(SURVEY_JS, [list(KEY_ROOTS), list(SITE_TEXT_NEEDLES)])
+        ground = page_color(page)
         zoom = input_zoom(page, width)
         names = long_text(page, SURVEY_JS, SURVEY_ARGS)
         # 꼬리는 어느 화면이나 같으므로 홈에서만 눌러 본다
@@ -786,6 +801,7 @@ def survey_page(browser, base_url: str, path: str, width: int, state=None, passw
             "imageContrast": [*image_contrast, *narrow_contrast],
             "hashMisses": hash_misses,
             "missing": missing,
+            **ground,
             **zoom,
             **names,
             **popups,
@@ -1075,7 +1091,7 @@ def main(argv: list | None = None) -> int:
             print(str(error), file=sys.stderr)
             return 2
         if not pairs:
-            print("다시 볼 화면이 없습니다(앞 결과에 지적이 없음).")
+            print("다시 볼 화면이 없습니다(앞 결과에 오류가 없음).")
             return 0
         paths = list(dict.fromkeys(path for path, _ in pairs))
     widths = tuple(args.width) if args.width else WIDTHS
@@ -1099,9 +1115,9 @@ def main(argv: list | None = None) -> int:
     except Exception as error:
         print(f"브라우저를 열지 못했습니다: {str(error).splitlines()[0][:200]}", file=sys.stderr)
         return 2
-    # 종료 코드와 「오류 N개」는 테마 쪽 지적만 센다. 사이트 자료 지적은 테마를 고쳐서는 없어지지 않아, 섞으면 오류 0 까지
+    # 종료 코드와 「오류 N개」는 테마의 오류만 센다. 사이트 자료 지적은 테마를 고쳐서는 없어지지 않아, 섞으면 오류 0 까지
     # 고치라는 절차가 끝나지 않거나 사이트 자료를 바꾸게 된다
-    theme = [item for item in found if not is_site_data(item)]
+    theme = [item for item in found if is_error(item)]
     if args.json:
         print(json.dumps([asdict(item) for item in found], ensure_ascii=False, indent=2))
         # 결과 파일(표준 출력)은 지적 목록 그대로 두고, 보고에 적을 본 경로 줄은 오류 출력으로 낸다
@@ -1109,7 +1125,8 @@ def main(argv: list | None = None) -> int:
             print(hide_order_numbers(line), file=sys.stderr)
         return 1 if theme else 0
     lines = group_findings(theme)
-    site_lines = group_site_data([item for item in found if is_site_data(item)])
+    site_lines = group_by_message([item for item in found if is_site_data(item)])
+    advice_lines = group_by_message([item for item in found if item.key in ADVICE_KEYS])
     signed = (", 로그인함" if credentials else "") + ("" if args.engine == DEFAULT_ENGINE else f", {args.engine} 으로 봄")
     if pairs:
         print(hide_order_numbers(f"검사 대상: 앞 결과에서 지적이 난 화면 {len(pairs)}개({', '.join(f'{p} {w}px' for p, w in pairs)})") + signed)
@@ -1117,11 +1134,15 @@ def main(argv: list | None = None) -> int:
         print(f"검사 대상: 경로 {len(paths)}개 × 폭 {len(widths)}개({'·'.join(str(w) for w in widths)}px)" + signed)
     for line in [*(tour_lines(paths, credentials) if args.tour else []), *lines]:
         print(hide_order_numbers(line))
+    if advice_lines:
+        print("확인할 것(오류 아님 — 사용자가 그렇게 정했으면 그대로 두고, 아니면 테마를 고친다):")
+    for line in advice_lines:
+        print(line)
     if site_lines:
         print("사이트 자료(오류 아님 — 테마가 아니라 관리 화면에서 고칠 것. 보고의 운영자 할 일로 옮긴다):")
     for line in site_lines:
         print(line)
-    print(f"오류 {len(lines)}개" + (f" · 사이트 자료 {len(site_lines)}개(운영자 할 일)" if site_lines else ""))
+    print(f"오류 {len(lines)}개" + (f" · 확인할 것 {len(advice_lines)}개" if advice_lines else "") + (f" · 사이트 자료 {len(site_lines)}개(운영자 할 일)" if site_lines else ""))
     return 1 if theme else 0
 
 

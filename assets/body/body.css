@@ -818,3 +818,26 @@ body:has([data-testid="sub-page-header"]) [data-shop-list-title] {
     clip-path: inset(0 -100vmax);
   }
 }
+
+/* 글 속의 표 — 게시글·문서·상품 설명의 표. 글 상자의 wrap-anywhere 를 물려받으면 휴대폰에서 「주차」·「190,000원」이 글자마다 끊긴다.
+ * 낱말은 쪼개지 않고, 화면보다 넓은 표만 상자 안에서 좌우로 민다. 상자와 긴 주소 표식(data-long-word)은 src/support/contentTables.ts 가 단다.
+ * 상자의 위아래 여백은 prose 가 표에 주던 값이다. 글의 첫 요소일 때 prose 가 0 으로 되돌리게 층 안에 둔다 */
+@layer components {
+  .g7-table-scroll {
+    overflow-x: auto;
+    margin-block: 1.75rem;
+  }
+}
+
+.g7-table-scroll > table {
+  margin-block: 0;
+}
+
+.g7-table-scroll :is(th, td):not([data-long-word]) {
+  overflow-wrap: break-word;
+  word-break: keep-all;
+}
+
+.g7-table-scroll [data-long-word] {
+  min-width: 8rem;
+}
